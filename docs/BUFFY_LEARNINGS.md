@@ -123,3 +123,37 @@ Seis lints travavam `clippy --all-targets -- -D warnings`. Fix mecânico: `for i
 - **`cargo fmt` sem argumentos formata o crate inteiro:** aparecem diffs em
   `tab.rs`/`p2p.rs`/`scorecard.rs`/`cli.rs`/`dashboard` que não são da sua fase.
   É formato, mas entra no commit e na nota de release para o tree não ficar sujo.
+
+## Parte 2B (0.6.6, 2026-11-28) — cadência híbrida, G-ISO/G-MORPH, Frentes 3-4
+
+- **O tail de `period_us` era do SO, não do motor.** `thread::sleep` puro dava
+  p99.9 de 40 567 µs; a espera híbrida (dorme o grosso, gira os últimos 2 ms com
+  `spin_loop`) fechou em **12 904 µs < 16 667 µs** — mas só em host ocioso. As
+  corridas intermediárias deram 20 158 (depois de clippy) e 30 147 (depois de
+  build release). Metrologia de período roda em máquina ociosa, nunca depois de
+  build; repetir sob carga muda o p99.9 absoluto, não o desenho.
+- **`spins` conta entradas sem dormir**, não iterações do laço: `spins = 0` é o
+  normal, porque o `sleep` sempre deixou mais de 2 ms. `late` não recupera
+  atraso dormindo negativo — só conta e devolve.
+- **G-ISO: `LawCandidate::accept()` é obrigatório mesmo com distância zero.**
+  Estrutura macro parecida não torna a lei boa. Transplante em quarentena
+  `96..=120`, `Provenance::Transplanted`, corroboração exige cadeia
+  independente. Hierarquia que nunca rodou `forward` ⇒ assinatura nula ⇒
+  distância ~1 ⇒ abstém (é o comportamento correto).
+- **G-MORPH: o tipo pode carregar a prova.** Receber `&MorphogeneticField`
+  impede por construção tocar em `homeostatic_density`; um getter `config()`
+  basta para auditar. Gate com config default pode passar em campo vazio:
+  usar `homeostatic_density = 0.60` no teste para o caminho rodar de verdade.
+- **Anti-livelock é contador com reset explícito:** `Coalesced` e
+  `ProbeFailed` somam, `Answer` zera; no 3º turno vira golpe no
+  `DegradationLatch` e a sequência é zerada (reset após escalada), senão o
+  mesmo livelock conta duas vezes.
+- **`check()` com efeito, de propósito:** consultar o `CancelToken` ao vencer o
+  deadline marca o token; o ponto de verificação é entre passos, nunca no meio
+  de uma tool já iniciada.
+- **Schema de supervisão publica `null`, não 0,** e `false_act_rate` +
+  `abstention_coverage` andam em par — abster-se de tudo zera erros e o par
+  denuncia. `with_law()` só publica ganho de lei que passou em `accept()`.
+- **Heredoc do runner truncou em 8 310 B sem erro:** escrever doc em blocos com
+  `cat >>`, conferir `wc -c`/`tail`; para consertar, truncar no marcador com
+  `grep -b -o` + `head -c` e reanexar.

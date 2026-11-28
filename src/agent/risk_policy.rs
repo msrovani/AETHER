@@ -8,7 +8,9 @@
 use crate::json::Json;
 
 use super::hitl::{HitlKind, HitlRequest};
-use super::tool::{Goal, Risk, ToolError, AUTHORITY_QUARANTINE};
+use super::tool::{
+    Effect, Goal, Reversibility, Risk, ToolError, AUTHORITY_HITL, AUTHORITY_QUARANTINE,
+};
 
 /// Exigência HITL da matriz.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,6 +229,20 @@ pub fn gate_before_call(
         "{reason} request={}",
         hitl.to_json()
     )))
+}
+
+/// Gate de **reversibilidade** antes de emitir um `Effect`.
+///
+/// Regra dura: `Effect::Irreversible` só passa com sanção humana explícita
+/// (`AUTHORITY_HITL == 255`), independentemente da confiança interna. Um
+/// `Compensable` passa, mas o chamador registra o raio de compensação no undo
+/// log; um `Reversible` passa sempre.
+pub fn gate_before_effect(effect: &Effect, authority: u8) -> Result<Reversibility, Reversibility> {
+    let rev = effect.reversibility();
+    if rev == Reversibility::Irreversible && authority < AUTHORITY_HITL {
+        return Err(rev);
+    }
+    Ok(rev)
 }
 
 /// JSON da matriz (artefato / audit).

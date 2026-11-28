@@ -74,6 +74,18 @@ pub mod koopman_sindy;
 #[cfg(feature = "m1")]
 pub mod law_acceptance;
 
+// G-ISO — transposição analógica por assinatura macro (sem IDs de domínio).
+#[cfg(feature = "m1")]
+pub mod iso_transfer;
+
+// G-MORPH — cristalização de bacia nascente na memória de fase.
+#[cfg(feature = "m1")]
+pub mod morph_crystallize;
+
+// Schema fixo de supervisão (métricas não-gameáveis, layout congelado).
+#[cfg(feature = "m1")]
+pub mod supervision;
+
 // Fase 4 — contrato binário canônico `S0Snapshot v1` (80 B, CRC-32 + SHA-256).
 pub mod s0_snapshot;
 

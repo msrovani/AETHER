@@ -39,6 +39,7 @@ use aether_engine::core::kuramoto_field::KuramotoPhaseNode;
 use aether_engine::core::renormalization::RenormalizationHierarchy;
 use aether_engine::core::silicon_entropy::SiliconEntropy;
 use aether_engine::core::sindy_jit::SindyJit;
+use aether_engine::platform::cadence::{CadenceStats, HybridCadence};
 use aether_engine::platform::host_transducer::{HostTransducer, WAVE_CHANNELS};
 use aether_engine::platform::lan;
 use aether_engine::platform::state_bridge::{GovernorState, StateBridge};
@@ -240,6 +241,10 @@ fn run() -> Result<(), String> {
     // do sleep de cadência). Os buffers são pré-alocados: nenhuma alocação por
     // quadro. `work_us` = trabalho (sem cadência); `period_us` = ponta a ponta.
     let mut period_us = 0u32;
+    // G-PERIOD: `thread::sleep` puro acorda tarde no Windows. A espera híbrida
+    // dorme o grosso e gira os últimos `DEFAULT_SPIN_WINDOW` (2 ms) até o
+    // deadline, sem `unsafe`.
+    let mut cadence = HybridCadence::new();
     let mut work_samples: Vec<u32> = Vec::with_capacity(MAX_SAMPLES);
     let mut period_samples: Vec<u32> = Vec::with_capacity(MAX_SAMPLES);
 
@@ -349,11 +354,8 @@ fn run() -> Result<(), String> {
             break;
         }
 
-        // 11. Cadência do ciclo (o sleep não entra em `cycle_us`).
-        let now = Instant::now();
-        if now < next_tick {
-            std::thread::sleep(next_tick - now);
-        }
+        // 11. Cadência do ciclo (a espera não entra em `cycle_us`).
+        cadence.wait_until(next_tick);
         // 12. Metrologia do período ponta a ponta (inclui a espera acima).
         //     O warm-up (JIT, cache frio, primeiro `sample_wave`) fica **fora**
         //     das estatísticas: o spike de startup não é regime estacionário.
@@ -385,6 +387,7 @@ fn run() -> Result<(), String> {
         &work_samples,
         &period_samples,
         cycles,
+        cadence.stats(),
         cli.metrology.as_deref(),
     )?;
     Ok(())
@@ -406,6 +409,7 @@ fn report_metrology(
     work: &[u32],
     period: &[u32],
     cycles: u64,
+    cadence: CadenceStats,
     path: Option<&std::path::Path>,
 ) -> Result<(), String> {
     if period.len() < 100 {
@@ -457,10 +461,13 @@ fn report_metrology(
     );
     if let Some(path) = path {
         let json = format!(
-            "{{\"gate\":\"G-PERIOD\",\"version\":{:?},\"cycles\":{cycles},\"warmup\":{WARMUP_CYCLES},\"n\":{},\"work_us\":{{\"p50\":{w50},\"p99\":{w99},\"p99.9\":{w999},\"max\":{wmax}}},\"period_us\":{{\"p50\":{p50},\"p99\":{p99},\"p99.9\":{p999},\"max\":{pmax}}},\"sleep_us\":{{\"p50\":{s50},\"p99\":{s99},\"p99.9\":{s999},\"max\":{smax}}},\"frames_over_target\":{over_target},\"period_nominal_us\":{},\"target_period_us\":{TARGET_PERIOD_US},\"steady_state\":true,\"ok\":{ok}}}\n",
+            "{{\"gate\":\"G-PERIOD\",\"version\":{:?},\"cycles\":{cycles},\"warmup\":{WARMUP_CYCLES},\"n\":{},\"work_us\":{{\"p50\":{w50},\"p99\":{w99},\"p99.9\":{w999},\"max\":{wmax}}},\"period_us\":{{\"p50\":{p50},\"p99\":{p99},\"p99.9\":{p999},\"max\":{pmax}}},\"sleep_us\":{{\"p50\":{s50},\"p99\":{s99},\"p99.9\":{s999},\"max\":{smax}}},\"frames_over_target\":{over_target},\"period_nominal_us\":{},\"target_period_us\":{TARGET_PERIOD_US},\"cadence\":{{\"sleeps\":{cs},\"spins\":{cn},\"late\":{cl}}},\"steady_state\":true,\"ok\":{ok}}}\n",
             env!("CARGO_PKG_VERSION"),
             period.len(),
             PERIOD.as_micros(),
+            cs = cadence.sleeps,
+            cn = cadence.spins,
+            cl = cadence.late,
         );
         std::fs::write(path, json).map_err(|e| format!("metrologia {}: {e}", path.display()))?;
     }

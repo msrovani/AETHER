@@ -15,6 +15,8 @@ Tiers rodados (todos offline, sem rede):
   A6on   cargo test --features graph --test agent_graph_gate (T-GRAPH on: claims auth<=120)
   A5rev  tools/a5_rev_round.py          — round rev (`s2|rel|s1`) p/ o gate A5
   A5     cargo test --test agent_hier_moe_gate (T-HIER, LSH vs MoE plano)
+  GISO   cargo test --test g_iso_morph_gate (G-ISO + G-MORPH)
+  FED    cargo test --test federation_partition_gate (federação/partição)
 
 Uso:
   python tools/cycle_gate.py            # roda tudo, sai 0 se verde
@@ -146,6 +148,28 @@ def main() -> int:
             run(
                 "cargo_test_agent_hier_moe_gate",
                 ["cargo", "test", "-p", "aether_engine", "--test", "agent_hier_moe_gate"],
+            )
+        )
+        # G-ISO / G-MORPH — Frente 2 (docs/PARTE_2B_CADENCIA_ISO_MORPH_FEDERACAO.md);
+        # grava target/g_iso_gate.json e target/g_morph_gate.json.
+        results.append(
+            run(
+                "cargo_test_g_iso_morph_gate",
+                ["cargo", "test", "-p", "aether_engine", "--test", "g_iso_morph_gate"],
+            )
+        )
+        # Federação/partição — Frente 4; grava target/federation_partition_gate.json.
+        results.append(
+            run(
+                "cargo_test_federation_partition_gate",
+                [
+                    "cargo",
+                    "test",
+                    "-p",
+                    "aether_engine",
+                    "--test",
+                    "federation_partition_gate",
+                ],
             )
         )
         for pkg in ("aether_engine", "aether_decision"):

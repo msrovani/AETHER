@@ -37,6 +37,7 @@
 pub mod a8_v1;
 pub mod abd;
 pub mod ar;
+pub mod cancel;
 pub mod backend;
 pub mod bus;
 pub mod cli;
@@ -109,6 +110,7 @@ pub use abd::{
     AbdDecision, AbdReason, AbdSession, ProbeRequest, ABD_MAX_PROBES_PER_TURN, ABD_PROBE_AUTH_CAP,
 };
 pub use bus::{promote_key_255, run_trio_turn, TrioOpts, TrioTurn, LEARN_AUTH_CAP};
+pub use cancel::{CancelReason, CancelToken};
 pub use dec_status::DecTomadaStatus;
 pub use dec_upgrade::{
     abort_rollback, active_model_paths, apply_smoke_result, begin_upgrade, cutover_promote,
@@ -661,14 +663,28 @@ impl AetherAgent {
 
     /// Executa o laço agêntico (sem aprender).
     pub fn run(&mut self, task: &Task) -> Outcome {
+        self.run_with_cancel(task, &CancelToken::new())
+    }
+
+    /// Executa o laço com **ponto de verificação entre passos**.
+    ///
+    /// O `CancelToken` é consultado a cada iteração (nunca no meio de uma
+    /// tool): cancelado, o turno para e nenhum `Act` novo é emitido — o
+    /// resultado vira `Abstain`, que é a saída segura e auditável.
+    pub fn run_with_cancel(&mut self, task: &Task, cancel: &CancelToken) -> Outcome {
         let features = TaskFeatures::from_task(task);
         self.abd.reset_turn();
         let mut outputs: Vec<ExpertOutput> = Vec::new();
         let mut used: Vec<ExpertId> = Vec::new();
         let mut steps = 0usize;
         let mut last = self.coherence.merge(&outputs);
+        let mut cancelled: Option<CancelReason> = None;
 
         while steps < self.cfg.max_steps.max(1) {
+            if let Err(reason) = cancel.check() {
+                cancelled = Some(reason);
+                break;
+            }
             let probes: Vec<f32> = self
                 .experts
                 .iter()
@@ -693,6 +709,14 @@ impl AetherAgent {
             // continua; sem candidatos novos, `select` devolve vazio.
         }
 
+        // Cancelamento: interrompe a atuacao, preserva a evidencia ja coletada.
+        if let Some(reason) = cancelled {
+            if last.action == Action::Act {
+                last.action = Action::Abstain;
+                last.answer = None;
+            }
+            last.rationale = format!("{} [cancelado: {}]", last.rationale, reason.label());
+        }
         self.metrics.runs += 1;
         self.metrics.steps += steps as u64;
         // Supervisor: degradado falha fechado — `Act`/`Propose` viram `Cite`.
@@ -779,7 +803,17 @@ impl AetherAgent {
         };
         match self.abd.investigate(&req, probe) {
             AbdDecision::Answer(claim) => Some(claim),
-            AbdDecision::Abstain(_) => None,
+            AbdDecision::Abstain(_) => {
+                // Anti-livelock: 3 turnos seguidos sem resolver a mesma classe de
+                // dúvida não são investigação — viram golpe no supervisor, que
+                // rebaixa `Act`/`Propose` para `Cite`.
+                if self.abd.unresolved_streak() >= abd::ABD_LIVELOCK_STREAK {
+                    self.degradation
+                        .observe(DegradationSignal::HighSelfPredictionError);
+                    self.abd.note_resolution();
+                }
+                None
+            }
         }
     }
 

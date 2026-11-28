@@ -844,6 +844,67 @@ pub enum Effect {
     None,
 }
 
+/// Classificação de reversibilidade de um [`Effect`], antes da emissão.
+///
+/// A ordem importa: `Reversible < Compensable < Irreversible`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Reversibility {
+    /// Existe `UndoOp` exato (o snapshot anterior permite desfazer bit-a-bit).
+    Reversible,
+    /// Não há undo exato, mas existe compensação de raio limitado.
+    Compensable,
+    /// Sem rollback garantido: exige sanção humana (`AUTHORITY_HITL`).
+    Irreversible,
+}
+
+impl Reversibility {
+    /// Rótulo estável.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Reversible => "reversible",
+            Self::Compensable => "compensable",
+            Self::Irreversible => "irreversible",
+        }
+    }
+}
+
+impl Effect {
+    /// Classifica o efeito **antes** de emitir qualquer chamada externa.
+    ///
+    /// * `MemoryWrite`/`FsWrite` com snapshot anterior ⇒ `Reversible`;
+    /// * sem anterior (inserção/arquivo novo) ⇒ `Compensable` (apagar não
+    ///   restaura o "não existia", mas o raio é a própria chave/caminho);
+    /// * `Stage` ⇒ `Compensable` (watermark LIFO, sem forget cego);
+    /// * `Irreversible` declarado ⇒ `Irreversible`;
+    /// * `None` ⇒ `Reversible` (nada a desfazer).
+    pub fn reversibility(&self) -> Reversibility {
+        match self {
+            Self::None => Reversibility::Reversible,
+            Self::MemoryWrite { prev, .. } => {
+                if prev.is_some() {
+                    Reversibility::Reversible
+                } else {
+                    Reversibility::Compensable
+                }
+            }
+            Self::FsWrite { prev, .. } => {
+                if prev.is_some() {
+                    Reversibility::Reversible
+                } else {
+                    Reversibility::Compensable
+                }
+            }
+            Self::Stage { .. } => Reversibility::Compensable,
+            Self::Irreversible { .. } => Reversibility::Irreversible,
+        }
+    }
+
+    /// Exige sanção humana (`255`) para ser emitido?
+    pub fn requires_hitl_sanction(&self) -> bool {
+        self.reversibility() == Reversibility::Irreversible
+    }
+}
+
 /// Operação de undo (LIFO).
 #[derive(Clone, Debug, PartialEq)]
 pub enum UndoOp {

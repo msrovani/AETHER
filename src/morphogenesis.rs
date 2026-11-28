@@ -330,6 +330,14 @@ impl MorphogeneticField {
         Ok(Self::new(n, j0, cfg))
     }
 
+    /// Configuração em uso (somente leitura).
+    ///
+    /// Necessário para auditar que a cristalização de bacia (`G-MORPH`) não
+    /// altera `homeostatic_density` nem `min_density_floor`.
+    pub fn config(&self) -> &MorphogenesisConfig {
+        &self.cfg
+    }
+
     /// Dimensão `N`.
     pub fn dim(&self) -> usize {
         self.n

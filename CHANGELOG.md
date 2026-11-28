@@ -5,7 +5,7 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
-## [0.6.6] - 2026-11-28 (triade — T1-T13, T19)
+## [0.6.6] - 2026-11-28 (triade — T1-T13, T19 + Parte 2B)
 
 ### Corrigido (auditoria triade — Onda 1)
 
@@ -33,6 +33,38 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   (ocr/stt/tts/vision/sensor/haptic/ar/robot) migradas; zero `env::var`
   duplicado.
 - **T19**: CI agendado semanalmente (audit/overflow/Miri).
+
+### Adicionado (Parte 2B — cadência híbrida, G-ISO/G-MORPH, Frentes 3-4)
+
+- **G-PERIOD**: `src/platform/cadence.rs` — espera híbrida (dorme o grosso e
+  gira os últimos 2 ms com `spin_loop`, sem `unsafe`); o governador usa
+  `HybridCadence::wait_until` e publica `cadence{sleeps,spins,late}` no JSON.
+  `period_us` p99.9 = 12 904 µs < 16 667 µs com n = 11 489 (`ok:true`, host
+  ocioso); `frames_over_target = 1`.
+- **G-ISO**: `src/core/iso_transfer.rs` — `MacroSignature` (4 super-osciladores
+  do RG + ordem + acoplamento quantizados, sem IDs de domínio), τ = 0,25,
+  transplante em quarentena `96..=120` com `LawCandidate::accept()` obrigatório
+  e `Provenance::Transplanted`.
+- **G-MORPH**: `src/core/morph_crystallize.rs` — cristaliza bacia nascente se
+  `density > 0,30`, coerência ≥ 0,60 e densidade ≥ piso 0,15; o campo entra por
+  referência imutável, então `homeostatic_density` não é tocado.
+- **Supervisão**: `src/core/supervision.rs` — schema fixo `aether.supervision/1`
+  com 5 campos `Option` (sem medição publica `null`, não zero), `false_act_rate`
+  e `abstention_coverage` em par obrigatório, `write_meta()` com procedência.
+- **Frente 3 (reversibilidade/preempção)**: `Reversibility` e
+  `Effect::reversibility()`/`requires_hitl_sanction()` em `src/agent/tool.rs`;
+  `risk_policy::gate_before_effect` exige `AUTHORITY_HITL` para irreversível;
+  `CancelToken`/`CancelReason` (`src/agent/cancel.rs`) e
+  `AetherAgent::run_with_cancel` (Act → Abstain, sufixo `[cancelado: ...]`).
+- **Anti-livelock**: `ABD_LIVELOCK_STREAK = 3` — três turnos sem resolução viram
+  golpe no `DegradationLatch` (reset após escalada).
+- **Frente 4 (federação/partição)**: `tests/federation_partition_gate.rs` — 2
+  nós, 64 operações, `r_after_restore = 1,0`, `conflicts_preserved = 2`,
+  `lww = false`, `false_act = 0`.
+- **Gates**: `tests/g_iso_morph_gate.rs` (5 testes) e
+  `tests/federation_partition_gate.rs` (3), ambos registrados no
+  `tools/cycle_gate.py` (16 checks).
+- **Docs**: `docs/PARTE_2B_CADENCIA_ISO_MORPH_FEDERACAO.md`.
 
 ## [0.6.5] - 2026-11-27
 

@@ -38,6 +38,13 @@ pub const ABD_MAX_PROBES_PER_TURN: u64 = 3;
 /// Piso de confiança para considerar a sonda fisicamente coerente.
 pub const ABD_GAP_MIN: f64 = 0.50;
 
+/// Turnos consecutivos sem resolução que caracterizam livelock.
+///
+/// Três ciclos seguidos de sonda sem reduzir incerteza (ou de vetos mútuos por
+/// coalescing) não são investigação: são o mesmo loop com outro nome. O
+/// chamador converte esse contador em golpes do `DegradationLatch`.
+pub const ABD_LIVELOCK_STREAK: u32 = 3;
+
 /// Pedido de sonda — a chave de coalescing é `(sujeito, relação)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProbeRequest {
@@ -103,6 +110,7 @@ pub struct AbdSession {
     probes: u64,
     max_probes: u64,
     authority_cap: u8,
+    unresolved_streak: u32,
 }
 
 impl Default for AbdSession {
@@ -124,7 +132,19 @@ impl AbdSession {
             probes: 0,
             max_probes: max_probes.max(1),
             authority_cap: authority_cap.min(ABD_PROBE_AUTH_CAP),
+            unresolved_streak: 0,
         }
+    }
+
+    /// Turnos consecutivos terminados sem resolução.
+    pub fn unresolved_streak(&self) -> u32 {
+        self.unresolved_streak
+    }
+
+    /// Zera a sequência sem resolução (uma sonda funcionou, ou o supervisor já
+    /// foi acionado — não se conta duas vezes o mesmo livelock).
+    pub fn note_resolution(&mut self) {
+        self.unresolved_streak = 0;
     }
 
     /// Sondas abertas neste turno.
@@ -154,6 +174,8 @@ impl AbdSession {
     {
         let key = req.key();
         if self.seen.contains(&key) {
+            // Veto mútuo: o mesmo pedido já falhou neste turno.
+            self.unresolved_streak = self.unresolved_streak.saturating_add(1);
             return AbdDecision::Abstain(AbdReason::Coalesced);
         }
         if self.probes >= self.max_probes || !epistemic_budget::try_probe() {
@@ -164,9 +186,13 @@ impl AbdSession {
         match probe(req) {
             Some(mut claim) => {
                 sanitize_probe_claim(&mut claim, self.authority_cap);
+                self.unresolved_streak = 0;
                 AbdDecision::Answer(claim)
             }
-            None => AbdDecision::Abstain(AbdReason::ProbeFailed),
+            None => {
+                self.unresolved_streak = self.unresolved_streak.saturating_add(1);
+                AbdDecision::Abstain(AbdReason::ProbeFailed)
+            }
         }
     }
 }

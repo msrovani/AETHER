@@ -8,6 +8,7 @@
 //! * [`host_transducer`] — sensores reais do PC (jitter, carga, cadência);
 //! * [`lan`] — configuração de multicast para o nó Kuramoto (rede local).
 
+pub mod cadence;
 pub mod state_bridge;
 
 #[cfg(all(feature = "m2", feature = "m5"))]

@@ -44,9 +44,9 @@
       "ok": true,
       "exit": 0,
       "tail": [
-        "   Compiling aether_engine v0.6.4 (C:\\Users\\msrov\\Documents\\AETHER)",
-        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 33.80s",
-        "     Running tests\\agent_tab_gate.rs (target\\debug\\build\\aether_engine/e8dd1f6500d5eb58\\out\\agent_tab_gate-e8dd1f6500d5eb58.exe)"
+        "warning: `aether_engine` (lib) generated 1 warning",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 36.96s",
+        "     Running tests\\agent_tab_gate.rs (target\\debug\\build\\aether_engine/d956a9f2831939ec\\out\\agent_tab_gate-d956a9f2831939ec.exe)"
       ]
     },
     {
@@ -54,9 +54,9 @@
       "ok": true,
       "exit": 0,
       "tail": [
-        "   Compiling aether_engine v0.6.4 (C:\\Users\\msrov\\Documents\\AETHER)",
-        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.71s",
-        "     Running tests\\agent_eval_report_gate.rs (target\\debug\\build\\aether_engine/9129480f7e2562a8\\out\\agent_eval_report_gate-9129480f7e2562a8.exe)"
+        "   Compiling aether_engine v0.6.6 (C:\\Users\\msrov\\Documents\\AETHER)",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.48s",
+        "     Running tests\\agent_eval_report_gate.rs (target\\debug\\build\\aether_engine/9d349493d3e4ad07\\out\\agent_eval_report_gate-9d349493d3e4ad07.exe)"
       ]
     },
     {
@@ -64,9 +64,9 @@
       "ok": true,
       "exit": 0,
       "tail": [
-        "   Compiling aether_engine v0.6.4 (C:\\Users\\msrov\\Documents\\AETHER)",
-        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.07s",
-        "     Running tests\\agent_p2p_gate.rs (target\\debug\\build\\aether_engine/eba9b325a0579350\\out\\agent_p2p_gate-eba9b325a0579350.exe)"
+        "   Compiling aether_engine v0.6.6 (C:\\Users\\msrov\\Documents\\AETHER)",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.60s",
+        "     Running tests\\agent_p2p_gate.rs (target\\debug\\build\\aether_engine/a3a715508e1ab810\\out\\agent_p2p_gate-a3a715508e1ab810.exe)"
       ]
     },
     {
@@ -74,9 +74,9 @@
       "ok": true,
       "exit": 0,
       "tail": [
-        "   Compiling aether_engine v0.6.4 (C:\\Users\\msrov\\Documents\\AETHER)",
-        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.71s",
-        "     Running tests\\agent_clip_gate.rs (target\\debug\\build\\aether_engine/2ed88d8fdc2aa059\\out\\agent_clip_gate-2ed88d8fdc2aa059.exe)"
+        "   Compiling aether_engine v0.6.6 (C:\\Users\\msrov\\Documents\\AETHER)",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.07s",
+        "     Running tests\\agent_clip_gate.rs (target\\debug\\build\\aether_engine/927f3b2f647fba7f\\out\\agent_clip_gate-927f3b2f647fba7f.exe)"
       ]
     },
     {
@@ -84,9 +84,9 @@
       "ok": true,
       "exit": 0,
       "tail": [
-        "   Compiling aether_engine v0.6.4 (C:\\Users\\msrov\\Documents\\AETHER)",
-        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.71s",
-        "     Running tests\\agent_graph_gate.rs (target\\debug\\build\\aether_engine/f2cdabf3a1c9259b\\out\\agent_graph_gate-f2cdabf3a1c9259b.exe)"
+        "   Compiling aether_engine v0.6.6 (C:\\Users\\msrov\\Documents\\AETHER)",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.85s",
+        "     Running tests\\agent_graph_gate.rs (target\\debug\\build\\aether_engine/f61d10e14c963770\\out\\agent_graph_gate-f61d10e14c963770.exe)"
       ]
     },
     {
@@ -94,9 +94,9 @@
       "ok": true,
       "exit": 0,
       "tail": [
-        "   Compiling aether_engine v0.6.4 (C:\\Users\\msrov\\Documents\\AETHER)",
-        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.43s",
-        "     Running tests\\agent_graph_gate.rs (target\\debug\\build\\aether_engine/aa4a5eee5f3cd7a2\\out\\agent_graph_gate-aa4a5eee5f3cd7a2.exe)"
+        "warning: `aether_engine` (lib) generated 1 warning",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 34.40s",
+        "     Running tests\\agent_graph_gate.rs (target\\debug\\build\\aether_engine/d3ecf1bf47e0ee25\\out\\agent_graph_gate-d3ecf1bf47e0ee25.exe)"
       ]
     },
     {
@@ -113,9 +113,29 @@
       "ok": true,
       "exit": 0,
       "tail": [
-        "   Compiling aether_engine v0.6.4 (C:\\Users\\msrov\\Documents\\AETHER)",
-        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.21s",
-        "     Running tests\\agent_hier_moe_gate.rs (target\\debug\\build\\aether_engine/4bf271a31995f6c8\\out\\agent_hier_moe_gate-4bf271a31995f6c8.exe)"
+        "   Compiling aether_engine v0.6.6 (C:\\Users\\msrov\\Documents\\AETHER)",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.71s",
+        "     Running tests\\agent_hier_moe_gate.rs (target\\debug\\build\\aether_engine/c2b29ee36aee63bc\\out\\agent_hier_moe_gate-c2b29ee36aee63bc.exe)"
+      ]
+    },
+    {
+      "name": "cargo_test_g_iso_morph_gate",
+      "ok": true,
+      "exit": 0,
+      "tail": [
+        "   Compiling aether_engine v0.6.6 (C:\\Users\\msrov\\Documents\\AETHER)",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.93s",
+        "     Running tests\\g_iso_morph_gate.rs (target\\debug\\build\\aether_engine/8977aef5604bd2db\\out\\g_iso_morph_gate-8977aef5604bd2db.exe)"
+      ]
+    },
+    {
+      "name": "cargo_test_federation_partition_gate",
+      "ok": true,
+      "exit": 0,
+      "tail": [
+        "   Compiling aether_engine v0.6.6 (C:\\Users\\msrov\\Documents\\AETHER)",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.99s",
+        "     Running tests\\federation_partition_gate.rs (target\\debug\\build\\aether_engine/e34961aaf42a0ff0\\out\\federation_partition_gate-e34961aaf42a0ff0.exe)"
       ]
     },
     {
@@ -123,9 +143,9 @@
       "ok": true,
       "exit": 0,
       "tail": [
-        "[neural-sgdb] mcp=1.6.0 tools=5 git=e30c9f2 binary=C:\\Users\\msrov\\Documents\\neural-sgdb\\.nsgdb\\bin\\mcp_server.exe mtime=Some(1795570610) db=C:\\Users\\msrov\\Documents\\neural-sgdb\\.nsgdb\\memory.db backend=file default_scope=Some(\"aether/project\") idx_snapshot=Off",
-        "[neural-sgdb] stdin fechado â€” encerrando",
-        "[neural-sgdb] stdin fechado â€” encerrando"
+        "[neural-sgdb] doctrine already present",
+        "[neural-sgdb] mcp=1.7.3 tools=5 git=9f9eb31 binary=C:\\Users\\msrov\\Documents\\neural-sgdb\\target\\mcp-release\\release\\examples\\mcp_server.exe mtime=Some(1795893931) db=C:\\Users\\msrov\\Documents\\neural-sgdb\\.nsgdb\\memory.db backend=file default_scope=Some(\"aether/project\") idx_snapshot=Off",
+        "[neural-sgdb] stdin fechado — encerrando"
       ]
     },
     {
@@ -134,7 +154,7 @@
       "exit": 0,
       "tail": [
         "test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s",
+        "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.67s",
         "     Running unittests src\\lib.rs (target\\debug\\build\\aether_decision/4f3690ea37be9cf6\\out\\aether_decision-4f3690ea37be9cf6.exe)"
       ]
     }

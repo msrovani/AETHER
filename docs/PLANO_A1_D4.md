@@ -214,6 +214,9 @@ D1 (após A4) · D2 ‖ D3 (após C3) ──► D4
 - Release **0.6.2** entregue em 2026-11-25 com B2 (duas direcoes), A5 (T-HIER) e Sprint A/B/C (`docs/RELEASE_0_6_2.md`).
 - Release **0.6.3** entregue em 2026-11-26 com o A5 medindo as duas direções e o `cycle_gate` gerando o round rev (`docs/RELEASE_0_6_3.md`).
 - Release **0.6.4** entregue em 2026-11-26 com o A6 T-GRAPH (`docs/RELEASE_0_6_4.md`).
+- Release **0.6.6** entregue em 2026-11-28 com a Parte 2B (cadência híbrida,
+  G-ISO/G-MORPH, reversibilidade/cancelamento, federação) —
+  `docs/PARTE_2B_CADENCIA_ISO_MORPH_FEDERACAO.md`.
 
 ## 6. Estado desta entrega
 
