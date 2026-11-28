@@ -45,6 +45,12 @@ use aether_engine::platform::state_bridge::{GovernorState, StateBridge};
 
 /// Período nominal do ciclo (s).
 const PERIOD: Duration = Duration::from_millis(10);
+/// Ciclos descartados da estatística (JIT, cache frio, alocação do processo).
+const WARMUP_CYCLES: u64 = 1_000;
+/// Teto de amostras guardadas (60 000 × 2 × 4 B ≈ 480 KB, pré-alocado).
+const MAX_SAMPLES: usize = 60_000;
+/// Alvo de `p99.9` do período ponta a ponta (um quadro de 60 Hz).
+const TARGET_PERIOD_US: u32 = 16_667;
 /// Canais micro da hierarquia de renormalização.
 const RG_MICRO: usize = 64;
 
@@ -55,13 +61,14 @@ struct Cli {
     pin_core: bool,
     node_id: u32,
     state_path: Option<PathBuf>,
+    metrology: Option<PathBuf>,
     no_lan: bool,
     quiet: bool,
 }
 
 fn usage() -> &'static str {
     "aether-governor [--headless] [--duration-secs N] [--pin-core] [--node-id N]\n\
-     \x20               [--state-path PATH] [--no-lan] [--quiet]"
+     \x20               [--state-path PATH] [--metrology PATH] [--no-lan] [--quiet]"
 }
 
 fn parse_args() -> Result<Cli, String> {
@@ -71,6 +78,7 @@ fn parse_args() -> Result<Cli, String> {
         pin_core: false,
         node_id: std::process::id().wrapping_mul(2_654_435_761) | 1,
         state_path: None,
+        metrology: None,
         no_lan: false,
         quiet: false,
     };
@@ -100,6 +108,10 @@ fn parse_args() -> Result<Cli, String> {
             "--state-path" => {
                 let raw = args.next().ok_or("--state-path exige um caminho")?;
                 cli.state_path = Some(PathBuf::from(raw));
+            }
+            "--metrology" => {
+                let raw = args.next().ok_or("--metrology exige um caminho")?;
+                cli.metrology = Some(PathBuf::from(raw));
             }
             "--help" | "-h" => {
                 println!("{}", usage());
@@ -224,6 +236,12 @@ fn run() -> Result<(), String> {
     let mut cycles = 0u64;
     let start = Instant::now();
     let mut last_report = Instant::now();
+    // `period_us` do quadro anterior (o período do quadro atual só existe depois
+    // do sleep de cadência). Os buffers são pré-alocados: nenhuma alocação por
+    // quadro. `work_us` = trabalho (sem cadência); `period_us` = ponta a ponta.
+    let mut period_us = 0u32;
+    let mut work_samples: Vec<u32> = Vec::with_capacity(MAX_SAMPLES);
+    let mut period_samples: Vec<u32> = Vec::with_capacity(MAX_SAMPLES);
 
     loop {
         let cycle_start = Instant::now();
@@ -299,6 +317,7 @@ fn run() -> Result<(), String> {
             niche_role: niche_role(core.policy_counts()),
             lan_peers: peers,
             cycle_us,
+            period_us,
         };
         bridge.maybe_write(&state).map_err(err)?;
         cycles += 1;
@@ -307,7 +326,7 @@ fn run() -> Result<(), String> {
         if !cli.quiet && last_report.elapsed() >= Duration::from_millis(500) {
             last_report = Instant::now();
             println!(
-                "[{:>6.2}s] r={:.3} id={:.3} F={:+.4} {} role={} peers={} cycle={}us jitter={:.0}ns load={:.2} sig={}",
+                "[{:>6.2}s] r={:.3} id={:.3} F={:+.4} {} role={} peers={} work={}us period={}us jitter={:.0}ns load={:.2} sig={}",
                 start.elapsed().as_secs_f64(),
                 state.coherence_r,
                 state.identity_confidence,
@@ -316,6 +335,7 @@ fn run() -> Result<(), String> {
                 state.role_label(),
                 state.lan_peers,
                 state.cycle_us,
+                state.period_us,
                 sample.jitter_ns,
                 sample.load,
                 sample.signatures,
@@ -334,6 +354,17 @@ fn run() -> Result<(), String> {
         if now < next_tick {
             std::thread::sleep(next_tick - now);
         }
+        // 12. Metrologia do período ponta a ponta (inclui a espera acima).
+        //     O warm-up (JIT, cache frio, primeiro `sample_wave`) fica **fora**
+        //     das estatísticas: o spike de startup não é regime estacionário.
+        period_us = cycle_start.elapsed().as_micros().min(u64::MAX as u128) as u32;
+        if cycles > WARMUP_CYCLES
+            && period_samples.len() < MAX_SAMPLES
+            && work_samples.len() < MAX_SAMPLES
+        {
+            period_samples.push(period_us);
+            work_samples.push(cycle_us);
+        }
     }
 
     #[cfg(feature = "m4")]
@@ -348,6 +379,90 @@ fn run() -> Result<(), String> {
             bridge.path().display(),
             aether_engine::platform::state_bridge::STATE_BYTES,
         );
+    }
+    // O artefato de metrologia não depende de verbosidade.
+    report_metrology(
+        &work_samples,
+        &period_samples,
+        cycles,
+        cli.metrology.as_deref(),
+    )?;
+    Ok(())
+}
+
+/// `q`-ésimo percentil de uma série já não ordenada (cópia local ordenada).
+fn percentile(values: &[u32], q: f64) -> u32 {
+    if values.is_empty() {
+        return 0;
+    }
+    let mut v = values.to_vec();
+    v.sort_unstable();
+    let idx = ((v.len() as f64 * q) as usize).min(v.len() - 1);
+    v[idx]
+}
+
+/// Publica `work_us`/`period_us` do **regime estacionário** e, se pedido, o JSON.
+fn report_metrology(
+    work: &[u32],
+    period: &[u32],
+    cycles: u64,
+    path: Option<&std::path::Path>,
+) -> Result<(), String> {
+    if period.len() < 100 {
+        println!(
+            "[governor] metrologia: amostras insuficientes (n={}, warm-up={WARMUP_CYCLES})",
+            period.len()
+        );
+        return Ok(());
+    }
+    let (w50, w99, w999) = (
+        percentile(work, 0.50),
+        percentile(work, 0.99),
+        percentile(work, 0.999),
+    );
+    let (p50, p99, p999) = (
+        percentile(period, 0.50),
+        percentile(period, 0.99),
+        percentile(period, 0.999),
+    );
+    let wmax = *work.iter().max().unwrap_or(&0);
+    let pmax = *period.iter().max().unwrap_or(&0);
+    // Atribuição do tail: `period − work` é a espera real da cadência. Se o
+    // tail mora aqui, o gargalo é o timer do SO, não o motor.
+    let sleep: Vec<u32> = period
+        .iter()
+        .zip(work.iter())
+        .map(|(p, w)| p.saturating_sub(*w))
+        .collect();
+    let (s50, s99, s999) = (
+        percentile(&sleep, 0.50),
+        percentile(&sleep, 0.99),
+        percentile(&sleep, 0.999),
+    );
+    let smax = *sleep.iter().max().unwrap_or(&0);
+    let over_target = period.iter().filter(|p| **p >= TARGET_PERIOD_US).count();
+    let ok = p999 < TARGET_PERIOD_US;
+    println!(
+        "[governor] steady-state n={} work_us p50={w50} p99={w99} p99.9={w999} max={wmax}",
+        period.len()
+    );
+    println!(
+        "[governor] steady-state n={} period_us p50={p50} p99={p99} p99.9={p999} max={pmax} (alvo p99.9 < {TARGET_PERIOD_US} us)",
+        period.len()
+    );
+    println!(
+        "[governor] steady-state n={} sleep_us p50={s50} p99={s99} p99.9={s999} max={smax}; {} quadros acima do alvo",
+        sleep.len(),
+        over_target
+    );
+    if let Some(path) = path {
+        let json = format!(
+            "{{\"gate\":\"G-PERIOD\",\"version\":{:?},\"cycles\":{cycles},\"warmup\":{WARMUP_CYCLES},\"n\":{},\"work_us\":{{\"p50\":{w50},\"p99\":{w99},\"p99.9\":{w999},\"max\":{wmax}}},\"period_us\":{{\"p50\":{p50},\"p99\":{p99},\"p99.9\":{p999},\"max\":{pmax}}},\"sleep_us\":{{\"p50\":{s50},\"p99\":{s99},\"p99.9\":{s999},\"max\":{smax}}},\"frames_over_target\":{over_target},\"period_nominal_us\":{},\"target_period_us\":{TARGET_PERIOD_US},\"steady_state\":true,\"ok\":{ok}}}\n",
+            env!("CARGO_PKG_VERSION"),
+            period.len(),
+            PERIOD.as_micros(),
+        );
+        std::fs::write(path, json).map_err(|e| format!("metrologia {}: {e}", path.display()))?;
     }
     Ok(())
 }

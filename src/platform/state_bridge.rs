@@ -15,11 +15,21 @@
 //! | 12 | 1 | `flow_regime` | u8 (0..=3) |
 //! | 13 | 1 | `niche_role` | u8 (0..=2) |
 //! | 14 | 2 | `lan_peers` | u16 |
-//! | 16 | 4 | `cycle_us` | u32 |
-//! | 20 | 8 | reservado (zeros) | — |
+//! | 16 | 4 | `cycle_us` (trabalho, sem cadência) | u32 |
+//! | 20 | 4 | `period_us` (período ponta a ponta) | u32 |
+//! | 24 | 4 | reservado (zeros) | — |
 //! | 28 | 4 | `crc32` de `[0..28]` | u32 |
 //!
 //! Total: **32 bytes**.
+//!
+//! # `cycle_us` ≠ `period_us`
+//!
+//! `cycle_us` mede **trabalho** (sensores → decisão → frame) e nunca inclui o
+//! `sleep` de cadência; `period_us` mede o intervalo **ponta a ponta** entre o
+//! início de dois quadros, portanto inclui a espera. Publicar os dois é o único
+//! jeito de distinguir "o motor está lento" de "a cadência está lenta". O frame
+//! do ciclo `N` carrega o período medido do ciclo `N−1` (o período de `N` só
+//! existe depois do `sleep`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -62,8 +72,10 @@ pub struct GovernorState {
     pub niche_role: u8,
     /// Nós ativos descobertos por multicast na LAN.
     pub lan_peers: u16,
-    /// Latência real do ciclo em microssegundos.
+    /// Latência real do ciclo em microssegundos (só trabalho, sem cadência).
     pub cycle_us: u32,
+    /// Período ponta a ponta entre quadros em microssegundos (inclui espera).
+    pub period_us: u32,
 }
 
 impl GovernorState {
@@ -96,7 +108,8 @@ impl GovernorState {
         buf[13] = self.niche_role;
         buf[14..16].copy_from_slice(&self.lan_peers.to_le_bytes());
         buf[16..20].copy_from_slice(&self.cycle_us.to_le_bytes());
-        // buf[20..28] permanece zerado (reservado).
+        buf[20..24].copy_from_slice(&self.period_us.to_le_bytes());
+        // buf[24..28] permanece zerado (reservado).
         let crc = crc32_ieee(&buf[..STATE_CRC_SPAN]);
         buf[STATE_CRC_SPAN..STATE_BYTES].copy_from_slice(&crc.to_le_bytes());
         buf
@@ -121,6 +134,7 @@ pub fn decode_state(buf: &[u8]) -> Option<GovernorState> {
         niche_role: buf[13],
         lan_peers: u16::from_le_bytes([buf[14], buf[15]]),
         cycle_us: u32::from_le_bytes([buf[16], buf[17], buf[18], buf[19]]),
+        period_us: u32::from_le_bytes([buf[20], buf[21], buf[22], buf[23]]),
     };
     let finite = st.coherence_r.is_finite()
         && st.identity_confidence.is_finite()
@@ -233,6 +247,7 @@ mod tests {
             niche_role: 2,
             lan_peers: 3,
             cycle_us: 412,
+            period_us: 10_004,
         }
     }
 
@@ -248,7 +263,8 @@ mod tests {
         let buf = st.encode();
         assert_eq!(buf.len(), STATE_BYTES);
         assert_eq!(decode_state(&buf), Some(st));
-        assert_eq!(&buf[20..28], &[0u8; 8], "reservado deve ficar zerado");
+        assert_eq!(st.period_us, 10_004, "periodo publicado no frame");
+        assert_eq!(&buf[24..28], &[0u8; 4], "reservado deve ficar zerado");
 
         let mut bad = buf;
         bad[3] ^= 0x40;

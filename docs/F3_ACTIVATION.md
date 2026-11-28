@@ -31,7 +31,7 @@ optimização de boot fica para o Eixo D).
 
 ## Leitura honesta
 
-- **CV 1.0 é plausível mas merece vigilância**: os rótulos augment (auth 60)
+- **CV 1.0 é plausível mas merece vigilância**: os rótulos augment (auth 96)
   foram gerados por padrões claros do fórum — classes separáveis. O `auto` do
   pacote só usa heads que vencem o engine em CV, e venceram por margem enorme
   (0.684/0.552 vs 1.0). O desfecho real das cadeiras continua sendo o

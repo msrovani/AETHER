@@ -15,7 +15,7 @@ Atualizado: **2026-11-18** · mediado CURSOR (pesquisa HF + fórum A3).
 | Regra | Conteúdo |
 |-------|----------|
 | Doação ≠ pesos | Geometria (mapa) + triplas (escriba/extrator); núcleo = bits + keys |
-| Auth | Geração ETL **60–120** (quarentena); teto duro ≤**240**; **255** = HITL |
+| Auth | Geração ETL **96–120** (quarentena); teto duro ≤**240**; **255** = HITL |
 | Dim mapa | Operacional **768** (MRL / truncate); HV **10240** bits |
 | Capacidade | Lei E1B ≈ **0,4 × D** → **4096** átomos/shard (`HvBank::e1b_capacity`) |
 | B-G0 / B-G0′ | **Errata 0567:** cosine donor real **AUC≈0,6909** (0,4945 era bug de parser). E1 ordem ~0,60 **abaixo** do donor; régua mecanismo ≥0,69→0,73 |
@@ -26,7 +26,7 @@ Arquitetura alvo:
 ```text
 texto ──► [borda NL: parser | LanguagePort | LLM opcional]
               │
-              ▼  fatos tipados (quarantine 60–120)
+              ▼  fatos tipados (quarantine 96–120)
          neural-sgdb / ledger
               │
 mapa HF ──► emb.f32 ──► JL+sign ──► HvBank shards ≤4k
@@ -71,7 +71,7 @@ escriba/extrator ──► facts.jsonl ──► FHRR + remember
 
 Pipeline escriba recomendado:
 
-1. **GLiNER2.5 JointIE** → triplas schema-conformant → `facts.jsonl` (auth 60–120).
+1. **GLiNER2.5 JointIE** → triplas schema-conformant → `facts.jsonl` (auth 96–120).
 2. Opcional: **Qwen2.5-7B** só para relações fora do schema / normalização.
 3. `harvest` estágio 5–6 → FHRR + mock/real SGDB; **nunca** auth 255 sem HITL.
 

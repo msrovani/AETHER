@@ -17,7 +17,7 @@ rede.
 3. Gate offline verde: `python tools/f5_t2_allowlist.py selftest`.
 4. F2 harness: pesquisa só em `unknown` (MF2); T2 live **não** abre em
    `ambiguous` / conformal / head TTT.
-5. Quarentena: todo payload de rede entra com autoridade **60–120**, nunca 255
+5. Quarentena: todo payload de rede entra com autoridade **96–120**, nunca 255
    sem HITL.
 
 ## Contrato do fetch (quando for implementado)

@@ -41,7 +41,7 @@ B-G0/E3; proveniência `manifest.donor` + `revision` + `sha256_bank`.
 **Literatura (KG-LLM @ LREC, text2kgbench):** o fator dominante é **schema
 fechado + ontologia enumerada no prompt**, mais que tamanho do modelo.
 Implementação: `tools/scribe_extract.py` (criado neste ciclo) — temperatura 0,
-JSON estrito com descarte auditado, NFKC, dedup `s|r|o`, authority 60–120,
+JSON estrito com descarte auditado, NFKC, dedup `s|r|o`, authority 96–120,
 proveniência `scribe:<modelo>@<revision>|src=<fonte>`.
 
 **Escriba de regras (CNF/FOL):** não existe modelo dedicado no mercado em 2026.

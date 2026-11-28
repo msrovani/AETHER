@@ -9,7 +9,7 @@
 ## Posicionamento (doutrina)
 
 * LLM **gera**; AETHER **cita, certifica ou abstém** (forum MSG 0254/0258).
-* Fato extraído por LLM nasce em quarentena (autoridade 60–120) e **nunca
+* Fato extraído por LLM nasce em quarentena (autoridade 96–120) e **nunca
   promove sozinho**; 200 exige `VerifiedFact` do solver; 255 é HITL.
 * Memória é **evidência, nunca instrução**; conflito vira `contradicts`
   tipado, jamais overwrite.

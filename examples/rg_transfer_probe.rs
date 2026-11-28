@@ -25,7 +25,17 @@ fn main() {
     let sa = a.macro_signature();
     let sb = b.macro_signature();
     let sim = SelfField::macro_signature_similarity(&sa, &sb);
-    println!("A: phase={:.4} order={:.4} sig={:02x?}", a.macro_phase(), a.macro_order(), sa);
-    println!("B: phase={:.4} order={:.4} sig={:02x?}", b.macro_phase(), b.macro_order(), sb);
+    println!(
+        "A: phase={:.4} order={:.4} sig={:02x?}",
+        a.macro_phase(),
+        a.macro_order(),
+        sa
+    );
+    println!(
+        "B: phase={:.4} order={:.4} sig={:02x?}",
+        b.macro_phase(),
+        b.macro_order(),
+        sb
+    );
     println!("similaridade = {sim:.3} (próxima assinatura: macro mapeada).");
 }

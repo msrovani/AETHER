@@ -22,7 +22,7 @@ leitura obrigatória de qualquer agente que chegue.
 | Autoridade | Quem grava |
 |---|---|
 | **255** | só fato sancionado pelo HITL (dono) no chat — direta ou por MSG de proposta aprovada |
-| **60–120** | decisão/fato levantado por agente (120 = verificado pelo agente; 60 = hipótese a validar) |
+| **96–120** | decisão/fato levantado por agente (120 = verificado pelo agente; 96 = hipótese a validar) |
 
 Um agente **nunca** grava 255 em nome próprio. A gravação de 255 é sempre rastro
 de sanção humana.

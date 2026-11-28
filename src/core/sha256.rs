@@ -20,7 +20,7 @@ const H0: [u32; 8] = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 ];
 
-fn compress(state: &mut [u32; 8], block: &[u8]) {
+pub(crate) fn compress(state: &mut [u32; 8], block: &[u8]) {
     debug_assert_eq!(block.len(), 64);
     let mut w = [0u32; 64];
     for i in 0..16 {
@@ -76,6 +76,9 @@ fn compress(state: &mut [u32; 8], block: &[u8]) {
     state[6] = state[6].wrapping_add(g);
     state[7] = state[7].wrapping_add(h);
 }
+
+/// Estado inicial do SHA-256 (para hashers incrementais em `canonical`).
+pub(crate) const INITIAL_STATE: [u32; 8] = H0;
 
 /// Digest SHA-256 de `bytes` (32 bytes).
 pub fn sha256(bytes: &[u8]) -> [u8; 32] {

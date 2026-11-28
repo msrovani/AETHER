@@ -26,7 +26,7 @@ O veredito está correto e precisa entrar no plano:
 | **Laço correto é híbrido** | `LanguagePort` (parser/template/concept/small LM/remote LLM) → AETHER (memória/solver/abstenção) → act/cite/propose/abstain |
 | **Escala atual é de demonstração** (205 átomos, 43 KB de fatos) | O gargalo é memória + transdutor semântico, não “mais um prompt” |
 | **Borda atual é hash** (“gato”/“gata” sem relação; paráfrase→abstenção) | E3/transdutor real é pré-requisito de generalização semântica |
-| **Transplantado é evidência, não instrução** | Fato de LLM entra em quarentena (autoridade 60–120), nunca 255 |
+| **Transplantado é evidência, não instrução** | Fato de LLM entra em quarentena (autoridade 96–120), nunca 255 |
 
 **Decisão de escopo:** o v1.0 do agente é um **coprocessador com mandato**, não
 um chatbot. A “autoescolha” inclui escolher entre **ferramenta local
@@ -226,7 +226,7 @@ ou quando o local abstém e o valor esperado do backend de linguagem supera
 custo/risco. O LLM **não** é default; é um backend caro entre vários.
 
 **Regra de ouro:** saída de LLM é **dado não confiável**. O adaptador valida
-schema, extrai claims com citação, grava em quarentena (autoridade 60–120) e
+schema, extrai claims com citação, grava em quarentena (autoridade 96–120) e
 nunca a promove a 255 sem HITL/corroboração.
 
 ## 4. Fases, entregáveis e gates
@@ -542,13 +542,13 @@ entra em ranking.
 | Faixa | Origem | Pode agir? | Promoção |
 |---|---|---|---|
 | **0–59** | rascunho/desconhecido | não | descartar ou pedir fonte |
-| **60–120** | extração de LLM / transplante não corroborado | **não** (`cite`/`propose`) | corroboração independente ou HITL |
+| **96–120** | extração de LLM / transplante não corroborado | **não** (`cite`/`propose`) | corroboração independente ou HITL |
 | **128–199** | corroboração mínima (2 fontes/verificador) | sim, com citação | revisão |
 | **200–254** | observação do organismo/verificação | sim | HITL para 255 |
 | **255** | **HITL** | sim | só humano |
 
 Regras:
-- fato de LLM entra **sempre** em 60–120, com `citation`, modelo/versão, timestamp,
+- fato de LLM entra **sempre** em 96–120, com `citation`, modelo/versão, timestamp,
   escopo e hash do texto; **tag `source=llm|transplant`** no metadado (CURSOR);
 - **autoridade efetiva = min(faixa da fonte, corroboracão)**; 128+ exige **2
   fontes independentes**; LLM **nunca** promove a si mesmo (BUFFY);
@@ -590,7 +590,7 @@ fatos” é hipótese.
 - **ADR-007:** `Task` antiga é compatibilidade; tools/planner entram ao lado.
 - **ADR-008:** gate é documentação executável.
 - **ADR-009:** AETHER é coprocessador cognitivo, não LLM; o híbrido é o produto.
-- **ADR-010:** fato transplantado/de LLM entra em quarentena (60–120) e só sobe
+- **ADR-010:** fato transplantado/de LLM entra em quarentena (96–120) e só sobe
   com corroboração/HITL.
 - **ADR-011:** avaliação em tiers; ACQ 100 não é benchmark externo; latência
   debug não entra em ranking.

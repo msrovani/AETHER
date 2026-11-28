@@ -8,7 +8,7 @@ Data: 2026-11-20 · Dono: **CURSOR** (CLAIM F2.5 = **MSG 0768**; F2 = MSG 0762) 
 
 | Item | Entrega |
 |---|---|
-| F2 | taxonomia alinhada a `AbstainReason` (OPENCODE `aether-decision`); tomada de pesquisa só em `unknown`; tripla evidência→convergência→veredito; quarentena 60–120 |
+| F2 | taxonomia alinhada a `AbstainReason` (OPENCODE `aether-decision`); tomada de pesquisa só em `unknown`; tripla evidência→convergência→veredito; quarentena 96–120 |
 | F2.5 | `data/source_tier.json`; comando HITL `ampliar`; cópias contam como 1 |
 
 Não toca: `aether-decision/`, `Cargo.toml` workspace, `src/agent/cli.rs`, `src/knowledge/sgdb/`.
@@ -72,7 +72,7 @@ em paralelo (I/O) e **funde** fontes; SearX usa instância pública JSON-ok
 (`search.lumy.live`) se o env estiver vazio — pública e frágil; preferir
 SearXNG local quando possível. `PARALLEL=0` restaura first-hit. ≥2
 providers com evidência → autoridade fraca **80** (`multi_provider_confirm`);
-settled numérico continua ≤120. Evidência em quarentena 60–120.
+settled numérico continua ≤120. Evidência em quarentena 96–120.
 
 **Gate de produtividade** (`tools/research_intent.py`):
 `research` (fato mundano) | `memory` (interno AETHER) | `deny` (lixo/gerativo/controle).

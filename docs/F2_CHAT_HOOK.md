@@ -5,7 +5,7 @@ chama pesquisa quando o `DecisionPort` imprime `motivo=unknown` num turno
 fora do léxico.
 
 O stub default abstem com `engine_unavailable` e **não** abre pesquisa.
-Texto sem caso da régua grava `sem_caso` com autoridade 60. Não cai em
+Texto sem caso da régua grava `sem_caso` com autoridade 96. Não cai em
 `terra_lua`.
 
 ```powershell

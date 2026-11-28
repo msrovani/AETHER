@@ -63,7 +63,7 @@ cria produtos leves com isolamento de escopo e falhas.
 |---|---|---|
 | A8 — Fed. Micro-Organismos (T-SENSOR-FED, F16) | Processos N=64/128 (`~81,3 µs` cada), portas multicast segregadas (`--multicast-port` — **não existe flag**), ScopeId isolado; especialização por produto (C: telemetria vs Código: T-CODE/T-XP) | F17/Sprint A |
 | A9 — Precheck de duplicatas (federação) | T-GRAPH precede a admissão; porta + `ScopeId` únicos por organismo — colapso de R por duplicatas é bug auditado (`aether_daemon.rs:384-395`) | F10/Sprint A |
-| A10 — Episodic probe budget no bus (G-ABD) | `max_probes_per_window` + `cost_ceiling` quando abdução pede leitura adicional (auth 60) — anti-loop (análogo ao barge-in S6) | F12 |
+| A10 — Episodic probe budget no bus (G-ABD) | `max_probes_per_window` + `cost_ceiling` quando abdução pede leitura adicional (auth 96) — anti-loop (análogo ao barge-in S6) | F12 |
 | A11 — Autobiografia determinística (F19) | `aether_daemon --seed S`: hash de fases aos 60 s, 5 execuções, 0 divergências | F19/Sprint A |
 
 ## 2. O que o posicionamento espera e o estado real
@@ -241,7 +241,7 @@ precheck de duplicatas em boot. *Gate:* F10 (portas segmentadas) + teste
 sempre amostra (T = temperature). `ensemble.epistemic_uncertainty`
 (`thermodynamic_dreamer.rs:299`) é reportado na telemetria e **não é lido**
 em nenhum branch. G-ABD: triggers no modo `abduce` quando
-`dreaming || epistemic > ε`, com hipótese tipada (`auth 60`) escolhendo a leitura
+`dreaming || epistemic > ε`, com hipótese tipada (`auth 96`) escolhendo a leitura
 que minimiza a divergência do DreamEnsemble para um alvo aleatório — sem
 mudar o contrato do loop.
 
@@ -322,7 +322,7 @@ episódico (supersede).
 ### L8 — G-MORPH: `new_basin_events` [Novo, F19]
 Adicionar a `morphogenesis.rs` (não existe): spikes de `sparsity_ratio`
 estável (R_local>0.85) → `ComplexPhaseMemory::imprint` (`phase_memory.rs:312`)
-→ gravar L4 SGDB auth=60 (promo 120 com redução F).
+→ gravar L4 SGDB auth=96 (promo 120 com redução F).
 
 ### L9 — Introspecção topológica no SelfField [Sprint A]
 Extrair raio espectral/margem `J` via iterações de potência

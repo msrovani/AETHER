@@ -173,7 +173,7 @@ O que fica como lição permanente:
    borda é hash: “gato”/“gata” e paráfrase caem em abstenção.
 5. **Escala é gate, não slogan.** 10k exige LSH; 100k exige shard; 1M exige
    SGDB como fonte. 1,28 KB/átomo.
-6. **Autoridade é escada.** Fato de LLM entra 60–120; 255 é HITL; conflito vira
+6. **Autoridade é escada.** Fato de LLM entra 96–120; 255 é HITL; conflito vira
    `contradicts`, nunca overwrite.
 7. **Números de outra máquina/rodada são baseline, não verdade.** Reprovar
    latência debug como se fosse release é erro de método.

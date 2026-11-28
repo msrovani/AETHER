@@ -1,0 +1,42 @@
+{
+  "schema": "aether.published_claims/1",
+  "generated_at": "2026-11-28",
+  "note": "Transcricao auditavel de numeros publicados. NAO e uma re-medicao: cada entrada aponta para a linha exata do documento de origem, e tools/claims_gate.py verifica que essa linha contem o valor. Para virar medicao, rode o comando em reproduced_by e atualize kind.",
+  "entries": [
+    {
+      "metric": "frame_budget_us",
+      "literal": "81,3",
+      "value": 81.3,
+      "unit": "us",
+      "kind": "transcription",
+      "source_doc": "docs/AUDIT_CLAIMS_VOL3.md",
+      "source_line": 26,
+      "artifact_status": "missing: data/aether_profile_e6.json (citado na linha de origem, ausente no repo)",
+      "config": "E6b, N=64 f64, maestro 60 Hz (80,864 / 82,589 us run3/run0)",
+      "reproduced_by": "cargo run --release --bin aether-profile -- --config e6b"
+    },
+    {
+      "metric": "throughput_basal_eq_t_per_s",
+      "literal": "804.7",
+      "display": "804.7k eq-t/s",
+      "value": 804700,
+      "unit": "eq-t/s",
+      "kind": "transcription",
+      "source_doc": "docs/COGNITIVE_AUDIT_FINAL.md",
+      "source_line": 17,
+      "config": "Throughput Basal (N=64, f64, harness COGNITIVE_AUDIT_FINAL)",
+      "reproduced_by": "cargo bench --bench throughput_tps"
+    },
+    {
+      "metric": "t12_recall_latency_us",
+      "literal": "13.5",
+      "value": 13.5,
+      "unit": "us",
+      "kind": "transcription",
+      "source_doc": "docs/COGNITIVE_AUDIT_FINAL.md",
+      "source_line": 35,
+      "config": "T12 FHRR D=160, K=6, cleanup O(D), 0 allocs",
+      "reproduced_by": "cargo test --release --lib cognitive_audit"
+    }
+  ]
+}

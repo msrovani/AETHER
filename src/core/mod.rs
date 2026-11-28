@@ -70,6 +70,13 @@ pub mod s0_body;
 #[cfg(feature = "m1")]
 pub mod koopman_sindy;
 
+// F3/G-LAW — aceitação de lei: held-out + MDL versionado + conflito tipado.
+#[cfg(feature = "m1")]
+pub mod law_acceptance;
+
+// Fase 4 — contrato binário canônico `S0Snapshot v1` (80 B, CRC-32 + SHA-256).
+pub mod s0_snapshot;
+
 #[cfg(feature = "m1")]
 pub mod renormalization;
 
@@ -113,5 +120,8 @@ pub mod noise;
 // E1 — núcleo independente (m5); o acoplamento RG é opcional sob `m1`.
 #[cfg(feature = "m5")]
 pub mod phase_language;
+
+/// Identidade canônica (sha256 incremental, campos ordenados) das crenças.
+pub mod canonical;
 
 pub use crate::error::{AetherError, Result};

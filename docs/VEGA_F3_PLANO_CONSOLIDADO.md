@@ -49,7 +49,7 @@ execução sem passar pelas portas aqui definidas.
 ### E — Isolamento dos pontos de contato
 - Trait `DecisionPort` = única face do vega no Rust; troca de implementação não
   toca o chat.
-- **Fronteira de quarentena**: evidência externa entra só em 60–120; só HITL
+- **Fronteira de quarentena**: evidência externa entra só em 96–120; só HITL
   sanciona 255.
 - PyO3 é in-process ⇒ compensações obrigatórias:
   - torch 2.14.1+cu126 + python pinados no lockfile (upgrade = rebuild + re-probe)
@@ -114,7 +114,7 @@ convergiu após ampliar          → settled com marca "resolvido por ampliaçã
 F1: crate PyO3 — DecisionPort + pin de versão + watchdog VRAM + warmup
 F2: taxonomia de abstention (unknown|ambiguous|conflict)
     → tomada de pesquisa em unknown → tripla (evidência, convergência, veredito)
-    → quarentena 60–120
+    → quarentena 96–120
 F2.5: camada de tier de fonte + comando "ampliar" (HITL)
 F3: flywheel 124 → 500/tipo (+ rótulos de question_kind + ampliação como sinal)
 F4: embed_server MiniLM no nsgdb (384-dim)

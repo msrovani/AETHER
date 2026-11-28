@@ -1,7 +1,7 @@
 # F3 — Flywheel de corpus e `question_kind`
 
 Data: 2026-11-20 · Dono: **CURSOR** (MSG 0790 / claim 0795) · Política:
-rótulo automático em quarentena 60–120; **HITL** sanciona subconjunto a 255.
+rótulo automático em quarentena 96–120; **HITL** sanciona subconjunto a 255.
 
 ## Meta
 

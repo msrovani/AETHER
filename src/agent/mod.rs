@@ -35,6 +35,7 @@
 //! ```
 
 pub mod a8_v1;
+pub mod abd;
 pub mod ar;
 pub mod backend;
 pub mod bus;
@@ -43,6 +44,7 @@ pub mod clip;
 pub mod coherence;
 pub mod dec_status;
 pub mod dec_upgrade;
+pub mod degradation;
 pub mod embed;
 pub mod epistemic_budget;
 pub mod eval;
@@ -54,6 +56,7 @@ pub mod haptic;
 pub mod hier_moe;
 pub mod hitl;
 pub mod hitl_queue;
+pub mod identity;
 pub mod language;
 pub mod learner;
 
@@ -66,7 +69,9 @@ pub mod ocr;
 pub mod p2p;
 pub mod planner;
 pub mod predict;
+pub mod provenance;
 pub mod registry;
+pub mod retraction;
 pub mod risk_policy;
 pub mod robot;
 pub mod router;
@@ -99,6 +104,10 @@ pub use a8_v1::{
     a8_v1_flag, criteria as a8_v1_criteria, enter_v1_allowed, enter_v1_default, hitl_sanction_255,
     write_criteria_artifact as write_a8_v1_criteria, A8V1Criterion, A8_V1_CRITERIA_PATH,
 };
+pub use abd::{
+    ladder_is_consistent, observed_claim, probe_action, probe_certificate, sanitize_probe_claim,
+    AbdDecision, AbdReason, AbdSession, ProbeRequest, ABD_MAX_PROBES_PER_TURN, ABD_PROBE_AUTH_CAP,
+};
 pub use bus::{promote_key_255, run_trio_turn, TrioOpts, TrioTurn, LEARN_AUTH_CAP};
 pub use dec_status::DecTomadaStatus;
 pub use dec_upgrade::{
@@ -106,6 +115,9 @@ pub use dec_upgrade::{
     detail_block, engine_label_from_ids, hw_compat_for, load_active_lock, load_catalog,
     mark_download_approved, revert_previous, CatalogReader, DecLamps, DecSlot, DecUpgradePhase,
     DecUpgradeState, LampColor, ACTIVE_LOCK, CATALOG_PATH, STATE_PATH as DEC_UPGRADE_STATE_PATH,
+};
+pub use degradation::{
+    DegradationLatch, DegradationSignal, Mode as DegradationMode, DEGRADATION_STRIKES,
 };
 pub use embed::{EmbedBank, EmbedEra, EmbedPort, EmbedVector};
 pub use eval::{default_eval_path, EvalReport, EvalTier};
@@ -125,6 +137,7 @@ pub use hitl_queue::{
     load_unresolved as hitl_load_unresolved, queue_exists, rewrite_queue_without,
     HITL_DECISIONS_PATH, HITL_QUEUE_PATH,
 };
+pub use identity::{chain_digest, claim_digest, group_digest, ClaimIndex};
 pub use language::{
     adapt_text, GoalSchema, LanguageCaps, LanguageError, LanguageParseTool, LanguagePort,
     ParserPort, Style, Style as LanguageStyle,
@@ -141,7 +154,11 @@ pub use predict::{
     forecast_series, metacog_should_abstain, parse_series_query, PredictReport, NRMSE_OOD,
     PREDICT_AUTH_CAP, WASHOUT_MIN,
 };
+pub use provenance::{
+    corroborate, corroborated_claim, AuditTrace, Corroboration, Witness, MIN_INDEPENDENT_CHAINS,
+};
 pub use registry::ToolRegistry;
+pub use retraction::{Retraction, RetractionEntry, RetractionLedger};
 pub use risk_policy::{
     agent_kill_switch, class_for_tool, gate_before_call, goal_hitl_token, hitl_medium_required,
     hitl_token_ok, matrix_json, requirement_for, write_matrix_artifact, HitlRequirement, RiskRow,
@@ -586,6 +603,10 @@ pub struct AetherAgent {
     coherence: CoherenceEngine,
     cfg: AgentConfig,
     metrics: AgentMetrics,
+    /// F1/G-ABD: sessão de sondagem do turno corrente.
+    abd: AbdSession,
+    /// Latch monotônico de degradação (fail-closed na atuação).
+    degradation: DegradationLatch,
 }
 
 impl std::fmt::Debug for AetherAgent {
@@ -610,6 +631,8 @@ impl AetherAgent {
             coherence: CoherenceEngine::default(),
             cfg,
             metrics: AgentMetrics::default(),
+            abd: AbdSession::new(),
+            degradation: DegradationLatch::new(),
         }
     }
 
@@ -639,6 +662,7 @@ impl AetherAgent {
     /// Executa o laço agêntico (sem aprender).
     pub fn run(&mut self, task: &Task) -> Outcome {
         let features = TaskFeatures::from_task(task);
+        self.abd.reset_turn();
         let mut outputs: Vec<ExpertOutput> = Vec::new();
         let mut used: Vec<ExpertId> = Vec::new();
         let mut steps = 0usize;
@@ -671,6 +695,15 @@ impl AetherAgent {
 
         self.metrics.runs += 1;
         self.metrics.steps += steps as u64;
+        // Supervisor: degradado falha fechado — `Act`/`Propose` viram `Cite`.
+        let enforced = self.degradation.gate(last.action);
+        if enforced != last.action {
+            last.action = enforced;
+            if enforced == Action::Abstain {
+                last.answer = None;
+            }
+            last.rationale = format!("{} [latch: atuacao bloqueada]", last.rationale);
+        }
         if last.action == Action::Act {
             self.metrics.acts += 1;
         }
@@ -723,6 +756,51 @@ impl AetherAgent {
             subject: subject.to_string(),
             relation: relation.to_string(),
         })
+    }
+
+    /// F1/G-ABD: transforma a última abstenção em **uma** sonda limitada.
+    ///
+    /// Só age quando a decisão foi [`Action::Abstain`]. A claim devolvida entra
+    /// como [`Provenance::Observed`] com autoridade `≤ 120`; se o orçamento
+    /// acabou, ou o pedido já foi sondado neste turno, devolve `None` e a
+    /// abstenção permanece a saída válida.
+    pub fn investigate_abstention<F>(&mut self, outcome: &Outcome, probe: F) -> Option<Claim>
+    where
+        F: FnMut(&ProbeRequest) -> Option<Claim>,
+    {
+        if outcome.coherence.action != Action::Abstain {
+            return None;
+        }
+        let req = match &outcome.task {
+            Task::Fact { subject, relation } => {
+                ProbeRequest::new(subject.clone(), relation.clone())
+            }
+            other => ProbeRequest::new("task", other.kind()),
+        };
+        match self.abd.investigate(&req, probe) {
+            AbdDecision::Answer(claim) => Some(claim),
+            AbdDecision::Abstain(_) => None,
+        }
+    }
+
+    /// Sessão de sondagem corrente.
+    pub fn abd(&self) -> &AbdSession {
+        &self.abd
+    }
+
+    /// Latch de degradação corrente.
+    pub fn degradation(&self) -> &DegradationLatch {
+        &self.degradation
+    }
+
+    /// Alimenta o supervisor com um sinal de degradação.
+    pub fn observe_degradation(&mut self, signal: DegradationSignal) -> DegradationMode {
+        self.degradation.observe(signal)
+    }
+
+    /// Reabre o latch **somente** com sanção humana (`255`).
+    pub fn hitl_reset(&mut self, authority: u8) -> bool {
+        self.degradation.hitl_reset(authority)
     }
 
     /// Atalho: resolve SAT.

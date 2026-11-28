@@ -27,7 +27,7 @@ seria mover a meta depois de medir.
    limiar após o resultado. Se falhar, registra-se REPROVADO para a v2.
 4. **Sem chamada externa por default** (Eixo C). Download de modelo, se
    necessário, segue o protocolo de lock de GPU (MSG 0844) e a allowlist.
-5. **Proveniência.** Cada rótulo novo entra em quarentena 60–120; só o HITL
+5. **Proveniência.** Cada rótulo novo entra em quarentena 96–120; só o HITL
    sanciona 255. Nenhum rótulo gerado por modelo vira 255 sozinho.
 
 ## Escopo de execução sugerido

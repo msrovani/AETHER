@@ -80,7 +80,7 @@ agêntico — ele devolve ação, certificado e abstenção:
 
 > **Posicionamento:** o AETHER é coprocessador, não LLM. Não rode MMLU/GSM8K
 > como se fosse chatbot. Para linguagem, use um LLM na borda; fato extraído por
-> LLM entra em quarentena (autoridade 60–120) e nunca vira 255 sem HITL.
+> LLM entra em quarentena (autoridade 96–120) e nunca vira 255 sem HITL.
 
 ```bash
 aether-agent ask --subject Brasil --relation capital --json

@@ -328,7 +328,7 @@ impl Tool for ResearchExpandTool {
             request_id: ctx.trace_id,
             kind: crate::agent::hitl::HitlKind::ExpandResearch,
             reason: "ampliar pesquisa exige HITL".into(),
-            from_authority: 60,
+            from_authority: crate::agent::tool::AUTHORITY_QUARANTINE,
             to_authority: RESEARCH_AUTH_CAP,
             subject: None,
             timeout_ms: 0,

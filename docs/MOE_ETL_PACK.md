@@ -24,7 +24,7 @@ pack. Não é um LLM “aprender o livro”.
 manual / corpus
     │  Python ETL (offline)
     ▼
-facts.jsonl + questions.jsonl + manifest.json   auth 60–120
+facts.jsonl + questions.jsonl + manifest.json   auth 96–120
     │
     ├─► FHRR transplant (symbol_phases / HvBank)
     └─► SGDB remember / aether-sgdb put
@@ -88,7 +88,7 @@ Igual a [`data/agent_facts.jsonl`](../data/agent_facts.jsonl):
 ```
 
 Campos extras opcionais no manifest (não no hot path): `source_span`, `page`,
-`license`. Auth de carga: **60–120** se escriba/LLM; curadoria HITL → até 255
+`license`. Auth de carga: **96–120** se escriba/LLM; curadoria HITL → até 255
 só com sanção.
 
 ### 4.3 Pipeline Python recomendado (já no ecossistema)

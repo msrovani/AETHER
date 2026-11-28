@@ -149,7 +149,7 @@ o que a doadora já entrega. IC é obrigatório: n=400 → SE ≈ 0,03.
 Regras que sobrevivem à troca de escriba: schema fechado no prompt/constrained
 decoding; `temperature=0`; JSON inválido **descarta com auditoria** (nunca repara
 em silêncio); confiança do LLM é heurística, **não** probabilidade calibrada;
-`authority` 60–120 e `provenance=scribe:<modelo>@<rev>|src=<fonte>`.
+`authority` 96–120 e `provenance=scribe:<modelo>@<rev>|src=<fonte>`.
 
 ---
 

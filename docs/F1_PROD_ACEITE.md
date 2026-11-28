@@ -126,7 +126,7 @@ A corrida paralela (artefato `data/f1_chat_smoke_vega.json`, 13:24) falhou com
   embutido herda — junto com o venv, são doisCandidate `torch` no mesmo
   processo.
 
-**Hipótese (autoridade 60, não confirmada):** a falha veio de um `torch`
+**Hipótese (autoridade 96, não confirmada):** a falha veio de um `torch`
 misturado (base 2.15 + venv 2.14) por o binário ter sido *construído* contra
 um interpreter e *rodado* contra outro. O conserto é o mesmo do resto: **pin
 de build e pin de runtime no mesmo interpreter** — o `data/vega_env.lock.json`

@@ -45,7 +45,7 @@ Payload: `count × words` × u64 LE.
 
 ## ETL (`tools/harvest_transplant.py`)
 
-1. Coleta/tiering (authority: HITL 255 · norma 200–240 · LLM 60–120 · web 30–80)
+1. Coleta/tiering (authority: HITL 255 · norma 200–240 · LLM 96–120 · web 96 (piso `AUTHORITY_QUARANTINE`))
 2. Extração (dry-run sintético; produção: GLiNER/REBEL → Qwen2.5-7B)
 3. Dedup + ZCA whitening + L2
 4. JL + sign → 160×u64 (`ChaCha8Rng` seed fixa)

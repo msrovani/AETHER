@@ -72,7 +72,7 @@ escada de produto, estado.
 | **T-EMB** | EmbedPort | texto → `Vec<f32>`+era | dim/era mismatch; off→lexical | F4 | **vivo formal** (off; F4 congelada) |
 | **T-PLAN** | planner + executor | Goal → PlanStep* + rollback | risk_ceiling / allowlist | A0–A7 | **vivo** (mundo A4) |
 | **T-COH** | coherence | claims → Action | contradição → abstain/cite | — | **vivo** |
-| **T-AUTH** | autoridade / HITL | claim auth 60…255 | ≥200/255 só HITL; LLM≤120 | todas | **vivo** |
+| **T-AUTH** | autoridade / HITL | claim auth 96…255 | ≥200/255 só HITL; LLM≤120 | todas | **vivo** |
 | **T-HITL** | `HitlRequest`→`HitlDecision` + matriz A7 | promote/deny/ampliar + audit; High always | timeout→abstain; 255/`AETHER_AGENT_KILL` | A7 | **vivo** (`hitl.rs` + outbox `hitl_queue` + hub `hitl_view`: fila, ficha, approve/deny/ampliar, histórico; API) |
 
 ### 2.3 Saída (atuação / render)
@@ -123,7 +123,7 @@ Ordem de corte — o primeiro que desarma vence:
 | Faixa | Cor (hub) | Significado |
 |---|---|---|
 | Verde | act / cite com fonte | evidência ok, risco baixo |
-| Amarelo | propose / auth 60–120 | quarentena; humano pode promover |
+| Amarelo | propose / auth 96–120 | quarentena; humano pode promover |
 | Vermelho | abstain / deny / HITL | OOD, risco, contradição, tomada off |
 
 ## 4. Interconexão das escadas (aderência)

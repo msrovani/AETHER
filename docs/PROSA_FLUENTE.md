@@ -23,7 +23,7 @@ Invariantes (inegociáveis):
 
 1. Núcleo sem tokenizer / sem prosa no T0.
 2. Sem evidência → abstém (mesmo com LM fluente).
-3. Texto gerado → autoridade 60–120; 255 só HITL.
+3. Texto gerado → autoridade 96–120; 255 só HITL.
 4. Planner escolhe backend por EFE + custo + risco + privacidade — não por “tem LLM?”.
 
 ## 2. Escada de aquisição (ordem obrigatória)

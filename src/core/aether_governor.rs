@@ -510,10 +510,7 @@ impl Governor {
     /// SB-2 (Sprint B, L4): última matriz `W` do operador Koopman
     /// (linha-major `out_dim × dim`), quando há alguma.
     pub fn last_koopman_j(&self) -> Option<Vec<f64>> {
-        self.koopman_j_last
-            .lock()
-            .ok()
-            .and_then(|w| w.clone())
+        self.koopman_j_last.lock().ok().and_then(|w| w.clone())
     }
 
     /// Entrega uma amostra ao reflexo; `false` se a fila estiver cheia.
@@ -576,7 +573,7 @@ impl Governor {
             rg_macro_order: f32::from_bits(s.rg_macro_order.load(Ordering::Acquire) as u32),
             actuator_applied: ld(&s.actuator_applied),
             last_smoothed_policy: f32::from_bits(
-                s.smoothed_policy_bits.load(Ordering::Acquire) as u32,
+                s.smoothed_policy_bits.load(Ordering::Acquire) as u32
             ),
         })
     }

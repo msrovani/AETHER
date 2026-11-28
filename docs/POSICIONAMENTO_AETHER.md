@@ -166,7 +166,7 @@ revisão humana.
 | 4 | Atrator rígido → **Síntese por interferência/morfogênese** | `MorphogeneticField` já cresce/poda sob surpresa com homeostase; `WaveInterferenceBlock` | Sem readout de formação de conceito: detectar bacia híbrida estável, tipá-la, consolidar na memória (L2) e no MoE como expert | **G-MORPH** |
 
 **Invariante que torna isso seguro:** imaginação interna livre; toda travessia
-da borda passa pelo verificador. Hipótese abdutiva nasce `propose`/auth 60; lei
+da borda passa pelo verificador. Hipótese abdutiva nasce `propose`/auth 96; lei
 destilada entra em quarentena até gate de predição; transferência é hipótese até
 validação; nada se promove sozinho. O laço de abdução cabe nos ~16,5 ms livres
 do quadro **ou** roda assíncrono fora do T0.
@@ -267,7 +267,7 @@ DB único = neural-sgdb).
 
 - **Contrato:** `Goal` → PlanStep* + rollback; risk_ceiling/allowlist; HITL 255.
 - **Adequação (G-ABD):** fiar o laço `abstain → Dreamer gera hipóteses tipadas
-  (auth 60) → EFE epistêmica escolhe leitura/micro-ação de menor custo →
+  (auth 96) → EFE epistêmica escolhe leitura/micro-ação de menor custo →
   re-observa → registra desfecho no SGDB`. Executor assíncrono já existe (A4);
   MCTS/horizonte completo permanece pesquisa (roadmap L284).
 - **Candidatos/receitas:** Mind Dreamer (2605.16030), Deep AIF hierárquico
@@ -326,7 +326,7 @@ DB único = neural-sgdb).
 ### 5.9 Prosa Fluente — **T-NL-IN / T-NL-OUT** (vivos, P0–P2)
 
 - **Contrato:** parse → `Goal`; claims → `CertifiedUtterance` (juíz P2); sem
-  evidência → Empty/abstain; geração auth 60–120.
+  evidência → Empty/abstain; geração auth 96–120.
 - **Adequação:** escada P obrigatória — template default → small_lm
   (xLSTM/RWKV/Mamba/BLT, gate L2) → concept (LCM/SONAR, gate L3) → remote_llm
   fallback (C3) → P6 AND Vega. PLH sharded como memória de coerência; torque
@@ -384,7 +384,7 @@ gate + licença verificada.
 3. Eixo C: tomada fora do inventário = bug; sem tomada duplicada. T-GRAPH
    registrada (A6 em `TOMADAS_FUTURO.md` + `CORE_TOMADAS.md`); world models
    reusa T-SENSOR/T-ROBOT (D1/D4).
-4. Autoridade: hipótese 60; agente/extraído 60–120; ≥120/255 só HITL
+4. Autoridade: hipótese 60; agente/extraído 96–120; ≥120/255 só HITL
    (rebase do organismo: 120, ledger.rs:541); memória nunca vira instrução de sistema.
 5. Orçamento: 60 Hz, 81,3 µs medidos, 0 alloc hot-path, L2 1,25 MB, N≤512;
    excedente → assíncrono fora do T0.

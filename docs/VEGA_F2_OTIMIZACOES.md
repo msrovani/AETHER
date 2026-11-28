@@ -22,7 +22,7 @@ oficial `fla-org/flash-linear-attention` é Triton-based.
   (relatos com 1.6.1); se não houver wheel cp314/win, instalar sem ele — o conv
   é a fração menor do custo.
 - Ganho esperado: honesto, NÃO os 33ms do paper (esses exigem os kernels CUDA
-  completos em Linux); alvo realista **60–120ms por decisão** neste host.
+  completos em Linux); alvo realista **96–120ms por decisão** neste host.
 - Medição: re-probe antes/depois (mesmo protocolo, n=30).
 
 **1.2 torch.compile (inductor) no forward do reader.**

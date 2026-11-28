@@ -351,3 +351,74 @@ organismos, abstenção sem ledger, `solve` com ótimo conhecido (ferromagneto
 `n=2`), dialeto OpenAI, dialeto llama.cpp, `404`, **SSE**, **auth/escopo**
 (`401`/`403`), **persistência em disco com reinício** e **8 conexões em
 paralelo**.
+
+## 9. Contrato binário `S0Snapshot v1`
+
+Contrato **estável** do estado S0 para consumidores externos (barramento de
+sistema, NIXAIOS, outro processo AETHER). Implementação: `src/core/s0_snapshot.rs`;
+gate: `tests/s0_snapshot_gate.rs`.
+
+Diferente do frame operacional de 32 bytes em `%TEMP%/aether_state.bin`
+(`src/platform/state_bridge.rs`, telemetria da máquina local), este contrato é
+versionado, congelado e auditável.
+
+### 9.1 Layout (little-endian, 80 bytes)
+
+| Offset | Bytes | Campo | Tipo |
+|---:|---:|---|---|
+| 0 | 4 | `magic` = `AES0` | `[u8;4]` |
+| 4 | 2 | `version` = 1 | u16 |
+| 6 | 2 | `bytes` = 80 | u16 |
+| 8 | 8 | `tick` (monotônico) | u64 |
+| 16 | 4 | `r_order` | f32 |
+| 20 | 4 | `free_energy` | f32 |
+| 24 | 4 | `self_field_err` | f32 |
+| 28 | 4 | `contradictions` | u32 |
+| 32 | 1 | `flow_regime` (`0..=3`) | u8 |
+| 33 | 4 | `auth_tiers` = `[96,120,128,200]` | `[u8;4]` |
+| 37 | 3 | reservado (zeros) | — |
+| 40 | 32 | `cert_digest` (SHA-256) | `[u8;32]` |
+| 72 | 4 | reservado (zeros) | — |
+| 76 | 4 | `crc32` de `[0..76]` | u32 |
+
+Os bytes dourados de `S0Snapshot::at(1)` (campos zerados, digest zero) estão
+fixados no gate: mudar o layout quebra o teste antes de quebrar um consumidor.
+
+### 9.2 Autoridade publicada
+
+`auth_tiers` é a escada real do motor, não uma sugestão:
+
+| Valor | Constante | Significado |
+|---:|---|---|
+| 96 | `AUTHORITY_QUARANTINE` | piso representável |
+| 120 | `LEARN_AUTH_CAP` / `PREDICT_AUTH_CAP` | teto que o sistema se auto-atribui |
+| 128 | `AUTHORITY_CORROBORATED` | corroboração independente |
+| 200 | `AUTHORITY_VERIFIED` | certificado (`violations == 0`, `gap > 0`) |
+
+`255` (`AUTHORITY_HITL`) não viaja no frame: só sanção humana explícita.
+
+### 9.3 Reconciliação: sem LWW
+
+`S0Snapshot::reconcile(prev)` nunca escolhe vencedor por tempo:
+
+| Caso | Resultado |
+|---|---|
+| `tick` maior | `None` (aceitar) |
+| `tick` menor | `Some(OlderTick)` — rejeitar, **não** sobrescrever |
+| mesmo `tick`, digest diferente | `Some(SameTickDifferentDigest)` — contradição tipada |
+
+No terceiro caso o consumidor registra um `Claim` com relação `contradicts` e
+`coherence.rs` decide `Cite` ou `Abstain`. Divergência é evidência; não existe
+"o mais novo ganha".
+
+### 9.4 Garantias
+
+* `#![deny(unsafe_code)]`; zero alocação em `encode`, `decode` e
+  `content_digest` (medido no gate com allocator contador);
+* `decode` valida magic, versão, tamanho, CRC e finitude dos `f32`;
+* `crc32_ieee` usa o mesmo vetor canônico do `state_bridge`
+  (`"123456789"` ⇒ `0xCBF43926`).
+
+```powershell
+cargo test --release --test s0_snapshot_gate
+```
