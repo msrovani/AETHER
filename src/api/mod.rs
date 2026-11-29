@@ -923,7 +923,7 @@ fn route(
         // Tomada 4: veredito 2D (`Act | Cite | Propose | Abstain`) — a borda
         // do nosd consulta antes de disparar skill/ação. Aditivo ao
         // `decision/1` (vegaml AND gate), que segue intacto.
-        ("POST", "/v1/aether/verdict") => verdict_route(state, &req.body),
+        ("POST", "/v1/aether/verdict") => verdict_route(state, req),
         ("POST", "/v1/aether/forget") => forget(state, req, bound, false),
         ("POST", "/v1/aether/memory/forget") => forget(state, req, bound, true),
         ("POST", "/v1/chat/completions") => chat(state, sgdb, &req.body, bound),
@@ -2312,8 +2312,14 @@ fn parse_verdict_request(body: &[u8]) -> Result<VerdictRequest, String> {
 /// não há propriocepção, então a resposta é `Abstain` com `posture: null` — o
 /// AETHER não assina postura que não mediu. Defaults conservadores: `kind`
 /// ausente vale `query` e `authority` ausente vale `0` (anônimo).
-fn verdict_route(state: &Mutex<ApiState>, body: &[u8]) -> Reply {
-    let req: VerdictRequest = match parse_verdict_request(body) {
+///
+/// Borda autenticada em [`AUTH_HITL`]: `255` é **sanção humana**, não
+/// declaração do cliente. Sem o segredo do servidor em `x-aether-hitl` a rota
+/// responde `403` com `Propose/needs_hitl` — assim nenhum cliente obtem `Act`
+/// + `effect_allowed: true` em ação irreversível só escrevendo `255` no corpo.
+/// Abaixo de `255` a rota continua oráculo sobre o mandato declarado.
+fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
+    let req: VerdictRequest = match parse_verdict_request(&http_req.body) {
         Ok(v) => v,
         Err(e) => return bad(&e),
     };
@@ -2341,6 +2347,40 @@ fn verdict_route(state: &Mutex<ApiState>, body: &[u8]) -> Reply {
         Effect::Reversible => "reversible",
         Effect::Irreversible => "irreversible",
     };
+
+    // `255` (sanção humana) exige o segredo server-side: o corpo nunca concede
+    // HITL. Sem segredo configurado, ninguém passa; com segredo e sem o
+    // cabeçalho correto, a resposta é `403` + `Propose/needs_hitl`.
+    if authority >= AUTH_HITL && !hitl_authorized(&lock_state(state), http_req) {
+        return Reply::Json(
+            403,
+            Json::obj([
+                ("schema", Json::str("aether.verdict/1")),
+                ("verdict", Json::str(VerdictKind::Propose.as_str())),
+                (
+                    "verdict_code",
+                    Json::num(f64::from(VerdictKind::Propose.code())),
+                ),
+                ("reason", Json::str(VerdictReason::NeedsHitl.as_str())),
+                ("kind", Json::str(intent.as_str())),
+                ("authority", Json::num(f64::from(authority))),
+                ("effect", Json::str(effect_name)),
+                (
+                    "cert_digest",
+                    cert_digest.map(Json::str).unwrap_or(Json::Null),
+                ),
+                ("posture", Json::Null),
+                ("posture_code", Json::Null),
+                ("effect_allowed", Json::Bool(false)),
+                (
+                    "capabilities",
+                    capabilities_json_for(None, SystemPosture::DegradedLocked),
+                ),
+                ("source", Json::str("none")),
+                ("hitl", Json::str("required")),
+            ]),
+        );
+    }
     let view = posture_view(state);
 
     let Some(s0) = view.s0.as_ref() else {

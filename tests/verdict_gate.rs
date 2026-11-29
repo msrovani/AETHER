@@ -12,7 +12,10 @@
 //!    `Propose`;
 //! 4. a postura vem do contrato (S0 + frame de 32 B), nunca da query/corpo:
 //!    `IdentityAlert` veta atuação mesmo com `authority: 255` declarada;
-//! 5. corpo inválido é 400 explícito — campo de tipo errado não vira default.
+//! 5. corpo inválido é 400 explícito — campo de tipo errado não vira default;
+//! 6. `authority: 255` exige o segredo HITL do servidor no `x-aether-hitl`:
+//!    sem ele (ou sem segredo configurado) a resposta é `403` com
+//!    `Propose/needs_hitl` e `effect_allowed: false`.
 
 #![cfg(feature = "api")]
 
@@ -25,26 +28,39 @@ use aether_engine::api::{self, json::Json, ApiConfig};
 use aether_engine::core::s0_snapshot::S0Snapshot;
 use aether_engine::platform::state_bridge::GovernorState;
 
-fn start() -> SocketAddr {
+/// Segredo HITL com que a borda de teste sobe (o mesmo vai no cabeçalho).
+const HITL_TOKEN: &str = "gate-hitl-255";
+
+fn start_with(hitl_token: Option<&str>) -> SocketAddr {
     let listener = api::bind("127.0.0.1:0".parse().unwrap()).expect("bind");
     let addr = listener.local_addr().expect("addr");
+    let cfg = ApiConfig {
+        threads: 2,
+        hitl_token: hitl_token.map(str::to_string),
+        ..ApiConfig::default()
+    };
     std::thread::spawn(move || {
-        let _ = api::serve_listener(
-            listener,
-            ApiConfig {
-                threads: 2,
-                ..ApiConfig::default()
-            },
-        );
+        let _ = api::serve_listener(listener, cfg);
     });
     addr
 }
 
+fn start() -> SocketAddr {
+    start_with(Some(HITL_TOKEN))
+}
+
 fn post(addr: SocketAddr, path: &str, body: &str) -> (u16, String) {
+    post_hitl(addr, path, body, None)
+}
+
+fn post_hitl(addr: SocketAddr, path: &str, body: &str, hitl: Option<&str>) -> (u16, String) {
     let mut s = TcpStream::connect(addr).expect("connect");
     s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let header = hitl
+        .map(|token| format!("x-aether-hitl: {token}\r\n"))
+        .unwrap_or_default();
     let req = format!(
-        "POST {path} HTTP/1.1\r\nhost: localhost\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        "POST {path} HTTP/1.1\r\nhost: localhost\r\ncontent-type: application/json\r\n{header}content-length: {}\r\nconnection: close\r\n\r\n{body}",
         body.len()
     );
     s.write_all(req.as_bytes()).expect("write");
@@ -62,6 +78,13 @@ fn post(addr: SocketAddr, path: &str, body: &str) -> (u16, String) {
 
 fn verdict(addr: SocketAddr, path: &str, body: &str) -> Json {
     let (status, resp) = post(addr, path, body);
+    assert_eq!(status, 200, "status inesperado em {path}: {resp}");
+    Json::parse(&resp).expect("json valido")
+}
+
+/// Veredito de autoridade `255`: manda o segredo HITL que a borda espera.
+fn verdict_hitl(addr: SocketAddr, path: &str, body: &str) -> Json {
+    let (status, resp) = post_hitl(addr, path, body, Some(HITL_TOKEN));
     assert_eq!(status, 200, "status inesperado em {path}: {resp}");
     Json::parse(&resp).expect("json valido")
 }
@@ -116,7 +139,7 @@ fn veredito_2d_usa_postura_do_arquivo_e_nao_do_corpo() {
     let missing = dir.join("ausente.bin");
     std::env::set_var("AETHER_S0_PATH", &missing);
     std::env::set_var("AETHER_STATE_PATH", &missing);
-    let sem_s0 = verdict(
+    let sem_s0 = verdict_hitl(
         addr,
         "/v1/aether/verdict",
         &format!(r#"{{"kind":"action","authority":255,"cert_digest":"{digest}"}}"#),
@@ -205,7 +228,7 @@ fn veredito_2d_usa_postura_do_arquivo_e_nao_do_corpo() {
             .and_then(|v| v.as_bool()),
         Some(false)
     );
-    let irreversivel_hitl = verdict(
+    let irreversivel_hitl = verdict_hitl(
         addr,
         "/v1/aether/verdict",
         &format!(
@@ -235,7 +258,7 @@ fn veredito_2d_usa_postura_do_arquivo_e_nao_do_corpo() {
 
     // Consulta certificada: cita, mesmo com autoridade máxima. Defaults
     // conservadores: sem `kind` é consulta; sem `authority` é anônimo.
-    let cite = verdict(
+    let cite = verdict_hitl(
         addr,
         "/v1/aether/verdict",
         &format!(r#"{{"kind":"query","authority":255,"cert_digest":"{digest}"}}"#),
@@ -285,7 +308,7 @@ fn veredito_2d_usa_postura_do_arquivo_e_nao_do_corpo() {
     );
     assert_eq!(field(&travado, "verdict"), "Abstain");
     assert_eq!(field(&travado, "reason"), "latch");
-    let hitl = verdict(
+    let hitl = verdict_hitl(
         addr,
         "/v1/aether/verdict",
         &format!(r#"{{"kind":"action","authority":255,"degraded":true,"cert_digest":"{digest}"}}"#),
@@ -324,7 +347,7 @@ fn veredito_2d_usa_postura_do_arquivo_e_nao_do_corpo() {
     // 4) Identidade em alerta (frame de 32 B) veta atuação mesmo com 255
     //    declarada no corpo; consulta continua podendo citar.
     write_frames(&dir, &base_s0(), &base_state(0.20));
-    let alerta = verdict(
+    let alerta = verdict_hitl(
         addr,
         "/v1/aether/verdict",
         &format!(r#"{{"kind":"action","authority":255,"cert_digest":"{digest}"}}"#),
@@ -336,12 +359,81 @@ fn veredito_2d_usa_postura_do_arquivo_e_nao_do_corpo() {
         alerta.get("effect_allowed").and_then(|v| v.as_bool()),
         Some(false)
     );
-    let consulta = verdict(
+    let consulta = verdict_hitl(
         addr,
         "/v1/aether/verdict",
         &format!(r#"{{"kind":"query","authority":255,"cert_digest":"{digest}"}}"#),
     );
     assert_eq!(field(&consulta, "verdict"), "Cite");
+
+    std::env::remove_var("AETHER_S0_PATH");
+    std::env::remove_var("AETHER_STATE_PATH");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn autoridade_255_exige_segredo_hitl_do_servidor() {
+    let _env = aether_engine::test_env::env_test_lock();
+    let dir = std::env::temp_dir().join(format!("aether_verdict_hitl_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("fixture dir");
+    write_frames(&dir, &base_s0(), &base_state(0.99));
+    std::env::set_var("AETHER_S0_PATH", dir.join("aether_s0.bin"));
+    std::env::set_var("AETHER_STATE_PATH", dir.join("aether_state.bin"));
+    let digest = "ab".repeat(32);
+    let body = format!(
+        r#"{{"kind":"action","authority":255,"effect":"irreversible","cert_digest":"{digest}"}}"#
+    );
+
+    // 1) Sem cabeçalho: o corpo não concede sanção humana → 403, nunca `Act`.
+    let addr = start();
+    let (status, resp) = post(addr, "/v1/aether/verdict", &body);
+    assert_eq!(status, 403, "255 sem x-aether-hitl deve ser 403: {resp}");
+    let negado = Json::parse(&resp).expect("json valido");
+    assert_eq!(field(&negado, "schema"), "aether.verdict/1");
+    assert_eq!(field(&negado, "verdict"), "Propose");
+    assert_eq!(field(&negado, "reason"), "needs_hitl");
+    assert_eq!(field(&negado, "hitl"), "required");
+    assert_eq!(
+        negado.get("effect_allowed").and_then(|v| v.as_bool()),
+        Some(false)
+    );
+    assert!(matches!(negado.get("posture"), Some(Json::Null)));
+    assert_eq!(
+        negado
+            .get("capabilities")
+            .and_then(|c| c.get("nix_write"))
+            .and_then(|v| v.as_bool()),
+        Some(false)
+    );
+
+    // 2) Token errado também nega.
+    let (status, _) = post_hitl(addr, "/v1/aether/verdict", &body, Some("palpite"));
+    assert_eq!(status, 403, "segredo errado não autoriza 255");
+
+    // 3) Com o segredo do servidor: `Act` + efeito liberado.
+    let ok = verdict_hitl(addr, "/v1/aether/verdict", &body);
+    assert_eq!(field(&ok, "verdict"), "Act");
+    assert_eq!(field(&ok, "reason"), "certified");
+    assert_eq!(
+        ok.get("effect_allowed").and_then(|v| v.as_bool()),
+        Some(true)
+    );
+
+    // 4) Borda sem segredo configurado: ninguém passa em 255.
+    let sem_segredo = start_with(None);
+    let (status, resp) = post_hitl(sem_segredo, "/v1/aether/verdict", &body, Some(HITL_TOKEN));
+    assert_eq!(
+        status, 403,
+        "sem AETHER_HITL_TOKEN ninguém assina 255: {resp}"
+    );
+
+    // 5) Abaixo de 255 a rota continua oráculo (sem header).
+    let (status, resp) = post(
+        sem_segredo,
+        "/v1/aether/verdict",
+        &format!(r#"{{"kind":"action","authority":200,"cert_digest":"{digest}"}}"#),
+    );
+    assert_eq!(status, 200, "200 reversível não exige segredo: {resp}");
 
     std::env::remove_var("AETHER_S0_PATH");
     std::env::remove_var("AETHER_STATE_PATH");

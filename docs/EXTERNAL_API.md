@@ -63,7 +63,7 @@ Smoke F7: `.\scripts\v01_freeze_smoke.ps1` → `target/v01_smoke.json`
 | `POST` | `/v1/aether/decision` | `DecisionRequest` → `DecisionResponse` do híbrido (port é evidência, não veredito) |
 | `GET` | `/v1/aether/posture` | propriocepção: uma das 5 posturas + capacidades (`aether.posture/1`) |
 | `GET` | `/v1/stream/posture` | a mesma postura em **SSE**, amostras limitadas |
-| `POST` | `/v1/aether/verdict` | veredito 2D `Act\|Cite\|Propose\|Abstain` para um efeito (`aether.verdict/1`) |
+| `POST` | `/v1/aether/verdict` | veredito 2D `Act\|Cite\|Propose\|Abstain` para um efeito (`aether.verdict/1`); `authority >= 255` exige `x-aether-hitl` (`403` sem ele) |
 | `POST` | `/v1/chat/completions` | dialeto OpenAI; devolve evidência certificada ou abstenção |
 | `POST` | `/completion` | dialeto llama.cpp; mesmo motor |
 
@@ -77,7 +77,7 @@ Smoke F7: `.\scripts\v01_freeze_smoke.ps1` → `target/v01_smoke.json`
 | `/v1/aether/agent` | `action` ∈ {act,cite,propose,abstain}; OOD → abstain; false-act = 0 nos gates | NL open-domain |
 | `/v1/aether/decision` | `aether` = `{AetherDecision}`: veredito `act\|cite\|propose\|abstain`, `cert_digest` (SHA-256 canônico), `effective_authority`, `posture`/`cap_mask` do `CapGate` **do servidor**, `rationale`/`missing_evidence` | verdade do mundo; autoridade declarada no corpo (nunca conta); irreversível exige 255 |
 | `/v1/aether/posture` | postura derivada dos **dois** contratos (S0 80 B + frame 32 B) e `capabilities` do `CapGate` anônimo; sem S0 → `posture: null`, `source: "none"` | postura sem contrato publicado; query string não troca postura |
-| `/v1/aether/verdict` | eixo (`verdict` + `reason` tipada) **e** `effect_allowed` amarrado a ele: efeito só é liberado com `verdict == "Act"` | permissão de efeito fora do `effect_allowed`; autoridade do corpo compra capacidade |
+| `/v1/aether/verdict` | eixo (`verdict` + `reason` tipada) **e** `effect_allowed` amarrado a ele: efeito só é liberado com `verdict == "Act"`; `255` só com o segredo HITL server-side, senão `403` | permissão de efeito fora do `effect_allowed`; autoridade do corpo compra capacidade; cliente autodeclara sanção humana |
 | `/v1/chat/completions` | evidência em `x_aether` + contrato `x_aether.contract` **ou** abstain (`finish_reason:"stop"`; `content_filter` só com `aether.legacy_finish=true`) | chatbot / geração fluente |
 | `/v1/aether/forget` | authority gate + túmulo; 255 sem store → erro | purge cego |
 
@@ -636,5 +636,29 @@ Notas de segurança da rota:
   corpo (query hostil é ignorada);
 * a `authority` do corpo é da evidência: `200` declarado não compra `nix_write`
   nem libera irreversível; só `255` (HITL, server-side) chega lá;
+* **`authority >= 255` exige o segredo HITL do servidor** no cabeçalho
+  `x-aether-hitl` (o mesmo `AETHER_HITL_TOKEN`). Sem o cabeçalho — ou sem
+  segredo configurado na borda — a resposta é `403` com
+  `verdict: "Propose"`, `reason: "needs_hitl"`, `effect_allowed: false` e
+  `hitl: "required"`; nunca `200` com `Act`. Escrever `255` no JSON não
+  substitui a sanção humana. Abaixo de `255` (`0..=254`) a rota segue
+  oráculo sobre o mandato declarado;
 * corpo malformado (`kind` inválido, `authority > 255`, digest ≠ 64 hex,
   `degraded` não booleano, JSON array) → `400` com `bad_request`.
+
+Exemplo do caso negado (ação irreversível com `255` declarado e sem o
+cabeçalho):
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -X POST http://127.0.0.1:8787/v1/aether/verdict \
+  -d "{\"kind\":\"action\",\"authority\":255,\"effect\":\"irreversible\",\"cert_digest\":\"$D\"}"
+# 403
+```
+```json
+{"verdict":"Propose","reason":"needs_hitl","effect_allowed":false,
+ "hitl":"required","posture":null,"authority":255}
+```
+
+O atuador (`nosd-nix-apply`) só aplica a geração quando recebe `200` com
+`verdict == "Act"` **e** `effect_allowed: true`; `403`, `Abstain` ou
+`Propose` abortam antes de tocar em `/etc/nixos`.
