@@ -27,6 +27,9 @@ pub mod bootstrap;
 pub mod config;
 pub mod gate;
 pub mod port;
+// Onda 3C — consumidor do contrato `S0Snapshot v1` (80 B `AES0`) para o
+// `CapGate` do `nosd`: CRC-32 + SHA-256 + reconcile sem LWW + `Admission`.
+pub mod s0_consumer;
 pub mod types;
 pub mod watchdog;
 
@@ -36,8 +39,10 @@ pub mod pyo3_impl;
 pub use config::EngineConfig;
 pub use gate::combine;
 pub use port::{AndGatePort, DecisionPort, ScriptedPort, StubPort};
+pub use s0_consumer::{read_s0_frame, Admission, Divergence, S0Frame, S0ReadError};
 pub use types::{
-    AbstainReason, Answer, DecisionError, DecisionMeta, DecisionRequest, DecisionResponse,
+    AbstainReason, AetherDecision, Answer, DecisionError, DecisionMeta, DecisionRequest,
+    DecisionResponse,
 };
 
 /// Versão do contrato (Eixo B: schema estável). Muda quando o JSON muda.

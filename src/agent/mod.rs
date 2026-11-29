@@ -37,6 +37,7 @@
 pub mod a8_v1;
 pub mod abd;
 pub mod ar;
+pub mod backbone;
 pub mod cancel;
 pub mod backend;
 pub mod bus;
@@ -60,11 +61,17 @@ pub mod hitl_queue;
 pub mod identity;
 pub mod language;
 pub mod learner;
+pub mod llm;
 
 /// Infra compartilhada das portas de modalidade (T11).
 pub mod modality;
 
 pub mod linucb;
+
+/// Cliente MCP real (JSON-RPC sobre stdio) — feature `mcp` (fora do default).
+#[cfg(feature = "mcp")]
+pub mod mcp_client;
+
 pub mod nl_out;
 pub mod ocr;
 pub mod p2p;
@@ -108,6 +115,9 @@ pub use a8_v1::{
 pub use abd::{
     ladder_is_consistent, observed_claim, probe_action, probe_certificate, sanitize_probe_claim,
     AbdDecision, AbdReason, AbdSession, ProbeRequest, ABD_MAX_PROBES_PER_TURN, ABD_PROBE_AUTH_CAP,
+};
+pub use backbone::{
+    probe_never_acts, CognitiveBackbone, Episode, MorphInput, T_MOE_EXPERTS_CAP,
 };
 pub use bus::{promote_key_255, run_trio_turn, TrioOpts, TrioTurn, LEARN_AUTH_CAP};
 pub use cancel::{CancelReason, CancelToken};

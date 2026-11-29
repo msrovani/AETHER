@@ -35,6 +35,52 @@ impl AbstainReason {
     }
 }
 
+/// Bloco de auditoria do veredito AETHER (`Act | Cite | Propose | Abstain`).
+///
+/// Só o port AETHER o preenche. Os ports vegaml deixam `None` e o JSON deles
+/// continua idêntico ao contrato anterior (o campo é omitido). O `cert_digest`
+/// é o SHA-256 canônico da decisão (receita `aether.decision/2`), reproduzível
+/// pelo cliente a partir dos mesmos campos.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AetherDecision {
+    /// `Act | Cite | Propose | Abstain`.
+    pub verdict: String,
+    /// Motivo tipado (`certified`, `citation`, `quarantined`, `needs_hitl`,
+    /// `latch`, `posture`, `violations`, `no_evidence`).
+    pub reason: String,
+    /// `query | action` — o que o chamador pediu.
+    pub intent: String,
+    /// `reversible | irreversible`.
+    pub effect: String,
+    /// Autoridade efetiva depois do crivo de proveniência (96/120/128/200/255).
+    pub effective_authority: u8,
+    /// Autoridade que o request declarou para a evidência, antes do crivo.
+    pub declared_authority: u8,
+    /// Cadeias independentes distintas contadas por `agent::provenance`.
+    pub chains: usize,
+    /// Postura server-authored. `None` = sem contrato S0 publicado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posture_code: Option<u8>,
+    /// Máscara de capacidades do `CapGate` para o sujeito autenticado.
+    pub cap_mask: u32,
+    /// SHA-256 canônico da decisão (`aether.decision/2`).
+    pub cert_digest: String,
+    /// Digest de certificado que o chamador declarou, quando houve.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared_cert_digest: Option<String>,
+    /// Por que desta posição (texto curto, determinístico).
+    pub rationale: String,
+    /// O que falta para promovê-la, quando falta algo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_evidence: Vec<String>,
+    /// Latch de degradação travado no momento da decisão.
+    pub latched: bool,
+    /// Golpes acumulados no latch.
+    pub strikes: u32,
+}
+
 /// Um answer de uma pergunta do gate. Espelha a saída do `vegaml.decide`:
 /// campos `None` são omitidos no JSON (contrato Eixo B: schema estável).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -66,6 +112,9 @@ pub struct Answer {
     /// campo, a ausencia de sinal de abstenção parece confiança.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cv_accuracy: Option<f64>,
+    /// Veredito AETHER estruturado (só o port AETHER preenche).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aether: Option<AetherDecision>,
 }
 
 impl Answer {

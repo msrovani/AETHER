@@ -24,10 +24,12 @@
 
 use crate::core::bam_phase::BamPhase;
 use crate::core::certificate::Provenance;
+use crate::core::knowledge_bridge_f1::ScopeId;
 use crate::core::renormalization::RenormalizationHierarchy;
 use crate::core::silicon_entropy::splitmix64;
 use crate::json::Json;
 
+use super::dec_status::DecTomadaStatus;
 use super::tool::ToolError;
 use super::{Claim, ExpertId};
 
@@ -312,4 +314,357 @@ fn mix_str(st: &mut u64, s: &str) {
 fn mix_u64(st: &mut u64, x: u64) {
     *st ^= x;
     *st = st.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+}
+
+// ---------------------------------------------------------------------------
+// Onda 3B — arestas temporais `(src, dst, rel, tick, wall_ms)` por escopo
+// ---------------------------------------------------------------------------
+
+/// Teto de arestas por armazém (ring append-only; escopo isolado).
+pub const GRAPH_EDGES_CAP: usize = 4096;
+
+/// Aresta temporal tipada: `(src, dst, rel, tick, wall_ms)`.
+///
+/// * `tick` é o relógio **monotônico lógico** (a ordem causal local);
+/// * `wall_ms` é o relógio de parede (diagnóstico; **nunca** decide ordem).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TemporalEdge {
+    /// Origem da aresta (ID tipado).
+    pub src: String,
+    /// Destino da aresta (ID tipado).
+    pub dst: String,
+    /// Relação tipada.
+    pub rel: String,
+    /// Relógio lógico monotônico.
+    pub tick: u64,
+    /// Relógio de parede (ms; diagnóstico).
+    pub wall_ms: u64,
+}
+
+impl TemporalEdge {
+    /// Validação de schema: IDs e relação são identificadores.
+    pub fn validate(&self) -> Result<(), ToolError> {
+        for (nome, id) in [("src", &self.src), ("dst", &self.dst), ("rel", &self.rel)] {
+            if !is_ident(id) {
+                return Err(ToolError::InvalidArgs(format!(
+                    "schema break: {nome} não é identificador (texto livre para na tomada)"
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// Chave de monotonicidade: `(src, dst, rel)`.
+    fn key(&self) -> (&str, &str, &str) {
+        (&self.src, &self.dst, &self.rel)
+    }
+
+    /// Assinatura macro da aresta: átomo BAM de 64 fases → RG 64→16→4.
+    ///
+    /// É o elo FHRR/BAM da aresta (determinístico por conteúdo + seed).
+    pub fn signature(&self, seed: u64) -> [u16; 4] {
+        let mut st = seed ^ GRAPH_SEED ^ 0xE0E0_0000_0000_00A6;
+        mix_str(&mut st, "t-graph-edge");
+        mix_str(&mut st, &self.src);
+        mix_str(&mut st, &self.dst);
+        mix_str(&mut st, &self.rel);
+        mix_u64(&mut st, self.tick);
+        let mut atom = [BamPhase::ZERO; GRAPH_MICRO];
+        for p in atom.iter_mut() {
+            *p = BamPhase((splitmix64(&mut st) & 0xFFFF) as u16);
+        }
+        signature_from_atom(&atom)
+    }
+}
+
+/// Claim canônica de contradição (sem LWW: quem decide é `coherence.rs`).
+fn contradicts_claim(subject: &str, value: String) -> Claim {
+    Claim {
+        subject: subject.to_string(),
+        relation: "contradicts".to_string(),
+        value,
+        confidence: 1.0,
+        authority: GRAPH_AUTH,
+        source: ExpertId::Memory,
+        provenance: Provenance::Observed,
+    }
+}
+
+/// Resultado da gravação de uma aresta temporal.
+#[derive(Clone, Debug, PartialEq)]
+pub enum EdgeOutcome {
+    /// Aresta gravada; `Some` = ciclo causal detectado (claim `contradicts`
+    /// emitida — nunca suprimida, nunca resolve por tempo).
+    Recorded {
+        /// Claim `contradicts` do ciclo causal (quando há).
+        contradicts: Option<Claim>,
+    },
+    /// `tick` retrocedido para a mesma chave: aresta **não gravada** (sem
+    /// sobrescrita, sem LWW) e claim `contradicts` emitida.
+    OlderTick(Claim),
+}
+
+impl EdgeOutcome {
+    /// A aresta foi gravada?
+    pub const fn recorded(&self) -> bool {
+        matches!(self, Self::Recorded { .. })
+    }
+
+    /// Claim `contradicts` emitida nesta operação (quando há).
+    pub fn contradicts(&self) -> Option<&Claim> {
+        match self {
+            Self::Recorded { contradicts } => contradicts.as_ref(),
+            Self::OlderTick(claim) => Some(claim),
+        }
+    }
+}
+
+/// Armazém de arestas temporais, **isolado por `ScopeId`**.
+///
+/// O tick monotônico é por chave `(src, dst, rel)` **dentro do escopo**:
+/// escopos diferentes têm causalidades diferentes e nunca se consultam.
+#[derive(Clone, Debug, Default)]
+pub struct GraphEdgeStore {
+    /// `(escopo, aresta)` — append-only com teto [`GRAPH_EDGES_CAP`].
+    edges: Vec<(ScopeId, TemporalEdge)>,
+    /// Retrocessos de tick recusados (sem LWW) desde a criação.
+    rejected: u64,
+    /// Ciclos causais detectados (claim `contradicts`) desde a criação.
+    cycles: u64,
+}
+
+impl GraphEdgeStore {
+    /// Armazém vazio.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Arestas gravadas (todos os escopos).
+    pub fn len(&self) -> usize {
+        self.edges.len()
+    }
+
+    /// Armazém vazio?
+    pub fn is_empty(&self) -> bool {
+        self.edges.is_empty()
+    }
+
+    /// Contadores de disjuntores: `(recusados por tick, ciclos detectados)`.
+    pub fn counters(&self) -> (u64, u64) {
+        (self.rejected, self.cycles)
+    }
+
+    /// Arestas de um escopo.
+    pub fn edges_in_scope(&self, scope: ScopeId) -> impl Iterator<Item = &TemporalEdge> {
+        self.edges
+            .iter()
+            .filter(move |(s, _)| *s == scope)
+            .map(|(_, e)| e)
+    }
+
+    /// Grava uma aresta temporal no escopo.
+    ///
+    /// Ordem dos disjuntores:
+    /// 1. **schema break → reject** (`validate` → `Err`; nada silencioso);
+    /// 2. **tick monotônico** — retrocesso para a mesma chave não sobrescreve
+    ///    (sem LWW) e emite claim `contradicts`;
+    /// 3. **ciclo causal** — caminho `src → … → src` no escopo emite claim
+    ///    `contradicts` e a aresta continua gravada (append-only).
+    pub fn insert(&mut self, scope: ScopeId, edge: TemporalEdge) -> Result<EdgeOutcome, ToolError> {
+        edge.validate()?;
+        // Monotonicidade por chave, local ao escopo.
+        let key = edge.key();
+        let prev = self
+            .edges
+            .iter()
+            .rev()
+            .find(|(s, e)| *s == scope && e.key() == key)
+            .map(|(_, e)| e);
+        if prev.is_some_and(|p| edge.tick < p.tick) {
+            self.rejected += 1;
+            let p = prev.expect("acima");
+            return Ok(EdgeOutcome::OlderTick(contradicts_claim(
+                &edge.src,
+                format!(
+                    "tick retrocedido: {} -> {} ({}) tem tick {} < {}",
+                    edge.src, edge.dst, edge.rel, edge.tick, p.tick
+                ),
+            )));
+        }
+        // Teto: ring — a aresta mais antiga do armazém sai (append-only lógico
+        // por escopo enquanto não encher; cap é memória, não história).
+        if self.edges.len() >= GRAPH_EDGES_CAP {
+            self.edges.remove(0);
+        }
+        // Ciclo causal: existe caminho dst →* src antes de gravar?
+        let contradicts = self.cycle_through(scope, &edge);
+        self.edges.push((scope, edge));
+        Ok(EdgeOutcome::Recorded { contradicts })
+    }
+
+    /// Caminho `dst →* src` no escopo (DFS iterativo, teto do armazém).
+    ///
+    /// Devolve a descrição do ciclo quando existe — a "causa contém a si
+    /// mesma" é a contradição tipada que o `coherence.rs` decide citar.
+    fn cycle_through(&mut self, scope: ScopeId, edge: &TemporalEdge) -> Option<Claim> {
+        if edge.dst == edge.src {
+            self.cycles += 1;
+            return Some(contradicts_claim(
+                &edge.src,
+                format!("ciclo causal imediato: {} -> {}", edge.src, edge.dst),
+            ));
+        }
+        let n = self.edges.len();
+        // Adjacência (src, dst) das arestas do escopo, sem HashMap.
+        let mut frontier: Vec<String> = vec![edge.dst.clone()];
+        let mut visited: Vec<String> = vec![edge.dst.clone()];
+        let mut steps = 0usize;
+        while let Some(current) = frontier.pop() {
+            for (s, e) in self.edges[..n].iter() {
+                if *s != scope || e.src != current || e.dst == current {
+                    continue;
+                }
+                steps += 1;
+                if steps > GRAPH_EDGES_CAP {
+                    return None; // teto de trabalho: sem laço infinito
+                }
+                if e.dst == edge.src {
+                    self.cycles += 1;
+                    return Some(contradicts_claim(
+                        &edge.src,
+                        format!(
+                            "ciclo causal: {} -> {} fecha caminho de {} passos",
+                            edge.src, edge.dst, steps
+                        ),
+                    ));
+                }
+                if !visited.contains(&e.dst) {
+                    visited.push(e.dst.clone());
+                    frontier.push(e.dst.clone());
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Status operacional da tomada **T-GRAPH** para o barramento (`/props`).
+///
+/// Feature off → degradado honesto (`feature_off`), nunca "ok de mentira".
+pub fn tomada_status() -> DecTomadaStatus {
+    if graph_enabled() {
+        DecTomadaStatus {
+            tomada: "T-GRAPH",
+            enabled: true,
+            degraded: false,
+            reason: "opt_in_feature".into(),
+            backend: "bam-rg",
+        }
+    } else {
+        DecTomadaStatus {
+            tomada: "T-GRAPH",
+            enabled: false,
+            degraded: true,
+            reason: "feature_off".into(),
+            backend: "stub",
+        }
+    }
+}
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+
+    fn edge(src: &str, dst: &str, rel: &str, tick: u64) -> TemporalEdge {
+        TemporalEdge {
+            src: src.into(),
+            dst: dst.into(),
+            rel: rel.into(),
+            tick,
+            wall_ms: 0,
+        }
+    }
+
+    #[test]
+    fn aresta_grava_e_assina_deterministico() {
+        let mut g = GraphEdgeStore::new();
+        let scope = ScopeId::new(1, 0, 1);
+        let out = g
+            .insert(scope, edge("a", "b", "causa", 1))
+            .expect("insert");
+        assert!(out.recorded());
+        assert!(out.contradicts().is_none());
+        assert_eq!(g.len(), 1);
+        assert_eq!(g.edges_in_scope(scope).count(), 1);
+        let s1 = edge("a", "b", "causa", 1).signature(7);
+        let s2 = edge("a", "b", "causa", 1).signature(7);
+        assert_eq!(s1, s2, "assinatura determinística");
+    }
+
+    #[test]
+    fn tick_retrocedido_nao_sobrescreve_emite_contradicts() {
+        let mut g = GraphEdgeStore::new();
+        let scope = ScopeId::new(1, 0, 1);
+        g.insert(scope, edge("a", "b", "causa", 5)).expect("1");
+        let out = g.insert(scope, edge("a", "b", "causa", 3)).expect("2");
+        assert!(matches!(out, EdgeOutcome::OlderTick(_)));
+        assert_eq!(g.counters(), (1, 0));
+        assert_eq!(g.len(), 1, "sem LWW: nada sobrescrito");
+        let claim = out.contradicts().expect("contradicts");
+        assert_eq!(claim.relation, "contradicts");
+        assert_eq!(claim.authority, GRAPH_AUTH);
+        // Tick igual é aceito (mesma causalidade reafirmada).
+        assert!(g.insert(scope, edge("a", "b", "causa", 5)).expect("3").recorded());
+    }
+
+    #[test]
+    fn escopo_isolado_retrocesso_entra() {
+        let mut g = GraphEdgeStore::new();
+        let a = ScopeId::new(1, 0, 1);
+        let b = ScopeId::new(2, 0, 1);
+        g.insert(a, edge("a", "b", "causa", 5)).expect("a");
+        assert!(
+            g.insert(b, edge("a", "b", "causa", 3)).expect("b").recorded(),
+            "escopo diferente tem causalidade própria"
+        );
+        assert_eq!(g.counters(), (0, 0));
+    }
+
+    #[test]
+    fn ciclo_causal_emite_contradicts() {
+        let mut g = GraphEdgeStore::new();
+        let scope = ScopeId::new(1, 0, 1);
+        g.insert(scope, edge("b", "c", "causa", 1)).expect("1");
+        g.insert(scope, edge("c", "d", "causa", 2)).expect("2");
+        let out = g.insert(scope, edge("d", "b", "causa", 3)).expect("3");
+        assert!(out.recorded());
+        let claim = out.contradicts().expect("ciclo detectado");
+        assert_eq!(claim.relation, "contradicts");
+        assert_eq!(g.counters(), (0, 1));
+        // Aresta auto-referente é ciclo imediato.
+        let out = g.insert(scope, edge("x", "x", "causa", 4)).expect("4");
+        assert!(out.contradicts().is_some());
+        assert_eq!(g.counters(), (0, 2));
+    }
+
+    #[test]
+    fn schema_break_rejeita_texto_livre() {
+        let mut g = GraphEdgeStore::new();
+        let scope = ScopeId::new(1, 0, 1);
+        assert!(g.insert(scope, edge("frase com espaço", "b", "r", 1)).is_err());
+        assert!(g.insert(scope, edge("a", "b", "r com !", 1)).is_err());
+        assert_eq!(g.len(), 0);
+    }
+
+    #[test]
+    fn status_da_tomada_e_honesto_com_feature_off() {
+        let st = tomada_status();
+        assert_eq!(st.tomada, "T-GRAPH");
+        assert_eq!(st.enabled, graph_enabled());
+        assert_eq!(st.degraded, !graph_enabled());
+        if !graph_enabled() {
+            assert_eq!(st.reason, "feature_off");
+            assert_eq!(st.backend, "stub");
+        }
+    }
 }

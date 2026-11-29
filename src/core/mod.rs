@@ -86,8 +86,22 @@ pub mod morph_crystallize;
 #[cfg(feature = "m1")]
 pub mod supervision;
 
+// Onda 3A — barramento de telemetria back↔front (snapshot atômico; produtor
+// `T1`/`T2` nunca bloqueia; leitor HTTP não toca o caminho cognitivo).
+#[cfg(feature = "m1")]
+pub mod telemetry_bus;
+
 // Fase 4 — contrato binário canônico `S0Snapshot v1` (80 B, CRC-32 + SHA-256).
 pub mod s0_snapshot;
+
+// Tomada 1 — produto externo de propriocepção (`SystemPosture`) derivado do S0.
+pub mod system_posture;
+
+// Tomada 1 ∩ 4 — política server-authored de capacidades (`CapGate`).
+pub mod capgate;
+
+// Tomada 4 — veredito 2D da borda (`Act | Cite | Propose | Abstain`).
+pub mod verdict;
 
 #[cfg(feature = "m1")]
 pub mod renormalization;

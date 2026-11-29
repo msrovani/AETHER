@@ -168,6 +168,7 @@ mod tests {
                 confidence: Some(0.9),
                 conformal_set: None,
                 cv_accuracy: None,
+                aether: None,
             }],
             conformal_set: None,
             meta: DecisionMeta {

@@ -73,6 +73,28 @@ impl DecTomadaStatus {
             self.tomada, self.backend, self.enabled, self.degraded, self.reason
         )
     }
+
+    /// Onda 3A: espelha o status no formato sem alocação do
+    /// [`crate::core::telemetry_bus::TelemetrySnapshot`] (o `reason` é
+    /// truncado no teto de 48 bytes).
+    pub fn lite(&self) -> crate::core::telemetry_bus::TomadaStatusLite {
+        let mut l = crate::core::telemetry_bus::TomadaStatusLite::new(self.tomada, self.backend)
+            .with_reason(&self.reason);
+        l.enabled = self.enabled;
+        l.degraded = self.degraded;
+        l
+    }
+
+    /// Onda 3A: reconstrói o status a partir do formato do barramento.
+    pub fn from_lite(lite: &crate::core::telemetry_bus::TomadaStatusLite) -> Self {
+        Self {
+            tomada: lite.tomada,
+            enabled: lite.enabled,
+            degraded: lite.degraded,
+            reason: lite.reason().to_string(),
+            backend: lite.backend,
+        }
+    }
 }
 
 #[cfg(test)]

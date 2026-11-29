@@ -61,6 +61,9 @@ Smoke F7: `.\scripts\v01_freeze_smoke.ps1` → `target/v01_smoke.json`
 | `POST` | `/v1/aether/solve` | QUBO/Ising → estado + certificado (`energy`, `gap`, `violations`) |
 | `POST` | `/v1/aether/agent` | Goal estruturado → `action` + `answer` + autoridade/certificado |
 | `POST` | `/v1/aether/decision` | `DecisionRequest` → `DecisionResponse` do híbrido (port é evidência, não veredito) |
+| `GET` | `/v1/aether/posture` | propriocepção: uma das 5 posturas + capacidades (`aether.posture/1`) |
+| `GET` | `/v1/stream/posture` | a mesma postura em **SSE**, amostras limitadas |
+| `POST` | `/v1/aether/verdict` | veredito 2D `Act\|Cite\|Propose\|Abstain` para um efeito (`aether.verdict/1`) |
 | `POST` | `/v1/chat/completions` | dialeto OpenAI; devolve evidência certificada ou abstenção |
 | `POST` | `/completion` | dialeto llama.cpp; mesmo motor |
 
@@ -72,8 +75,10 @@ Smoke F7: `.\scripts\v01_freeze_smoke.ps1` → `target/v01_smoke.json`
 | `/v1/aether/cue` | hit com `key`+`authority`+escopo **ou** `abstain` + `reason` tipada; escopo alheio → `empty_scope` | paráfrase semântica (hash/fase) |
 | `/v1/aether/solve` | `energy`/`gap`/`violations` + decisão tipada | otimalidade global sem bound |
 | `/v1/aether/agent` | `action` ∈ {act,cite,propose,abstain}; OOD → abstain; false-act = 0 nos gates | NL open-domain |
-| `/v1/aether/decision` | schema `decision/1` do crate; default `StubPort` → `engine_unavailable`, `degraded=true`; `state` ≤320 tokens | veredito do port (é evidência); chamada externa por default |
-| `/v1/chat/completions` | evidência em `x_aether` **ou** abstain (`content_filter`) | chatbot / geração fluente |
+| `/v1/aether/decision` | `aether` = `{AetherDecision}`: veredito `act\|cite\|propose\|abstain`, `cert_digest` (SHA-256 canônico), `effective_authority`, `posture`/`cap_mask` do `CapGate` **do servidor**, `rationale`/`missing_evidence` | verdade do mundo; autoridade declarada no corpo (nunca conta); irreversível exige 255 |
+| `/v1/aether/posture` | postura derivada dos **dois** contratos (S0 80 B + frame 32 B) e `capabilities` do `CapGate` anônimo; sem S0 → `posture: null`, `source: "none"` | postura sem contrato publicado; query string não troca postura |
+| `/v1/aether/verdict` | eixo (`verdict` + `reason` tipada) **e** `effect_allowed` amarrado a ele: efeito só é liberado com `verdict == "Act"` | permissão de efeito fora do `effect_allowed`; autoridade do corpo compra capacidade |
+| `/v1/chat/completions` | evidência em `x_aether` + contrato `x_aether.contract` **ou** abstain (`finish_reason:"stop"`; `content_filter` só com `aether.legacy_finish=true`) | chatbot / geração fluente |
 | `/v1/aether/forget` | authority gate + túmulo; 255 sem store → erro | purge cego |
 
 Contrato completo e gates: [`V01_DELIVERY_PLAN.md`](V01_DELIVERY_PLAN.md). Smoke: `scripts/v01_smoke.ps1`.
@@ -132,6 +137,28 @@ curl -s -X POST http://127.0.0.1:8787/v1/aether/solve -d '{
  "persistency":{"fixed":2,"residual":0,"rounds":2}}
 ```
 
+### decidir (port real)
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/v1/aether/decision -d '{
+  "q1":{"subject":"Brasil","relation":"capital","intent":"query",
+         "authority":200,"cert_digest":"aa…","evidence_chains":2}
+}'
+```
+```json
+{"answers":[{"id":"q1","choice":"Cite","answer":"…",
+ "aether":{"verdict":"Cite","reason":"citation","intent":"Query",
+   "effective_authority":120,"posture":"Normal","posture_code":0,
+   "cap_mask":3,"cert_digest":"aae858d8…","latched":false}}]}
+```
+
+O **sujeito** nunca concede autoridade: token válido → 120 (`AUTH_TETHERED`),
+segredo HITL (`x-aether-hitl`) → 255 (`AUTH_HITL`); a autoridade do corpo vale só
+para a evidência. `128` sem ≥2 cadeias cai para `120`; `255` declarado sem HITL
+cai para `200`; irreversível sem 255 nunca é `Act`. `cert_digest` é auditável do
+lado de fora: a receita `aether.decision/2` está em
+`scripts/jarbas_socket_bridge.py` (JARBAS) e no teste `digest_dourado_da_receita`.
+
 ### como “modelo” para um app de IA
 
 ```bash
@@ -143,9 +170,26 @@ curl -s -X POST http://127.0.0.1:8787/v1/chat/completions -d '{
 ```
 
 A resposta é OpenAI-válida (`choices[0].message.content`) e carrega
-`x_aether` com `verdict`, `key`, `certificate`, `phases` e `edge`.
-Sem fato no escopo, `finish_reason` é `content_filter` e o conteúdo é
-`{"abstain":true,"reason":"empty_scope"}`.
+`x_aether` com `verdict`, `key`, `certificate`, `phases`, `edge` e o contrato
+`x_aether.contract`:
+
+```json
+{"schema":"aether.contract/1","action":"cite|act|propose|abstain",
+ "authority":96,"support":0.93,"certificate":{"source":"t-nl-out/p2","verified":true,"gap":0.07},
+ "sources":["transplanted"],"tomadas":["T-NL-IN","T-MOE","T-NL-OUT"],"abstain":false}
+```
+
+`model` aceita `aether-phase-160` (id canônico) ou o alias `aether-local`;
+`/v1/models` lista os dois. Nome desconhecido → `404 model_not_found`.
+
+Abstenção é resposta calibrada, não bloqueio: `finish_reason` é `"stop"`,
+`x_aether.abstain` é `true` e o contrato traz `action:"abstain"`. Clientes
+antigos que dependiam do sinal anterior ligam `aether.legacy_finish=true` e
+recebem `content_filter` como antes.
+
+O bloco `system`/`developer` e os turnos anteriores alimentam apenas a borda
+de linguagem opcional (`AETHER_LLM`); o gatilho do trio continua sendo a
+última mensagem `user`, e o contexto nunca entra no parser nem na autoridade.
 
 ### streaming (SSE)
 
@@ -422,3 +466,175 @@ No terceiro caso o consumidor registra um `Claim` com relação `contradicts` e
 ```powershell
 cargo test --release --test s0_snapshot_gate
 ```
+## 10. Propriocepção: postura e veredito 2D
+
+Duas rotas entregam ao cliente **o que o sistema está medindo de si mesmo** e **o
+que ele assinaria** para um efeito proposto. Nenhuma das duas aceita postura,
+capacidade ou autoridade vindas do cliente: o sujeito é derivado no servidor
+(token → `120`, segredo HITL → `255`); o que chega no corpo é evidência.
+
+### 10.1 Fonte: os dois contratos
+
+| Fonte | Arquivo | Autoridade | O que fornece |
+|---|---|---|---|
+| `S0Snapshot v1` (80 B) | `<shared_dir>/aether_s0.bin` (override `AETHER_S0_PATH`) | regime, energia, contradições, `cert_digest` | `flow_regime`, `free_energy`, `contradictions`, `flags`, `cert_digest` |
+| frame do governador (32 B) | `<shared_dir>/aether_state.bin` (override `AETHER_STATE_PATH`) | identidade | `identity_confidence`, `coherence_r`, cadência |
+
+Ordem de frescor do S0: snapshot do barramento (produção em processo) → arquivo
+canônico validado (`magic`/CRC/versão) → `null`. **Sem contrato publicado não há
+postura**: a resposta sai com `posture: null` e `source: "none"` — nunca um
+`Normal` que pareceria saudável. O frame de 32 B é opcional: sem ele a
+identidade é **desconhecida**, e desconhecido não rebaixa para alerta.
+
+### 10.2 As cinco posturas
+
+A precedência é fixa; a primeira condição que casa vence.
+
+| Código | Postura | Condição | Efeito operacional |
+|---:|---|---|---|
+| 4 | `DegradedLocked` | `flags & FLAG_DEGRADED_LOCKED != 0` **ou** `contradictions >= 3` | só leitura/consulta; nenhum efeito |
+| 3 | `IdentityAlert` | `identity_confidence < 0.60` (só com frame de 32 B) | revoga capacidades sensíveis |
+| 2 | `HighThermalLoad` | `free_energy > 0.25` **ou** `flow_regime == 3` | reduz carga; **não** muda o veredito |
+| 1 | `DeepFocus` | `flow_regime == 1` | não interromper; **não** muda o veredito |
+| 0 | `Normal` | caso contrário | regime basal |
+
+`HighThermalLoad` e `DeepFocus` são posturas de **recurso** (fila de inferência,
+HUD), não de permissão: quem revoga capacidade por elas é o `CapGate`, não o
+eixo do veredito.
+
+### 10.3 `GET /v1/aether/posture`
+
+```bash
+curl -s http://127.0.0.1:8787/v1/aether/posture
+```
+```json
+{"schema":"aether.posture/1","posture":"Normal","posture_code":0,
+ "source":"<shared_dir>/aether_s0.bin","identity_confidence":0.99,
+ "niche_role":0,"degraded":false,
+ "capabilities":{"read_s0":true,"oracle_ask":false,"wasm_net":false,
+   "wasm_write":false,"nix_write":false,"hitl_reset":false,"irreversible":false},
+ "s0":{"schema":"AES0","version":1,"bytes":80,"tick":77,"r_order":0.9,
+   "free_energy":0.01,"self_field_err":0.02,"contradictions":0,
+   "flow_regime":0,"niche_role":0,"flags":0,"posture":"Normal","posture_code":0,
+   "frame_hex":"41455330…","content_digest":"84827288…1c4c"}}
+```
+
+| Campo | Regra |
+|---|---|
+| `posture` / `posture_code` | as cinco da tabela 10.2; `null` sem S0 |
+| `source` | caminho do arquivo/bus que forneceu o S0 (`"none"` sem contrato) |
+| `identity_confidence` / `niche_role` | `null` quando a fonte não existe |
+| `degraded` | `true` só em `DegradedLocked` |
+| `capabilities` | `CapGate` resolvido para sujeito **anônimo** + postura (é o piso) |
+| `s0` | espelho do `S0Snapshot` decodificado, com `frame_hex` e `content_digest` auditáveis |
+
+`GET /v1/stream/posture?samples=4&interval_ms=100` entrega a mesma estrutura em
+**SSE** (`event: posture`, encerrando com `data: [DONE]`). `samples` ≤ 8
+(default 4), `interval_ms` ≤ 250 (default 100) e orçamento total de 1,5 s por
+resposta: a rota nunca segura o worker além disso.
+
+### 10.4 `POST /v1/aether/verdict` (`aether.verdict/1`)
+
+Entrada (JSON; campo de tipo errado é **400** explícito, nunca default
+silencioso):
+
+| Campo | Tipo | Default | Regra |
+|---|---|---|---|
+| `kind` | `"query"` \| `"action"` | `"query"` | só `action` pode receber `Act` |
+| `effect` | `"reversible"` \| `"irreversible"` | `"reversible"` | irreversível exige `255` |
+| `authority` | `0..=255` | `0` | autoridade da **evidência**; nunca concede capacidade |
+| `cert_digest` | sha256 hex 64 | ausente | ausente ⇒ `Abstain / no_evidence` |
+| `violations` | inteiro ≥ 0 | `0` | `> 0` ⇒ `Abstain / violations` |
+| `livelock_streak` | inteiro ≥ 0 | `0` | `>= 3` ⇒ latch |
+| `degraded` | booleano | `false` | latch epistêmico declarado |
+
+Saída: `schema`, `verdict`, `verdict_code` (`Act 0`, `Cite 1`, `Propose 2`,
+`Abstain 3`), `reason`, `kind`, `authority`, `effect`, `cert_digest` (eco em
+minúsculas), `posture`/`posture_code` (`null` sem S0), `effect_allowed`,
+`capabilities`, `source`.
+
+Precedência do eixo (a primeira que casa vence):
+
+| # | Condição | `action` | `query` |
+|---:|---|---|---|
+| 1 | latch (`degraded` ou streak ≥ 3) | `Abstain/latch` (só `255` vira `Propose/needs_hitl`) | `Cite/latch` |
+| 2 | postura veta (`IdentityAlert`, `DegradedLocked`) | `Abstain/posture` | `Cite/posture` |
+| 3 | `violations > 0` | `Abstain/violations` | `Abstain/violations` |
+| 4 | sem `cert_digest` | `Abstain/no_evidence` | `Abstain/no_evidence` |
+| 5 | escada de autoridade | `255` → `Act/certified`; `128..=200` → `Act` se reversível, `Propose/needs_hitl` se irreversível; `96/120` → `Propose/quarantined` | `Cite/citation` |
+
+**Regra de `effect_allowed` (invariante da borda):**
+
+```text
+effect_allowed = (verdict == Act) && escada(autoridade, efeito, postura)
+escada(autoridade, efeito, postura) =
+    postura ∈ {IdentityAlert, DegradedLocked} → false
+    efeito reversível                           → true
+    efeito irreversível                         → autoridade == 255
+```
+
+Ou seja: `Abstain`, `Cite` e `Propose` **sempre** saem com
+`effect_allowed: false`, mesmo quando a autoridade e a postura permitiriam o
+efeito. `verdict` diz o que o motor assinaria; `effect_allowed` diz se esta
+autorização permite **executar**; executar exige os dois.
+
+Como efeito irreversível só vira `Act` com `255` (a escada também exige `255`),
+a implicação vale nas duas pontas: **`verdict == "Act"` ⇔ `effect_allowed:
+true`** para qualquer combinação de autoridade, efeito e postura — coberto por
+teste de propriedade em `core::verdict`.
+
+```bash
+D=$(printf 'ab%.0s' {1..32})   # sha256 hex de 64 caracteres
+
+# verificado + reversível: age
+curl -s -X POST http://127.0.0.1:8787/v1/aether/verdict -d "
+  {\"kind\":\"action\",\"authority\":200,\"cert_digest\":\"$D\"}"
+```
+```json
+{"schema":"aether.verdict/1","verdict":"Act","verdict_code":0,
+ "reason":"certified","kind":"action","authority":200,"effect":"reversible",
+ "cert_digest":"abab…","posture":"Normal","posture_code":0,
+ "effect_allowed":true,"capabilities":{"read_s0":true,"oracle_ask":true,
+   "wasm_net":true,"wasm_write":true,"nix_write":false,"hitl_reset":false,
+   "irreversible":false},"source":"<shared_dir>/aether_s0.bin"}
+```
+
+```bash
+# sem certificado: abstenção honesta, sem efeito
+curl -s -X POST http://127.0.0.1:8787/v1/aether/verdict -d '
+  {"kind":"action","authority":200}'
+```
+```json
+{"schema":"aether.verdict/1","verdict":"Abstain","verdict_code":3,
+ "reason":"no_evidence","kind":"action","authority":200,"effect":"reversible",
+ "cert_digest":null,"posture":"Normal","posture_code":0,
+ "effect_allowed":false,"source":"<shared_dir>/aether_s0.bin"}
+```
+
+```bash
+# irreversível com 200: o eixo já propõe HITL (não um `Act` que a escada desmente)
+curl -s -X POST http://127.0.0.1:8787/v1/aether/verdict -d "
+  {\"kind\":\"action\",\"authority\":200,\"effect\":\"irreversible\",\"cert_digest\":\"$D\"}"
+```
+```json
+{"verdict":"Propose","verdict_code":2,"reason":"needs_hitl",
+ "effect":"irreversible","effect_allowed":false,
+ "capabilities":{"nix_write":false,"irreversible":false}}
+```
+
+`128` (corroborado) responde igual sob irreversível; o efeito só vira `Act`
+com `authority: 255`. Quarentena (`96`/`120`) propõe inspeção humana, nunca
+execução:
+
+```json
+{"verdict":"Propose","reason":"quarantined","effect_allowed":false}
+```
+
+Notas de segurança da rota:
+
+* postura e capacidades vêm **do arquivo/bus**, nunca da query string nem do
+  corpo (query hostil é ignorada);
+* a `authority` do corpo é da evidência: `200` declarado não compra `nix_write`
+  nem libera irreversível; só `255` (HITL, server-side) chega lá;
+* corpo malformado (`kind` inválido, `authority > 255`, digest ≠ 64 hex,
+  `degraded` não booleano, JSON array) → `400` com `bad_request`.

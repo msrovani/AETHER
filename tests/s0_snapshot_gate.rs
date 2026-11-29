@@ -8,7 +8,8 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use aether_engine::core::s0_snapshot::{
-    Divergence, S0Snapshot, SNAPSHOT_AUTH_TIERS, SNAPSHOT_BYTES, SNAPSHOT_CRC_SPAN,
+    crc32_ieee, Divergence, S0Snapshot, SnapshotError, FLAGS_OFFSET, FLAG_DEGRADED_LOCKED,
+    NICHE_ROLE_OFFSET, SNAPSHOT_AUTH_TIERS, SNAPSHOT_BYTES, SNAPSHOT_CRC_SPAN,
 };
 
 thread_local! {
@@ -63,6 +64,99 @@ fn gold() -> S0Snapshot {
     s.flow_regime = 1;
     s.cert_digest = [7u8; 32];
     s
+}
+
+/// Refaz o CRC para isolar a regra que se quer testar da checagem de CRC.
+fn rehash(buf: &mut [u8; SNAPSHOT_BYTES]) {
+    let crc = crc32_ieee(&buf[..SNAPSHOT_CRC_SPAN]);
+    buf[SNAPSHOT_CRC_SPAN..].copy_from_slice(&crc.to_le_bytes());
+}
+
+#[test]
+fn s0_campos_do_reservado_e_erros_tipados() {
+    // ------------------- campos carvados do reservado (compatível com v1)
+    assert_eq!(NICHE_ROLE_OFFSET, 37);
+    assert_eq!(FLAGS_OFFSET, 38);
+    let zero = S0Snapshot::at(1).encode();
+    assert_eq!(
+        zero[NICHE_ROLE_OFFSET..FLAGS_OFFSET + 2],
+        [0u8; 3],
+        "campos novos zerados preservam o frame dourado"
+    );
+    assert_eq!(
+        gold().encode(),
+        {
+            let mut s = gold();
+            s.niche_role = 0;
+            s.flags = 0;
+            s.encode()
+        },
+        "frame de campos zerados é idêntico ao congelado"
+    );
+    let mut carvado = gold();
+    carvado.niche_role = 2;
+    carvado.flags = FLAG_DEGRADED_LOCKED;
+    let frame = carvado.encode();
+    assert_eq!(frame[NICHE_ROLE_OFFSET], 2);
+    assert_eq!(frame[37..40], [2, 1, 0], "niche_role + flags LE");
+    assert_eq!(
+        S0Snapshot::from_le_bytes(&frame).expect("frame valido"),
+        carvado
+    );
+    assert_eq!(S0Snapshot::decode(&frame), Some(carvado));
+    assert_ne!(
+        carvado.content_digest(),
+        gold().content_digest(),
+        "campos novos entram no digest de conteúdo"
+    );
+
+    // ------------------------------------------ rejeições com motivo
+    let base = gold().encode();
+    let mut bad = base;
+    bad[0] = b'X';
+    assert_eq!(
+        S0Snapshot::from_le_bytes(&bad),
+        Err(SnapshotError::Magic { found: *b"XES0" })
+    );
+    let mut bad = base;
+    bad[4] = 2;
+    assert_eq!(
+        S0Snapshot::from_le_bytes(&bad),
+        Err(SnapshotError::Version { found: 2 })
+    );
+    let mut bad = base;
+    bad[6] = 79;
+    assert_eq!(
+        S0Snapshot::from_le_bytes(&bad),
+        Err(SnapshotError::Length { found: 79 })
+    );
+    let mut bad = base;
+    bad[24] ^= 0x01;
+    assert!(matches!(
+        S0Snapshot::from_le_bytes(&bad),
+        Err(SnapshotError::Crc { .. })
+    ));
+    let mut bad = base;
+    bad[33] = 90;
+    rehash(&mut bad);
+    assert_eq!(
+        S0Snapshot::from_le_bytes(&bad),
+        Err(SnapshotError::AuthLadder {
+            found: [90, 120, 128, 200]
+        })
+    );
+    let mut bad = base;
+    bad[NICHE_ROLE_OFFSET] = 3;
+    rehash(&mut bad);
+    assert_eq!(
+        S0Snapshot::from_le_bytes(&bad),
+        Err(SnapshotError::NicheRole { found: 3 })
+    );
+    assert_eq!(S0Snapshot::decode(&bad), None, "decode herda a validação");
+
+    // ------------------------------------------------ zero-alloc mantido
+    let (_, new_allocs) = count_allocs(|| S0Snapshot::from_le_bytes(&frame));
+    assert_eq!(new_allocs, 0, "from_le_bytes alocou {new_allocs} vezes");
 }
 
 #[test]

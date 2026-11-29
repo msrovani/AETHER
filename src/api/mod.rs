@@ -38,24 +38,37 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use aether_decision::{
-    Answer, DecisionError, DecisionMeta, DecisionPort, DecisionRequest, DecisionResponse, StubPort,
-};
+// O port real da Tomada 5 (`POST /v1/aether/decision`).
+mod decision_port;
+pub use decision_port::{AetherDecisionPort, DIGEST_RECIPE, ENGINE_ID};
+
+use aether_decision::{Answer, DecisionMeta, DecisionPort, DecisionRequest, DecisionResponse};
 use ndarray::{Array2, Array3};
 
+use crate::agent::degradation::DegradationLatch;
 use crate::agent::{
-    AetherAgent, AgentConfig, Budget, Goal, GoalKind, Risk, SuccessCriteria, Task, ToolAgent,
-    AUTHORITY_QUARANTINE,
+    AetherAgent, AgentConfig, Budget, DecTomadaStatus, Goal, GoalKind, Risk, SuccessCriteria, Task,
+    ToolAgent, AUTHORITY_QUARANTINE,
 };
+use crate::core::capgate::{CapGate, Capability, Effect, Subject, AUTH_HITL, AUTH_TETHERED};
 use crate::core::certificate::{self, Decision, Provenance};
 use crate::core::knowledge_bridge_f1::{
     BridgeError, Certificate as BridgeCertificate, DraftRecord, Layer, ScopeId, ScopeLedger,
 };
 use crate::core::logic_pipeline::Clause3;
 use crate::core::presolve::{roof_dual_qumo, ROOF_MAX_N};
+use crate::core::s0_snapshot::S0Snapshot;
+use crate::core::supervision::{measure_invariant_proof_latency_us, SupervisionSnapshot};
+use crate::core::system_posture::SystemPosture;
+use crate::core::telemetry_bus::{TelemetryBus, TelemetrySnapshot, TomadaStatusLite};
 use crate::core::thermodynamic_solver::{IsingLandscape, ThermodynamicIsingSolver};
+use crate::core::verdict::{
+    derive as verdict_derive, effect_allowed, Intent as VerdictIntent, Verdict as VerdictKind,
+    VerdictInput, VerdictReason,
+};
 use crate::error::AetherError;
 use crate::knowledge::sgdb::{open, SgdbClient, SgdbConfig, Transport};
+use crate::platform::state_bridge::GovernorState;
 
 use json::Json;
 
@@ -95,6 +108,23 @@ pub const AUTHORITY_HUMAN: u8 = 255;
 
 /// Modelo sintético anunciado em `/v1/models`.
 pub const MODEL_ID: &str = "aether-phase-160";
+
+/// Alias estável consumido pelo OpenJarvis (`AetherEngine._MODEL_ID`).
+///
+/// A borda aceita os dois nomes: o canônico ([`MODEL_ID`], com a versão
+/// explícita) e o alias contratual (`aether-local`). Antes desta unificação o
+/// engine do OJ anunciava `aether-local` enquanto a borda só conhecia
+/// `aether-phase-160` — qualquer cliente que validasse `model` recusava.
+pub const MODEL_ALIAS: &str = "aether-local";
+
+/// Todos os ids anunciados e aceitos (canônico primeiro).
+pub const MODEL_IDS: &[&str] = &[MODEL_ID, MODEL_ALIAS];
+
+/// `true` se `model` é um id conhecido (case-insensitive, sem espaços).
+pub fn model_known(model: &str) -> bool {
+    let m = model.trim();
+    MODEL_IDS.iter().any(|id| id.eq_ignore_ascii_case(m))
+}
 
 /// Versão do crate (anunciada em `/health` e `/props`).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -314,7 +344,7 @@ impl LedgerStore {
 /// R9 (sharding): o cliente SGDB **não** mora mais aqui — vive em
 /// [`SgdbEdge`] sob o próprio `Mutex`, e o I/O de rede acontece **fora** do
 /// lock global (que cobre ledger/agent/contadores, todos compute-local).
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct ApiState {
     ledger: ScopeLedger,
     store: Option<LedgerStore>,
@@ -323,6 +353,28 @@ pub struct ApiState {
     hitl: Option<String>,
     requests: u64,
     bad_lines: usize,
+    /// Onda 3A: barramento de telemetria back↔front (leitura sem lock no
+    /// caminho cognitivo; produtores publicam com `try_publish`).
+    pub bus: Arc<TelemetryBus>,
+    /// Latch epistêmico do processo (Tomada 5). Vive fora do guard do
+    /// `ApiState` porque o port da decisão é `&self` e o reset chega por
+    /// request — um `Mutex` próprio evita segurar o lock global.
+    pub degradation: Arc<Mutex<DegradationLatch>>,
+}
+
+impl Default for ApiState {
+    fn default() -> Self {
+        Self {
+            ledger: ScopeLedger::default(),
+            store: None,
+            auth: None,
+            hitl: None,
+            requests: 0,
+            bad_lines: 0,
+            bus: Arc::new(TelemetryBus::new()),
+            degradation: Arc::new(Mutex::new(DegradationLatch::new())),
+        }
+    }
 }
 
 impl ApiState {
@@ -616,6 +668,10 @@ pub fn handle(
 struct Request {
     method: String,
     path: String,
+    /// Query string crua (sem o `?`), lida só por sondas baratas e de leitura.
+    /// Parâmetros desconhecidos (`caps`, `mask`, `authority`…) são ignorados
+    /// de propósito: capacidade não vem do cliente.
+    query: String,
     body: Vec<u8>,
     token: Option<String>,
     /// Cabeçalho `x-aether-hitl` (segredo HITL; nunca vem do corpo).
@@ -643,7 +699,10 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
     let mut parts = line.split_whitespace();
     let method = parts.next().unwrap_or_default().to_string();
     let target = parts.next().unwrap_or("/").to_string();
-    let path = target.split('?').next().unwrap_or("/").to_string();
+    let (path, query) = match target.split_once('?') {
+        Some((p, q)) => (p.to_string(), q.to_string()),
+        None => (target, String::new()),
+    };
 
     let mut content_length = 0usize;
     let mut token: Option<String> = None;
@@ -718,6 +777,7 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
     Ok(Some(Request {
         method,
         path,
+        query,
         body,
         token,
         hitl,
@@ -827,6 +887,7 @@ fn route(
                 | "/v1/aether/solve"
                 | "/v1/aether/agent"
                 | "/v1/aether/decision"
+                | "/v1/aether/verdict"
                 | "/v1/aether/forget"
                 | "/v1/aether/memory/forget"
                 | "/v1/chat/completions"
@@ -846,12 +907,23 @@ fn route(
         ("GET", "/health") => Reply::Json(200, health(state, sgdb, agent)),
         ("GET", "/props") => Reply::Json(200, props(state, sgdb, agent)),
         ("GET", "/v1/models") => Reply::Json(200, models()),
+        // Onda 3A: contrato `S0Snapshot v1` como probe público (mesma classe
+        // de /props: telemetria, não mutação).
+        ("GET", "/v1/aether/s0-snapshot") => Reply::Json(200, s0_snapshot_route(state)),
+        // Tomada 1: produto de propriocepção (`SystemPosture`) — a app externa
+        // recebe postura de sistema, não os campos físicos do núcleo.
+        ("GET", "/v1/aether/posture") => Reply::Json(200, posture_route(state)),
+        ("GET", "/v1/stream/posture") => Reply::Sse(posture_stream(state, &req.query)),
         ("POST", "/v1/aether/remember") => remember(state, sgdb, req, bound, false),
         ("POST", "/v1/aether/memory/remember") => remember(state, sgdb, req, bound, true),
         ("POST", "/v1/aether/cue") => cue(state, sgdb, &req.body, bound),
         ("POST", "/v1/aether/solve") => solve(&req.body),
         ("POST", "/v1/aether/agent") => agent_route(state, agent, &req.body, bound),
-        ("POST", "/v1/aether/decision") => decision_route(&req.body),
+        ("POST", "/v1/aether/decision") => decision_route(state, req, bound),
+        // Tomada 4: veredito 2D (`Act | Cite | Propose | Abstain`) — a borda
+        // do nosd consulta antes de disparar skill/ação. Aditivo ao
+        // `decision/1` (vegaml AND gate), que segue intacto.
+        ("POST", "/v1/aether/verdict") => verdict_route(state, &req.body),
         ("POST", "/v1/aether/forget") => forget(state, req, bound, false),
         ("POST", "/v1/aether/memory/forget") => forget(state, req, bound, true),
         ("POST", "/v1/chat/completions") => chat(state, sgdb, &req.body, bound),
@@ -975,12 +1047,43 @@ fn props(
     sgdb: &Mutex<SgdbEdge>,
     agent: &Mutex<Option<AetherAgent>>,
 ) -> Json {
+    // Frame operacional de 32 B (identidade/regime) para a postura derivada:
+    // lido **antes** do lock do estado da borda, e nunca do lock do agente.
+    let (_, state_path) = frame_paths();
+    let gov_frame = std::fs::read(&state_path)
+        .ok()
+        .and_then(|raw| crate::platform::state_bridge::decode_state(&raw));
     let st = lock_state(state);
     // R9: idem /health — o edge nunca bloqueia os probes.
     let sgdb_status = match sgdb.try_lock() {
         Ok(edge) => edge.status(),
         Err(_) => "on",
     };
+    // Onda 3A (Fio 1): supervisão + S0 + tomadas do barramento — leitura via
+    // `Arc` clone (nanosegundos), **sem** adquirir o lock do agente.
+    let snapshot = st.bus.latest();
+    let supervision = snapshot
+        .as_ref()
+        .map(|s| parse_json(s.supervision.to_json().as_bytes()).unwrap_or(Json::Null))
+        .unwrap_or(Json::Null);
+    let s0_json = snapshot
+        .as_ref()
+        .map(|s| s0_json_fields(&s.s0, gov_frame.as_ref()))
+        .unwrap_or(Json::Null);
+    let tomadas: Vec<Json> = snapshot
+        .as_ref()
+        .map(|s| {
+            s.tomadas[..s.tomadas_len.min(crate::core::telemetry_bus::TOMADA_CAP)]
+                .iter()
+                .map(DecTomadaStatus::from_lite)
+                .map(|t| t.to_json())
+                .collect()
+        })
+        .unwrap_or_default();
+    let bus_stats = Json::obj([
+        ("published", Json::num(st.bus.published() as f64)),
+        ("dropped", Json::num(st.bus.dropped() as f64)),
+    ]);
     Json::obj([
         ("model_path", Json::str(MODEL_ID)),
         ("n_ctx", Json::num(PHASE_DIMS as f64)),
@@ -1000,24 +1103,285 @@ fn props(
                     Json::str("LLM gera; AETHER cita, certifica ou abstem"),
                 ),
                 ("actions", Json::str("act|cite|propose|abstain")),
+                // Onda 3A: telemetria real (não-gameável) do barramento.
+                ("supervision", supervision),
+                ("s0", s0_json),
+                ("tomadas", Json::Arr(tomadas)),
+                ("telemetry_bus", bus_stats),
             ]),
         ),
     ])
 }
 
-fn models() -> Json {
+/// Quadro de estado resolvido para a borda: contrato S0 + frame de 32 B.
+///
+/// É a **borda interna** da Tomada 1: o consumidor externo nunca vê esses
+/// campos crus, só o produto [`SystemPosture`] derivado deles.
+struct PostureView {
+    /// Contrato `S0Snapshot` corrente, quando existe.
+    s0: Option<S0Snapshot>,
+    /// Frame operacional de 32 B (identidade/regime/papel), quando existe.
+    state: Option<GovernorState>,
+    /// Origem do S0: `telemetry_bus`, caminho do arquivo ou `none`.
+    source: String,
+}
+
+/// Caminhos dos dois contratos publicados (`AETHER_S0_PATH`/`AETHER_STATE_PATH`).
+fn frame_paths() -> (PathBuf, PathBuf) {
+    let s0 = std::env::var("AETHER_S0_PATH")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| crate::platform::state_bridge::default_s0_path());
+    let st = std::env::var("AETHER_STATE_PATH")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| crate::platform::state_bridge::default_state_path());
+    (s0, st)
+}
+
+/// Resolve o quadro corrente em ordem de frescor: barramento (produção
+/// em-processo) → arquivos canônicos → nenhum. Nunca inventa zero.
+fn posture_view(state: &Mutex<ApiState>) -> PostureView {
+    let (s0_path, state_path) = frame_paths();
+    let frame = std::fs::read(&state_path)
+        .ok()
+        .and_then(|raw| crate::platform::state_bridge::decode_state(&raw));
+    if let Some(snap) = lock_state(state).bus.latest() {
+        return PostureView {
+            s0: Some(snap.s0),
+            state: frame,
+            source: "telemetry_bus".to_string(),
+        };
+    }
+    match std::fs::read(&s0_path)
+        .ok()
+        .and_then(|raw| S0Snapshot::decode(&raw))
+    {
+        Some(s0) => PostureView {
+            s0: Some(s0),
+            state: frame,
+            source: s0_path.display().to_string(),
+        },
+        None => PostureView {
+            s0: None,
+            state: None,
+            source: "none".to_string(),
+        },
+    }
+}
+
+/// Campos do contrato `S0Snapshot v1` em JSON (com frame hex e digest).
+///
+/// Inclui o produto derivado `posture`/`posture_code` — aditivo, os campos
+/// físicos continuam disponíveis para diagnóstico.
+fn s0_json_fields(s0: &S0Snapshot, state: Option<&GovernorState>) -> Json {
+    let frame = s0.encode();
+    let hex: String = frame.iter().map(|b| format!("{b:02x}")).collect();
+    let digest: String = s0
+        .content_digest()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let posture = SystemPosture::derive(s0, state);
     Json::obj([
-        ("object", Json::str("list")),
-        (
-            "data",
-            Json::Arr(vec![Json::obj([
-                ("id", Json::str(MODEL_ID)),
-                ("object", Json::str("model")),
-                ("owned_by", Json::str("aether")),
-                ("created", Json::num(0.0)),
-            ])]),
-        ),
+        ("schema", Json::str("AES0")),
+        ("version", Json::num(f64::from(1u16))),
+        ("bytes", Json::num(f64::from(80u16))),
+        ("tick", Json::num(s0.tick as f64)),
+        ("r_order", Json::num(f64::from(s0.r_order))),
+        ("free_energy", Json::num(f64::from(s0.free_energy))),
+        ("self_field_err", Json::num(f64::from(s0.self_field_err))),
+        ("contradictions", Json::num(f64::from(s0.contradictions))),
+        ("flow_regime", Json::num(f64::from(s0.flow_regime))),
+        ("niche_role", Json::num(f64::from(s0.niche_role))),
+        ("flags", Json::num(f64::from(s0.flags))),
+        ("posture", Json::str(posture.as_str())),
+        ("posture_code", Json::num(f64::from(posture.code()))),
+        ("frame_hex", Json::str(hex)),
+        ("content_digest", Json::str(digest)),
     ])
+}
+
+/// Capacidades que a borda pública anuncia para a postura corrente.
+///
+/// Resolvidas por [`CapGate`] a partir de um sujeito **anônimo**: é o piso
+/// garantido a qualquer cliente. Parâmetros de query (`caps`, `mask`,
+/// `authority`) não entram na conta — capacidade não vem do cliente.
+fn capabilities_json(posture: SystemPosture) -> Json {
+    capabilities_json_for(None, posture)
+}
+
+/// Capacidades resolvidas para um sujeito concreto (ou anônimo).
+/// `CapGate` olha a postura: a mesma autoridade vale menos em alerta.
+fn capabilities_json_for(subject: Option<Subject>, posture: SystemPosture) -> Json {
+    let caps = CapGate::resolve(subject, posture).caps();
+    let mut pairs: Vec<(String, Json)> = Vec::with_capacity(Capability::ALL.len());
+    for cap in Capability::ALL {
+        pairs.push((cap.name().to_string(), Json::Bool(caps.contains(cap))));
+    }
+    Json::Obj(pairs)
+}
+
+/// Produto externo da Tomada 1 (`aether.posture/1`).
+fn posture_json(view: &PostureView) -> Json {
+    let Some(s0) = view.s0.as_ref() else {
+        return Json::obj([
+            ("schema", Json::str("aether.posture/1")),
+            ("posture", Json::Null),
+            ("posture_code", Json::Null),
+            ("source", Json::str("none")),
+            ("identity_confidence", Json::Null),
+            ("niche_role", Json::Null),
+            ("degraded", Json::Bool(false)),
+            ("capabilities", capabilities_json(SystemPosture::Normal)),
+            ("s0", Json::Null),
+        ]);
+    };
+    let posture = SystemPosture::derive(s0, view.state.as_ref());
+    let identity = view.state.as_ref().map_or(Json::Null, |st| {
+        Json::num(f64::from(st.identity_confidence))
+    });
+    Json::obj([
+        ("schema", Json::str("aether.posture/1")),
+        ("posture", Json::str(posture.as_str())),
+        ("posture_code", Json::num(f64::from(posture.code()))),
+        ("source", Json::str(view.source.as_str())),
+        ("identity_confidence", identity),
+        ("niche_role", Json::num(f64::from(s0.niche_role))),
+        (
+            "degraded",
+            Json::Bool(posture == SystemPosture::DegradedLocked),
+        ),
+        ("capabilities", capabilities_json(posture)),
+        ("s0", s0_json_fields(s0, view.state.as_ref())),
+    ])
+}
+
+/// Rota `/v1/aether/s0-snapshot` (Onda 3A, Fio 2).
+///
+/// Fonte em ordem de frescor: (1) snapshot do barramento (produção em-processo,
+/// `T2` publica); (2) arquivo canônico do governador (`<shared_dir>/aether_s0.bin`,
+/// override `AETHER_S0_PATH`), validando magic/CRC/versão; (3) honesto `null`
+/// com `source: "none"` — nunca zero que pareceria bom.
+fn s0_snapshot_route(state: &Mutex<ApiState>) -> Json {
+    let view = posture_view(state);
+    let Some(s0) = view.s0.as_ref() else {
+        return Json::obj([
+            ("schema", Json::str("AES0")),
+            ("s0", Json::Null),
+            ("source", Json::str("none")),
+        ]);
+    };
+    let mut fields = match s0_json_fields(s0, view.state.as_ref()) {
+        Json::Obj(fields) => fields,
+        _ => Vec::new(),
+    };
+    fields.push(("source".into(), Json::str(view.source.as_str())));
+    Json::Obj(fields)
+}
+
+/// Rota `/v1/aether/posture` — produto de propriocepção (Tomada 1).
+fn posture_route(state: &Mutex<ApiState>) -> Json {
+    posture_json(&posture_view(state))
+}
+
+/// Orçamento total de uma resposta SSE de postura (nunca segura o worker
+/// mais do que isso, mesmo com cliente pedindo o máximo).
+const POSTURE_STREAM_BUDGET_MS: usize = 1500;
+
+/// Lê um inteiro da query string, com clamp em `1..=max` e default.
+fn query_num(query: &str, key: &str, default: usize, max: usize) -> usize {
+    query
+        .split('&')
+        .find_map(|kv| match kv.split_once('=') {
+            Some((k, v)) if k == key => v.parse::<usize>().ok(),
+            _ => None,
+        })
+        .map_or(default, |v| v.clamp(1, max))
+}
+
+/// Rota `/v1/stream/posture` — a mesma postura em SSE, com amostras limitadas.
+///
+/// `samples` ≤ 8 (default 4) e `interval_ms` ≤ 250 (default 100), com orçamento
+/// total de [`POSTURE_STREAM_BUDGET_MS`]. Sem contrato publicado, as amostras
+/// saem com `posture: null` e `source: "none"` — abstenção honesta, não zero.
+fn posture_stream(state: &Mutex<ApiState>, query: &str) -> Vec<String> {
+    let interval_ms = query_num(query, "interval_ms", 100, 250);
+    let samples = query_num(query, "samples", 4, 8).min(1 + POSTURE_STREAM_BUDGET_MS / interval_ms);
+    let mut out = Vec::with_capacity(samples + 1);
+    for i in 0..samples {
+        let view = posture_view(state);
+        out.push(format!(
+            "event: posture\ndata: {}\n\n",
+            posture_json(&view).to_text()
+        ));
+        if i + 1 < samples {
+            std::thread::sleep(Duration::from_millis(interval_ms as u64));
+        }
+    }
+    out.push("data: [DONE]\n\n".to_string());
+    out
+}
+
+/// Onda 3A (Fio 1): publica o snapshot de telemetria na borda `T2`.
+///
+/// Supervisão derivada dos **contadores reais** do agente (não-gameável:
+/// `false_act_rate` e `abstention_coverage` são um par obrigatório), latência
+/// de prova medida de verdade, `S0` do contrato publicado (arquivo) e o
+/// inventário honesto das tomadas. Publicação com `try_lock`: em contenção a
+/// telemetria é descartada e o turno segue — nada bloqueia o agente.
+fn publish_telemetry(state: &Mutex<ApiState>, metrics: crate::agent::AgentMetrics) {
+    let mut snap = TelemetrySnapshot::empty();
+    let latency = measure_invariant_proof_latency_us(32);
+    snap.supervision =
+        SupervisionSnapshot::from_counts(metrics.acts, metrics.abstentions, metrics.runs)
+            .with_invariant_latency(latency.unwrap_or(0.0));
+    // Fio 2: `S0Snapshot` do arquivo canônico (governador/daemon), se houver.
+    let s0_path = std::env::var("AETHER_S0_PATH")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| crate::platform::state_bridge::default_s0_path());
+    if let Ok(raw) = std::fs::read(&s0_path) {
+        if let Some(s0) = S0Snapshot::decode(&raw) {
+            snap.s0 = s0;
+        }
+    }
+    // Inventário honesto das tomadas (Classe A/B/C na auditoria Onda 3).
+    snap.push_tomada(DecTomadaStatus::from_env().lite()); // T-DEC (Classe C)
+    snap.push_tomada(crate::agent::graph::tomada_status().lite()); // T-GRAPH (Classe B)
+    let mut moe = TomadaStatusLite::new("T-MOE", "exp3").with_reason("moe_router");
+    moe.enabled = true;
+    moe.degraded = false;
+    snap.push_tomada(moe); // T-MOE (Classe B)
+    let mut xp = TomadaStatusLite::new("T-XP", "ising").with_reason("solver_t1");
+    xp.enabled = true;
+    xp.degraded = false;
+    snap.push_tomada(xp); // T-XP (Classe B)
+    snap.push_tomada(TomadaStatusLite::new("T-SENSOR", "stub").with_reason("feature_off")); // Classe A off na borda
+    if let Ok(st) = state.try_lock() {
+        st.bus.try_publish(snap);
+    }
+}
+
+/// `/v1/models` — canônico **e** alias (o engine do OJ consome o alias).
+///
+/// `root` marca o id canônico; `alias_of` marca o apelido estável. Clientes
+/// antigos que só comparam `id` continuam funcionando nos dois sentidos.
+fn models() -> Json {
+    let entries = MODEL_IDS
+        .iter()
+        .map(|id| {
+            let mut pairs: Vec<(String, Json)> = vec![
+                ("id".into(), Json::str(*id)),
+                ("object".into(), Json::str("model")),
+                ("owned_by".into(), Json::str("aether")),
+                ("created".into(), Json::num(0.0)),
+                ("root".into(), Json::str(MODEL_ID)),
+            ];
+            if *id != MODEL_ID {
+                pairs.push(("alias_of".into(), Json::str(MODEL_ID)));
+            }
+            Json::Obj(pairs)
+        })
+        .collect();
+    Json::obj([("object", Json::str("list")), ("data", Json::Arr(entries))])
 }
 
 /// Grava um fato no ledger (F1).
@@ -1488,6 +1852,10 @@ fn agent_route(
         return Reply::Json(503, error_json("agent_off", "agente indisponível"));
     };
     let outcome = agent.run(&task);
+    let agent_metrics = agent.metrics();
+    // Onda 3A (Fio 1): publica telemetria real na borda `T2` — supervisão
+    // derivada dos contadores do agente + S0 do arquivo + tomadas.
+    publish_telemetry(state, agent_metrics);
     let certificate = outcome
         .outputs
         .iter()
@@ -1869,32 +2237,260 @@ fn clauses_from_raw(raw: &[Vec<i64>], n: usize) -> Result<Vec<Clause3>, String> 
         .collect()
 }
 
-/// F5 T4 — rota de decisão do híbrido.
+/// Pedido do veredito 2D (`aether.verdict/1`).
 ///
-/// O port é evidência e degradação honesta, NUNCA um segundo decisor: com o
-/// default `StubPort` a resposta abste com `engine_unavailable` e o app externo
-/// recebe o schema tipado do crate. Nenhuma chamada externa por default
-/// (Eixo C) e nenhum atalho para o Python — o engine real entra pelo mesmo
-/// `DecisionPort` quando o daemon opta por ele.
-fn decision_route(body: &[u8]) -> Reply {
-    let req: DecisionRequest = match serde_json::from_slice(body) {
+/// Só o que o chamador sabe declarar: intenção, autoridade da evidência que
+/// ele consultou, violações do certificado, efeito pretendido e o estado
+/// epistêmico do ciclo dele. Postura e capacidades **nunca** vêm do corpo.
+///
+/// Parse pelo `Json` interno (sem dep de `serde` derive): campo ausente vale
+/// default, campo de tipo errado é 400 — nunca "vira" silenciosamente.
+#[derive(Default)]
+struct VerdictRequest {
+    kind: Option<String>,
+    authority: Option<u8>,
+    violations: Option<u32>,
+    effect: Option<String>,
+    cert_digest: Option<String>,
+    degraded: Option<bool>,
+    livelock_streak: Option<u32>,
+}
+
+fn u32_from(v: &Json, field: &str) -> Result<Option<u32>, String> {
+    match v.get(field) {
+        None => Ok(None),
+        Some(j) => match j.as_f64() {
+            Some(n) if n >= 0.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX) => {
+                Ok(Some(n as u32))
+            }
+            _ => Err(format!("{field} deve ser inteiro não negativo")),
+        },
+    }
+}
+
+fn parse_verdict_request(body: &[u8]) -> Result<VerdictRequest, String> {
+    let text = std::str::from_utf8(body).map_err(|_| "corpo não é UTF-8".to_string())?;
+    let doc = Json::parse(text).map_err(|e| format!("verdict request inválido: {e}"))?;
+    if !matches!(doc, Json::Obj(_)) {
+        return Err("verdict request precisa ser objeto JSON".to_string());
+    }
+    let string_of = |field: &str| -> Result<Option<String>, String> {
+        match doc.get(field) {
+            None | Some(Json::Null) => Ok(None),
+            Some(j) => j
+                .as_str()
+                .map(|s| Some(s.to_string()))
+                .ok_or_else(|| format!("{field} deve ser string")),
+        }
+    };
+    let authority = match u32_from(&doc, "authority")? {
+        None => None,
+        Some(n) if n <= u32::from(u8::MAX) => Some(n as u8),
+        Some(_) => return Err("authority deve estar em 0..=255".to_string()),
+    };
+    let degraded = match doc.get("degraded") {
+        None | Some(Json::Null) => None,
+        Some(j) => Some(
+            j.as_bool()
+                .ok_or_else(|| "degraded deve ser booleano".to_string())?,
+        ),
+    };
+    Ok(VerdictRequest {
+        kind: string_of("kind")?,
+        authority,
+        violations: u32_from(&doc, "violations")?,
+        effect: string_of("effect")?,
+        cert_digest: string_of("cert_digest")?,
+        degraded,
+        livelock_streak: u32_from(&doc, "livelock_streak")?,
+    })
+}
+
+/// Tomada 4 — veredito `Act | Cite | Propose | Abstain` para o `nosd`.
+///
+/// Regra: o LLM gera; o AETHER cita, certifica ou se abstém. Sem S0 publicado
+/// não há propriocepção, então a resposta é `Abstain` com `posture: null` — o
+/// AETHER não assina postura que não mediu. Defaults conservadores: `kind`
+/// ausente vale `query` e `authority` ausente vale `0` (anônimo).
+fn verdict_route(state: &Mutex<ApiState>, body: &[u8]) -> Reply {
+    let req: VerdictRequest = match parse_verdict_request(body) {
+        Ok(v) => v,
+        Err(e) => return bad(&e),
+    };
+    let intent = match req.kind.as_deref() {
+        None => VerdictIntent::Query,
+        Some(k) => match VerdictIntent::from_name(k) {
+            Some(i) => i,
+            None => return bad("kind deve ser \"query\" ou \"action\""),
+        },
+    };
+    let effect = match req.effect.as_deref() {
+        None | Some("reversible") => Effect::Reversible,
+        Some("irreversible") => Effect::Irreversible,
+        Some(_) => return bad("effect deve ser \"reversible\" ou \"irreversible\""),
+    };
+    let cert_digest = match req.cert_digest.as_deref() {
+        None => None,
+        Some(d) if d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            Some(d.to_ascii_lowercase())
+        }
+        Some(_) => return bad("cert_digest deve ser sha256 hex de 64 caracteres"),
+    };
+    let authority = req.authority.unwrap_or(0);
+    let effect_name = match effect {
+        Effect::Reversible => "reversible",
+        Effect::Irreversible => "irreversible",
+    };
+    let view = posture_view(state);
+
+    let Some(s0) = view.s0.as_ref() else {
+        return Reply::Json(
+            200,
+            Json::obj([
+                ("schema", Json::str("aether.verdict/1")),
+                ("verdict", Json::str(VerdictKind::Abstain.as_str())),
+                (
+                    "verdict_code",
+                    Json::num(f64::from(VerdictKind::Abstain.code())),
+                ),
+                ("reason", Json::str(VerdictReason::NoEvidence.as_str())),
+                ("kind", Json::str(intent.as_str())),
+                ("authority", Json::num(f64::from(authority))),
+                ("effect", Json::str(effect_name)),
+                (
+                    "cert_digest",
+                    cert_digest.map(Json::str).unwrap_or(Json::Null),
+                ),
+                ("posture", Json::Null),
+                ("posture_code", Json::Null),
+                ("effect_allowed", Json::Bool(false)),
+                (
+                    "capabilities",
+                    capabilities_json_for(None, SystemPosture::DegradedLocked),
+                ),
+                ("source", Json::str("none")),
+            ]),
+        );
+    };
+
+    let posture = SystemPosture::derive(s0, view.state.as_ref());
+    let input = VerdictInput {
+        intent,
+        authority,
+        effect,
+        violations: req.violations.unwrap_or(0),
+        has_certificate: cert_digest.is_some(),
+        livelock_streak: req.livelock_streak.unwrap_or(0),
+        latch_tripped: req.degraded.unwrap_or(false),
+        posture,
+    };
+    let (verdict, reason) = verdict_derive(&input);
+    let subject = if authority == 0 {
+        None
+    } else {
+        Some(Subject::authenticated(authority))
+    };
+    Reply::Json(
+        200,
+        Json::obj([
+            ("schema", Json::str("aether.verdict/1")),
+            ("verdict", Json::str(verdict.as_str())),
+            ("verdict_code", Json::num(f64::from(verdict.code()))),
+            ("reason", Json::str(reason.as_str())),
+            ("kind", Json::str(intent.as_str())),
+            ("authority", Json::num(f64::from(authority))),
+            ("effect", Json::str(effect_name)),
+            (
+                "cert_digest",
+                cert_digest.map(Json::str).unwrap_or(Json::Null),
+            ),
+            ("posture", Json::str(posture.as_str())),
+            ("posture_code", Json::num(f64::from(posture.code()))),
+            // Invariante da borda: só `Act` autoriza efeito. Sem esta
+            // conjunção, `Abstain` (no_evidence/violations/latch) saía com
+            // `effect_allowed: true` só porque a escada e a postura permitiam.
+            (
+                "effect_allowed",
+                Json::Bool(
+                    verdict == VerdictKind::Act && effect_allowed(authority, effect, posture),
+                ),
+            ),
+            ("capabilities", capabilities_json_for(subject, posture)),
+            ("source", Json::str(view.source.clone())),
+        ]),
+    )
+}
+
+/// F5 T4 — rota de decisão do híbrido, agora com o port real.
+///
+/// O port é evidência e degradação honesta, NUNCA um segundo decisor: ele
+/// compõe `core::verdict::derive` (eixo), [`SystemPosture`] (propriocepção),
+/// `DegradationLatch` (teto), `provenance` (crivo de 128) e [`CapGate`]
+/// (capacidade). Nenhuma chamada externa e nenhum atalho para o Python.
+///
+/// A autoridade do **sujeito** vem do servidor (token → `120`; segredo HITL →
+/// `255`); a `authority` do corpo é a da **evidência** e nunca concede
+/// capacidade. `reset_degradation: true` só reabre o latch com HITL.
+fn decision_route(state: &Mutex<ApiState>, req: &Request, bound: Option<u64>) -> Reply {
+    let body = &req.body;
+    let doc = match parse_json(body) {
+        Ok(v) => v,
+        Err(e) => return Reply::Json(e.0, e.1),
+    };
+    let request: DecisionRequest = match serde_json::from_slice(body) {
         Ok(v) => v,
         Err(e) => return bad(&format!("decision request inválido: {e}")),
     };
-    // Eixo B: o estado é digest de certificado (≤320 tokens ≈ 1280 bytes),
-    // nunca payload bruto. A borda impõe o teto antes de passar ao port.
-    if req.state.len() > 320 * 4 {
+    // Eixo B: o estado é digest de certificado (≤320 tokens), nunca payload
+    // bruto. A borda impõe o teto antes de passar ao port.
+    if request.state.len() > 320 * 4 {
         return bad("state acima do orçamento de 320 tokens");
     }
-    if !req.questions.is_object() || req.questions.as_object().is_some_and(|o| o.is_empty()) {
+    if !request.questions.is_object() || request.questions.as_object().is_some_and(|o| o.is_empty())
+    {
         return bad("questions deve ser um objeto não vazio");
     }
 
-    let port = StubPort;
-    let resp = match port.decide(&req) {
+    // Propriocepção: os DOIS contratos (S0 80 B + frame 32 B) resolvem a
+    // postura; sem S0 o port não assina veredito que não mediu (abstem).
+    let view = posture_view(state);
+    let posture = view
+        .s0
+        .as_ref()
+        .map(|s0| SystemPosture::derive(s0, view.state.as_ref()));
+    let tick = view.s0.map(|s0| s0.tick);
+    let (latch, hitl, auth_on) = {
+        let st = lock_state(state);
+        (
+            Arc::clone(&st.degradation),
+            hitl_authorized(&st, req),
+            st.auth.is_some(),
+        )
+    };
+    // Token válido (ou borda sem auth) = sujeito autenticado em `120`; o
+    // segredo do servidor é a única via para `255`. O corpo nunca concede.
+    let authority = if hitl {
+        AUTH_HITL
+    } else if bound.is_some() || !auth_on {
+        AUTH_TETHERED
+    } else {
+        0
+    };
+    let port = AetherDecisionPort::new(
+        Some(Subject::authenticated(authority)),
+        posture,
+        tick,
+        Arc::clone(&latch),
+        hitl,
+    );
+    if hitl && doc.get("reset_degradation").and_then(Json::as_bool) == Some(true) {
+        port.reset_degradation();
+    }
+
+    let resp = match port.decide(&request) {
         Ok(r) => r,
         Err(err) => {
-            let answers: Vec<Answer> = req
+            let answers: Vec<Answer> = request
                 .questions
                 .as_object()
                 .map(|o| {
@@ -1908,7 +2504,7 @@ fn decision_route(body: &[u8]) -> Reply {
                 conformal_set: None,
                 meta: DecisionMeta {
                     latency_ms: 0.0,
-                    engine: "stub".into(),
+                    engine: ENGINE_ID.into(),
                     degraded: true,
                     vram_used_mb: None,
                 },
@@ -2032,6 +2628,20 @@ fn chat(state: &Mutex<ApiState>, sgdb: &Mutex<SgdbEdge>, body: &[u8], bound: Opt
         Ok(v) => v,
         Err(e) => return Reply::Json(e.0, e.1),
     };
+    if let Some(model) = doc.get("model").and_then(Json::as_str) {
+        if !model_known(model) {
+            return Reply::Json(
+                404,
+                error_json(
+                    "model_not_found",
+                    &format!(
+                        "model `{model}` desconhecido; use {} ou {}",
+                        MODEL_ID, MODEL_ALIAS
+                    ),
+                ),
+            );
+        }
+    }
     let Some(text) = last_user_text(&doc) else {
         return bad("messages ausente ou sem mensagem de usuário");
     };
@@ -2053,7 +2663,8 @@ fn chat(state: &Mutex<ApiState>, sgdb: &Mutex<SgdbEdge>, body: &[u8], bound: Opt
         st.requests += 1;
         id
     };
-    let mut evidence = evidence_for(state, sgdb, scope, &text);
+    let ctx = chat_context(&doc);
+    let mut evidence = evidence_for(state, sgdb, scope, &text, &ctx);
     // T1: OOV do trio não pode esconder o ledger local — recall por fases do
     // texto: fases idênticas (texto exato) → cita; variação → abstém (a borda
     // é hash, não embedding). O corpo do cliente nunca promove autoridade.
@@ -2068,9 +2679,15 @@ fn chat(state: &Mutex<ApiState>, sgdb: &Mutex<SgdbEdge>, body: &[u8], bound: Opt
         .unwrap_or(false);
     let stream = doc.get("stream").and_then(Json::as_bool).unwrap_or(false);
     let content = evidence_content(&evidence);
+    // F0a: contrato estável para engines (OJ): action/authority/support/
+    // certificate/sources/tomadas — sem remapeamento no cliente.
+    let evidence = attach_contract(evidence);
+    // F0a: abstenção calibrada é resposta normal (`stop`), não filtro de
+    // conteúdo. `aether.legacy_finish=true` devolve o comportamento antigo.
+    let finish = finish_reason(abstained, &doc);
 
     if stream {
-        return Reply::Sse(chat_chunks(&id, &content, abstained));
+        return Reply::Sse(chat_chunks(&id, &content, finish));
     }
 
     Reply::Json(
@@ -2091,10 +2708,7 @@ fn chat(state: &Mutex<ApiState>, sgdb: &Mutex<SgdbEdge>, body: &[u8], bound: Opt
                             ("content", Json::str(content)),
                         ]),
                     ),
-                    (
-                        "finish_reason",
-                        Json::str(if abstained { "content_filter" } else { "stop" }),
-                    ),
+                    ("finish_reason", Json::str(finish)),
                 ])]),
             ),
             (
@@ -2110,7 +2724,152 @@ fn chat(state: &Mutex<ApiState>, sgdb: &Mutex<SgdbEdge>, body: &[u8], bound: Opt
     )
 }
 
-fn chat_chunks(id: &str, content: &str, abstained: bool) -> Vec<String> {
+/// `finish_reason` do chat: `stop` por padrão — a abstenção é uma resposta
+/// calibrada ("não sei"), não um bloqueio. `aether.legacy_finish=true`
+/// restaura `content_filter` para clientes que dependiam do sinal antigo.
+fn finish_reason(abstained: bool, doc: &Json) -> &'static str {
+    let legacy = doc
+        .get("aether")
+        .and_then(|a| a.get("legacy_finish"))
+        .and_then(Json::as_bool)
+        .unwrap_or(false);
+    if abstained && legacy {
+        "content_filter"
+    } else {
+        "stop"
+    }
+}
+
+/// Contexto do turno: `system`/`developer` + turnos anteriores.
+///
+/// O trio decide pelo **texto do usuário** (`last_user_text`); o contexto só
+/// alimenta a borda de linguagem (T-LLM) — nunca o parser nem a autoridade.
+/// `MAX_TURNS`/`MAX_CHARS` limitam memória e custo do sidecar.
+pub fn chat_context(doc: &Json) -> (Option<String>, Vec<(String, String)>) {
+    const MAX_TURNS: usize = 12;
+    const MAX_CHARS: usize = 1200;
+    let Some(msgs) = doc.get("messages").and_then(|m| m.as_arr()) else {
+        return (None, Vec::new());
+    };
+    let last_user = msgs
+        .iter()
+        .rposition(|m| m.get("role").and_then(Json::as_str) == Some("user"));
+    let mut system: Option<String> = None;
+    let mut history: Vec<(String, String)> = Vec::new();
+    for (i, m) in msgs.iter().enumerate() {
+        let role = m.get("role").and_then(Json::as_str).unwrap_or("");
+        let content = message_text(m).unwrap_or_default();
+        if content.trim().is_empty() {
+            continue;
+        }
+        match role {
+            "system" | "developer" => system = Some(clip_chars(&content, MAX_CHARS)),
+            "user" | "assistant" => {
+                // A última mensagem de usuário é o gatilho, não histórico.
+                if Some(i) == last_user {
+                    continue;
+                }
+                history.push((role.to_string(), clip_chars(&content, MAX_CHARS)));
+            }
+            _ => {}
+        }
+    }
+    if history.len() > MAX_TURNS {
+        history.drain(..history.len() - MAX_TURNS);
+    }
+    (system, history)
+}
+
+/// Trunca por caracteres (nunca corta no meio de um byte UTF-8).
+fn clip_chars(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    s.chars().take(max).collect()
+}
+
+/// Contrato `x_aether.contract` (v1) — o que o engine do OpenJarvis lê.
+///
+/// Copia do que foi **medido**, sem fabricar: `action`/`authority`/`support`
+/// vêm do `certified` (P2) ou dos campos de coerência do agente. Sem
+/// `certificate` de motor, deriva um certificado honesto da borda
+/// (`source=t-nl-out/p2`, `verified` = P2 aceitou, `gap = 1 - judge_conf`).
+fn contract_of(evidence: &Json) -> Json {
+    let certified = evidence.get("certified");
+    let num = |j: Option<&Json>, k: &str| j.and_then(|v| v.get(k)).and_then(Json::as_f64);
+    let action = certified
+        .and_then(|c| c.get("action"))
+        .and_then(Json::as_str)
+        .or_else(|| evidence.get("action").and_then(Json::as_str))
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            if evidence.get("abstain").and_then(Json::as_bool) == Some(true) {
+                "abstain".into()
+            } else {
+                "cite".into()
+            }
+        });
+    let authority = num(certified, "auth")
+        .or_else(|| num(Some(evidence), "authority"))
+        .unwrap_or(0.0);
+    let judge = num(certified, "judge_conf");
+    let support = num(Some(evidence), "support").or(judge).unwrap_or(0.0);
+    let certificate = match evidence.get("certificate") {
+        Some(c) if c != &Json::Null => c.clone(),
+        _ => match (certified, judge) {
+            (Some(_), Some(j)) => Json::obj([
+                ("source", Json::str("t-nl-out/p2")),
+                ("verified", Json::Bool(true)),
+                ("gap", Json::num((1.0 - j).clamp(0.0, 1.0))),
+                ("judge_conf", Json::num(j)),
+            ]),
+            _ => Json::Null,
+        },
+    };
+    let sources = certified
+        .and_then(|c| c.get("sources"))
+        .and_then(|s| s.as_arr())
+        .map(|a| Json::Arr(a.to_vec()))
+        .unwrap_or_else(|| Json::Arr(Vec::new()));
+    let mut tomadas = vec!["T-NL-IN", "T-MOE", "T-NL-OUT"];
+    if evidence.get("nl_out_backend").and_then(Json::as_str) == Some("llm_sidecar") {
+        tomadas.push("T-LLM");
+    }
+    if evidence.get("hitl_enqueued").and_then(Json::as_bool) == Some(true) {
+        tomadas.push("T-HITL");
+    }
+    Json::obj([
+        ("schema", Json::str("aether.contract/1")),
+        ("action", Json::str(action)),
+        ("authority", Json::num(authority)),
+        ("support", Json::num(support)),
+        ("certificate", certificate),
+        ("sources", sources),
+        (
+            "tomadas",
+            Json::Arr(tomadas.into_iter().map(Json::str).collect()),
+        ),
+        (
+            "abstain",
+            Json::Bool(evidence.get("abstain").and_then(Json::as_bool) == Some(true)),
+        ),
+    ])
+}
+
+/// Anexa o contrato ao payload `x_aether` (sem tocar nos campos medidos).
+fn attach_contract(evidence: Json) -> Json {
+    let contract = contract_of(&evidence);
+    match evidence {
+        Json::Obj(mut pairs) => {
+            pairs.push(("contract".into(), contract));
+            Json::Obj(pairs)
+        }
+        other => other,
+    }
+}
+
+/// Chunks SSE do chat (`stream:true`). `finish` vem de [`finish_reason`].
+fn chat_chunks(id: &str, content: &str, finish: &'static str) -> Vec<String> {
     let base = |delta: Json, finish: Json| {
         format!(
             "data: {}\n\n",
@@ -2130,7 +2889,6 @@ fn chat_chunks(id: &str, content: &str, abstained: bool) -> Vec<String> {
             .to_text()
         )
     };
-    let finish = if abstained { "content_filter" } else { "stop" };
     vec![
         base(Json::obj([("role", Json::str("assistant"))]), Json::Null),
         base(Json::obj([("content", Json::str(content))]), Json::Null),
@@ -2164,7 +2922,8 @@ fn completion(
     if !scope_allowed(scope, bound) {
         return forbidden(scope, bound);
     }
-    let mut evidence = evidence_for(state, sgdb, scope, &text);
+    let ctx = chat_context(&doc);
+    let mut evidence = evidence_for(state, sgdb, scope, &text, &ctx);
     // T1: OOV do trio não pode esconder o ledger local — recall por fases do
     // texto: fases idênticas (texto exato) → cita; variação → abstém (a borda
     // é hash, não embedding). O corpo do cliente nunca promove autoridade.
@@ -2177,6 +2936,7 @@ fn completion(
         .get("abstain")
         .and_then(Json::as_bool)
         .unwrap_or(false);
+    let evidence = attach_contract(evidence);
     Reply::Json(
         200,
         Json::obj([
@@ -2218,6 +2978,7 @@ fn evidence_for(
     sgdb: &Mutex<SgdbEdge>,
     scope: ScopeId,
     text: &str,
+    ctx: &(Option<String>, Vec<(String, String)>),
 ) -> Json {
     use crate::agent::{run_trio_turn, TrioOpts};
 
@@ -2247,6 +3008,8 @@ fn evidence_for(
         sgdb,
         agent_cfg: None,
         learn: true,
+        system: ctx.0.clone(),
+        history: ctx.1.clone(),
     };
     let turn = run_trio_turn(text, &opts);
     // Anexa escopo + content espelhado para a bolha / Console.
@@ -2563,20 +3326,24 @@ fn last_user_text(doc: &Json) -> Option<String> {
     msgs.iter()
         .rev()
         .find(|m| m.get("role").and_then(Json::as_str) == Some("user"))
-        .and_then(|m| m.get("content"))
-        .and_then(|c| match c {
-            Json::Str(s) => Some(s.clone()),
-            Json::Arr(parts) => {
-                let mut s = String::new();
-                for p in parts {
-                    if let Some(t) = p.get("text").and_then(Json::as_str) {
-                        s.push_str(t);
-                    }
+        .and_then(message_text)
+}
+
+/// Texto de uma mensagem (`content` string ou array de partes `{text}`).
+fn message_text(m: &Json) -> Option<String> {
+    m.get("content").and_then(|c| match c {
+        Json::Str(s) => Some(s.clone()),
+        Json::Arr(parts) => {
+            let mut s = String::new();
+            for p in parts {
+                if let Some(t) = p.get("text").and_then(Json::as_str) {
+                    s.push_str(t);
                 }
-                Some(s)
             }
-            _ => None,
-        })
+            Some(s)
+        }
+        _ => None,
+    })
 }
 
 fn parse_json(body: &[u8]) -> std::result::Result<Json, (u16, Json)> {

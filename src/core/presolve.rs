@@ -773,12 +773,42 @@ impl RoofDualWorkspace {
     /// `fixed` recebe `Some(0|1)` para as variáveis persistentes. Devolve o
     /// fluxo máximo (corte mínimo) da rede.
     pub fn pass_into(&mut self, n: usize, j: &[f64], h: &[f64], fixed: &mut [Option<i8>]) -> f64 {
-        self.reset();
         for f in fixed.iter_mut() {
             *f = None;
         }
+        self.build_network(n, j, h, None);
+        let flow = self.max_flow();
+        self.residual_from_source();
+        self.label_persistencies(n, fixed);
+        flow
+    }
+
+    /// Orçamento de força de fixação: `M` maior que qualquer corte possível.
+    ///
+    /// Capacidades reais somam `O(Σ|J| + Σ|h|)`; `M = 4·Σ + 1024` domina com
+    /// folga dentro de `f64` (ordem ~10³) e nunca compete com arestas reais.
+    fn forcing_budget(n: usize, j: &[f64], h: &[f64]) -> f64 {
+        let mut sum = 0.0f64;
+        for v in j[..n * n].iter() {
+            sum += v.abs();
+        }
+        for v in h[..n].iter() {
+            sum += v.abs();
+        }
+        4.0 * sum + 1024.0
+    }
+
+    /// Constrói a rede de implicação (posiform) — uma vez por passada.
+    ///
+    /// `forced = Some((i, v))` fixa `x_i = v` por arco terminal de capacidade
+    /// `M` ([`Self::forcing_budget`]): `x_i = 0` força o nó `x_i` para o lado
+    /// da fonte (arco `nó → T`); `x_i = 1` força para o lado do sumidouro
+    /// (arco `S → nó`). É o *probing* usado pela persistência forte
+    /// ([`Self::strong_persistency_into`]).
+    fn build_network(&mut self, n: usize, j: &[f64], h: &[f64], forced: Option<(usize, i8)>) {
+        self.reset();
         if n == 0 || n > ROOF_MAX_N {
-            return 0.0;
+            return;
         }
 
         // --- 1. Ising → QUBO (`H = c₀ + Σ l_i x_i + Σ Q_ij x_i x_j`) --------
@@ -849,10 +879,25 @@ impl RoofDualWorkspace {
             self.add_terminal(ROOF_MAX_N + i, tr[ROOF_MAX_N + i]);
         }
 
-        // --- 2. Fluxo máximo e rótulos pela alcançabilidade residual ---------
-        let flow = self.max_flow();
-        self.residual_from_source();
+        // Onda 3B (E2c-2): arco de força do probing (capacidade M).
+        if let Some((i, v)) = forced {
+            let m = Self::forcing_budget(n, j, h);
+            if v == 0 {
+                self.add_arc(i, ROOF_T, m);
+            } else {
+                self.add_arc(ROOF_S, i, m);
+            }
+        }
+    }
 
+    /// Rótulos de persistência pós-fluxo (segmentação + SCC fraco).
+    fn label_persistencies(&mut self, n: usize, fixed: &mut [Option<i8>]) {
+        if n == 0 || n > ROOF_MAX_N {
+            for f in fixed.iter_mut() {
+                *f = None;
+            }
+            return;
+        }
         // Rótulo por segmento (persistência forte do roof dual).
         self.alive[..ROOF_NODES].fill(false);
         let mut ambig = [false; ROOF_MAX_N];
@@ -889,7 +934,98 @@ impl RoofDualWorkspace {
                 }
             }
         }
-        flow
+    }
+
+    /// Fluxo da rede com `x_i = v` **forçado** (probing; sem rótulos).
+    fn probe_flow(&mut self, n: usize, j: &[f64], h: &[f64], i: usize, v: i8) -> f64 {
+        self.build_network(n, j, h, Some((i, v)));
+        self.max_flow()
+    }
+
+    /// **Persistência forte por probing** (E2c-2, rede de implicação de
+    /// Boros–Hammer).
+    ///
+    /// Para uma variável **sem viés linear efetivo** (`h_eff_i == 0` — o caso
+    /// de ciclos frustrados que a dominância de 1ª ordem nunca vê), força
+    /// `x_i = 0` e `x_i = 1` em duas redes e compara o fluxo com a baseline:
+    ///
+    /// * fluxo forçado **> baseline** ⇒ **nenhum** ótimo tem `x_i = v`
+    ///   ⇒ `x_i = 1 − v` vale em **todo** ótimo (persistência forte);
+    /// * fluxo igual ⇒ a fixação seria fraca ("existe ótimo") e **não** é
+    ///   aplicada aqui.
+    ///
+    /// Cada fixação forte atualiza o resíduo e recalcula a baseline
+    /// ([`Self::pass_into`], que também colhe as persistências fracas novas).
+    /// Preserva o valor ótimo por construção: só fixa quando **todos** os
+    /// ótimos concordam. Zero alocação além do workspace.
+    ///
+    /// Devolve quantas fixações foram aplicadas; `fixed` acumula.
+    pub fn strong_persistency_into(
+        &mut self,
+        n: usize,
+        j: &[f64],
+        h: &[f64],
+        fixed: &mut [Option<i8>],
+    ) -> usize {
+        if n == 0 || n > ROOF_MAX_N {
+            return 0;
+        }
+        let mut count = 0usize;
+        let m = Self::forcing_budget(n, j, h);
+        let mut base_fixed = [None::<i8>; ROOF_MAX_N];
+        let mut base_flow = self.pass_into(n, j, h, &mut base_fixed);
+        for i in 0..n {
+            if fixed[i].is_none() && base_fixed[i].is_some() {
+                fixed[i] = base_fixed[i];
+                count += 1;
+            }
+        }
+
+        for _round in 0..ROOF_MAX_ROUNDS {
+            let mut changed = 0usize;
+            for i in 0..n {
+                if fixed[i].is_some() {
+                    continue;
+                }
+                // Viés linear efetivo: `h_i` + contribuição das fixações.
+                let mut h_eff = h[i];
+                for k in 0..n {
+                    if let Some(v) = fixed[k] {
+                        h_eff += j[i * n + k] * f64::from(v);
+                    }
+                }
+                if h_eff != 0.0 {
+                    continue; // escopo E2c-2: só `h_i = 0`
+                }
+                let f0 = self.probe_flow(n, j, h, i, 0);
+                let f1 = self.probe_flow(n, j, h, i, 1);
+                let fix = if f0 > base_flow + 0.5 * m {
+                    Some(1i8)
+                } else if f1 > base_flow + 0.5 * m {
+                    Some(0i8)
+                } else {
+                    None
+                };
+                if let Some(v) = fix {
+                    fixed[i] = Some(v);
+                    count += 1;
+                    changed += 1;
+                    // Baseline nova: recalcula e colhe persistências fracas.
+                    base_flow = self.pass_into(n, j, h, &mut base_fixed);
+                    for (b, f) in base_fixed.iter().zip(fixed.iter_mut()) {
+                        if f.is_none() && b.is_some() {
+                            *f = *b;
+                            count += 1;
+                            changed += 1;
+                        }
+                    }
+                }
+            }
+            if changed == 0 {
+                break;
+            }
+        }
+        count
     }
 
     /// Roof dual **com cascata**: fixa, repara o Hamiltoniano e repete no
@@ -1093,6 +1229,79 @@ pub fn roof_dual_qumo(n: usize, j: &[f64], h: &[f64]) -> QuboPresolve {
 /// `171/200` vs `185/200` do BSB puro em `plant = 0%`.
 pub fn roof_dual_qumo_z2(n: usize, j: &[f64], h: &[f64]) -> QuboPresolve {
     roof_dual_qumo_impl(n, j, h, true)
+}
+
+/// **Roof dual + persistência forte** para `H(s) = −½·sᵀJs − hᵀs` (E2c-2).
+///
+/// Mesma ordem de [`roof_dual_qumo`], mais o estágio de probing
+/// ([`RoofDualWorkspace::strong_persistency_into`]) sobre o resíduo com
+/// `h_eff = 0`: variáveis presas em ciclos frustrados/quadráticos passam a
+/// ser fixadas quando **todos** os ótimos concordam. Cada fixação preserva o
+/// valor ótimo; o gate verifica por força bruta.
+pub fn roof_dual_strong_qumo(n: usize, j: &[f64], h: &[f64]) -> QuboPresolve {
+    if n == 0 {
+        return QuboPresolve {
+            fixed: Vec::new(),
+            residual: Vec::new(),
+            h_eff: Vec::new(),
+            rounds: 0,
+        };
+    }
+
+    // --- 1. dominância (E2c v1) -------------------------------------------
+    let dom = persistency_qumo(n, j, h);
+    let mut fixed = dom.fixed.clone();
+
+    // --- 2. roof dual com cascata no resíduo -------------------------------
+    let residual: Vec<usize> = (0..n).filter(|&i| fixed[i].is_none()).collect();
+    if !residual.is_empty() && residual.len() <= ROOF_MAX_N {
+        let m = residual.len();
+        let mut sub_j = vec![0.0f64; m * m];
+        let mut sub_h = vec![0.0f64; m];
+        for (a, &ia) in residual.iter().enumerate() {
+            sub_h[a] = dom.h_eff[ia];
+            for (b, &ib) in residual.iter().enumerate() {
+                sub_j[a * m + b] = j[ia * n + ib];
+            }
+        }
+        let mut ws = RoofDualWorkspace::new();
+        let mut sub_fixed = vec![None::<i8>; m];
+        ws.solve_into(m, &sub_j, &sub_h, &mut sub_fixed);
+        for (a, &ia) in residual.iter().enumerate() {
+            if let Some(v) = sub_fixed[a] {
+                fixed[ia] = Some(v);
+            }
+        }
+
+        // --- 2.5 persistência forte por probing (h_eff == 0) ---------------
+        let mut strong = vec![None::<i8>; m];
+        ws.strong_persistency_into(m, &sub_j, &sub_h, &mut strong);
+        for (a, &ia) in residual.iter().enumerate() {
+            if let Some(v) = strong[a] {
+                fixed[ia] = Some(v);
+            }
+        }
+    }
+
+    // --- 3. h_eff final, já com todas as fixações --------------------------
+    let mut h_final: Vec<f64> = h.to_vec();
+    for i in 0..n {
+        if let Some(v) = fixed[i] {
+            for k in 0..n {
+                if fixed[k].is_none() {
+                    h_final[k] += j[k * n + i] * f64::from(v);
+                }
+            }
+        }
+    }
+
+    let residual: Vec<usize> = (0..n).filter(|&i| fixed[i].is_none()).collect();
+    QuboPresolve {
+        fixed,
+        residual,
+        h_eff: h_final,
+        rounds: 1 + dom.rounds,
+    }
 }
 
 fn roof_dual_qumo_impl(n: usize, j: &[f64], h: &[f64], z2: bool) -> QuboPresolve {

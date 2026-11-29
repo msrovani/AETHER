@@ -51,6 +51,13 @@ pub struct TrioOpts {
     pub agent_cfg: Option<AgentConfig>,
     /// Gravar aprendizado ≤120.
     pub learn: bool,
+    /// Prompt de sistema do cliente (persona/`SOUL.md`).
+    ///
+    /// Alimenta **só** a borda de linguagem (T-LLM) — nunca o parser nem a
+    /// autoridade: o trio continua decidindo pelo texto do usuário.
+    pub system: Option<String>,
+    /// Turnos anteriores `(role, content)` para a borda de linguagem.
+    pub history: Vec<(String, String)>,
 }
 
 /// Executa o fio: parse → (OOV cite | solve) → certify → learn ≤120 → HITL se High.
@@ -91,13 +98,41 @@ pub fn run_trio_turn(text: &str, opts: &TrioOpts) -> TrioTurn {
             Json::num(f64::from(LEARN_AUTH_CAP)),
         ),
         ("db".into(), Json::str("n-sgdb")),
+        ("t_llm".into(), llm_meta_json()),
+        ("context_turns".into(), Json::num(opts.history.len() as f64)),
+        ("context_system".into(), Json::Bool(opts.system.is_some())),
     ];
 
     if report.is_oov() || report.goal.is_none() {
         return trio_oov(text, report.confidence, &mut fields, opts);
     }
     let goal = report.goal.clone().unwrap();
-    trio_goal(goal, report.confidence, report.intent, &mut fields, opts)
+    trio_goal(
+        goal,
+        report.confidence,
+        report.intent,
+        &mut fields,
+        opts,
+        text,
+    )
+}
+
+/// Status da tomada T-LLM (borda de linguagem) no payload de evidência.
+fn llm_meta_json() -> Json {
+    let port = crate::agent::llm::LlmPort::from_env();
+    Json::obj([
+        ("tomada", Json::str("T-LLM")),
+        ("enabled", Json::Bool(port.enabled())),
+        (
+            "backend",
+            Json::str(if port.enabled() { "sidecar" } else { "off" }),
+        ),
+        ("needs_model", Json::Bool(true)),
+        (
+            "auth_cap",
+            Json::num(f64::from(crate::agent::tool::AUTHORITY_QUARANTINE)),
+        ),
+    ])
 }
 
 fn trio_oov(text: &str, conf: f32, fields: &mut Vec<(String, Json)>, opts: &TrioOpts) -> TrioTurn {
@@ -134,7 +169,9 @@ fn trio_oov(text: &str, conf: f32, fields: &mut Vec<(String, Json)>, opts: &Trio
     fields.push(("memory_citations".into(), Json::Arr(citations_json)));
 
     if !claims.is_empty() {
-        if let Some(utt) = certify_with_scribe_or_template(&claims, Action::Cite, fields) {
+        if let Some(utt) =
+            certify_with_scribe_or_template(&claims, Action::Cite, fields, opts, text)
+        {
             if opts.learn {
                 let _ = learn_text(
                     opts.sgdb.as_deref(),
@@ -179,6 +216,7 @@ fn trio_goal(
     intent: Option<&'static str>,
     fields: &mut Vec<(String, Json)>,
     opts: &TrioOpts,
+    question: &str,
 ) -> TrioTurn {
     fields.push((
         "goal".into(),
@@ -286,7 +324,7 @@ fn trio_goal(
         fields.push(("p6_and".into(), Json::str("ok")));
     }
 
-    match certify_with_scribe_or_template(&outcome.claims, outcome.action, fields) {
+    match certify_with_scribe_or_template(&outcome.claims, outcome.action, fields, opts, question) {
         Some(utt) => {
             if opts.learn {
                 let auth = utt.auth.clamp(AUTHORITY_QUARANTINE, LEARN_AUTH_CAP);
@@ -329,11 +367,18 @@ fn trio_goal(
     }
 }
 
-/// Certifica com GemmaScribe (opt-in) ou template; anota backend nos fields.
+/// Certifica com GemmaScribe (opt-in) → T-LLM (opt-in) → template.
+///
+/// Toda prosa passa pelo juíz P2 (`certify_utterance`): só fala o que os
+/// slots + a fonte das claims cobrem. O LLM é **borda**, não motor: entra
+/// como reescrita ancorada, com autoridade travada em quarentena, e quando o
+/// P2 rejeita a resposta o template (extrativo) assume.
 fn certify_with_scribe_or_template(
     claims: &[Claim],
     action: Action,
     fields: &mut Vec<(String, Json)>,
+    opts: &TrioOpts,
+    question: &str,
 ) -> Option<CertifiedUtterance> {
     if let Some(mut scribe) = GemmaScribePort::from_env(vram_free_from_host_report()) {
         fields.push(("nl_out_backend".into(), Json::str(scribe.backend_label)));
@@ -342,7 +387,19 @@ fn certify_with_scribe_or_template(
         if let Ok(utt) = certify_utterance(&mut scribe, claims, action, Style::Factual) {
             return Some(utt);
         }
-        fields.push(("nl_out_fallback".into(), Json::str("template")));
+        fields.push(("nl_out_fallback".into(), Json::str("llm_or_template")));
+    }
+    let mut llm = crate::agent::llm::LlmPort::from_env().with_context(
+        opts.system.as_deref(),
+        &opts.history,
+        question,
+    );
+    if llm.enabled() {
+        fields.push(("nl_out_backend".into(), Json::str("llm_sidecar")));
+        match certify_utterance(&mut llm, claims, action, Style::Factual) {
+            Ok(utt) => return Some(utt),
+            Err(_) => fields.push(("nl_out_fallback".into(), Json::str("llm_rejected"))),
+        }
     }
     let mut port = ParserPort::new();
     fields.push(("nl_out_backend".into(), Json::str("template")));

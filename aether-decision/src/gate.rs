@@ -127,6 +127,7 @@ mod tests {
             confidence: Some(0.8),
             conformal_set: None,
             cv_accuracy: None,
+            aether: None,
         }
     }
 

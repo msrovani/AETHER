@@ -35,6 +35,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use crate::core::s0_snapshot::{S0Snapshot, SNAPSHOT_BYTES};
 use crate::error::{AetherError, Result};
 
 /// Tamanho fixo do frame publicado.
@@ -142,9 +143,28 @@ pub fn decode_state(buf: &[u8]) -> Option<GovernorState> {
     finite.then_some(st)
 }
 
-/// Caminho canônico do frame (`%TEMP%/aether_state.bin`).
+/// Diretório compartilhado onde os contratos binários são publicados.
+///
+/// Ordem de preferência: `AETHER_S0_DIR` (override de deploy/teste) →
+/// `/dev/shm` quando existe (Linux: tmpfs, leitura de 80 B sem I/O de disco) →
+/// `temp_dir()` (Windows/macOS, onde `/dev/shm` não existe). O nome dos
+/// arquivos não muda, então publicador e leitores continuam casando.
+pub fn shared_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("AETHER_S0_DIR") {
+        if !dir.is_empty() {
+            return PathBuf::from(dir);
+        }
+    }
+    let shm = PathBuf::from("/dev/shm");
+    if shm.is_dir() {
+        return shm;
+    }
+    std::env::temp_dir()
+}
+
+/// Caminho canônico do frame operacional (`<shared_dir>/aether_state.bin`).
 pub fn default_state_path() -> PathBuf {
-    std::env::temp_dir().join("aether_state.bin")
+    shared_dir().join("aether_state.bin")
 }
 
 /// Lê e valida o frame de um caminho.
@@ -234,6 +254,106 @@ impl StateBridge {
     }
 }
 
+/// Caminho canônico do contrato `S0Snapshot v1` (`%TEMP%/aether_s0.bin`).
+///
+/// Arquivo **diferente** do frame operacional de 32 B: o `aether_state.bin`
+/// é volátil (um quadro), o `aether_s0.bin` é o contrato estável para
+/// consumidores externos (`NIXAIOS`, borda HTTP).
+pub fn default_s0_path() -> PathBuf {
+    shared_dir().join("aether_s0.bin")
+}
+
+/// Lê e valida o frame de 80 B do contrato `S0Snapshot v1`.
+pub fn read_s0_file(path: &Path) -> Result<S0Snapshot> {
+    let raw = fs::read(path).map_err(AetherError::Io)?;
+    S0Snapshot::decode(&raw).ok_or_else(|| {
+        AetherError::Config(format!(
+            "s0 bridge: {} nao tem {} bytes, magic/version/CRC invalidos",
+            path.display(),
+            SNAPSHOT_BYTES
+        ))
+    })
+}
+
+/// Ponte de escrita atômica do contrato `S0Snapshot v1` (80 B).
+///
+/// Mesmo padrão do [`StateBridge`]: buffer pré-alocado + `rename` atômico a
+/// cada [`STATE_INTERVAL`]. O digest (`cert_digest`) é a identidade do quadro
+/// operacional de 32 B do mesmo tick — quem consome os dois arquivos confere
+/// que estão falando do mesmo instante.
+#[derive(Debug)]
+pub struct S0Bridge {
+    dest: PathBuf,
+    tmp: PathBuf,
+    buf: [u8; SNAPSHOT_BYTES],
+    last_write: Option<Instant>,
+    interval: Duration,
+    writes: u64,
+}
+
+impl S0Bridge {
+    /// Cria a ponte para `dest` (ou o caminho canônico).
+    pub fn new(dest: Option<PathBuf>) -> Result<Self> {
+        let dest = dest.unwrap_or_else(default_s0_path);
+        let file = dest
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| AetherError::Config("s0 bridge: caminho sem nome".into()))?;
+        let tmp = dest.with_file_name(format!("{file}.tmp"));
+        Ok(Self {
+            dest,
+            tmp,
+            buf: [0u8; SNAPSHOT_BYTES],
+            last_write: None,
+            interval: STATE_INTERVAL,
+            writes: 0,
+        })
+    }
+
+    /// Caminho de destino.
+    pub fn path(&self) -> &Path {
+        &self.dest
+    }
+
+    /// Quantas escritas atômicas já foram feitas.
+    pub fn writes(&self) -> u64 {
+        self.writes
+    }
+
+    /// Ajusta o intervalo de publicação (padrão 250 ms).
+    pub fn set_interval(&mut self, interval: Duration) {
+        self.interval = interval;
+    }
+
+    /// Grava se o intervalo decorreu. `Ok(true)` = arquivo publicado.
+    pub fn maybe_write(&mut self, snapshot: &S0Snapshot) -> Result<bool> {
+        let due = match self.last_write {
+            None => true,
+            Some(t) => t.elapsed() >= self.interval,
+        };
+        if !due {
+            return Ok(false);
+        }
+        self.write_now(snapshot)?;
+        Ok(true)
+    }
+
+    /// Grava imediatamente (buffer + `rename` atômico).
+    pub fn write_now(&mut self, snapshot: &S0Snapshot) -> Result<()> {
+        self.buf = snapshot.encode();
+        fs::write(&self.tmp, self.buf).map_err(AetherError::Io)?;
+        fs::rename(&self.tmp, &self.dest).map_err(AetherError::Io)?;
+        self.last_write = Some(Instant::now());
+        self.writes += 1;
+        Ok(())
+    }
+
+    /// Remove um temporário órfão de execução anterior.
+    pub fn clean_stale_tmp(&self) {
+        let _ = fs::remove_file(&self.tmp);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -292,5 +412,39 @@ mod tests {
         assert!(bridge.maybe_write(&sample()).expect("write 2"));
         assert_eq!(bridge.writes(), 2);
         let _ = fs::remove_file(&path);
+    }
+
+    fn s0() -> S0Snapshot {
+        let mut s = S0Snapshot::at(7);
+        s.r_order = 0.87;
+        s.free_energy = 0.041;
+        s.self_field_err = 0.12;
+        s.contradictions = 2;
+        s.flow_regime = 1;
+        s.cert_digest = [9u8; 32];
+        s
+    }
+
+    #[test]
+    fn s0_bridge_grava_e_le_contrato_80b() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!("aether_s0_unit_{}.bin", std::process::id()));
+        let _ = fs::remove_file(&path);
+        let mut bridge = S0Bridge::new(Some(path.clone())).expect("s0 bridge");
+        bridge.set_interval(Duration::from_secs(3600));
+        assert!(bridge.maybe_write(&s0()).expect("write"));
+        assert_eq!(read_s0_file(&path).expect("read"), s0());
+        // Tick antigo não é rejeitado na leitura — reconcile é decisão do
+        // consumidor (sem LWW na escrita atômica).
+        assert!(!bridge.maybe_write(&s0()).expect("skip"), "intervalo");
+        bridge.set_interval(Duration::from_millis(1));
+        std::thread::sleep(Duration::from_millis(10));
+        assert!(bridge.maybe_write(&s0()).expect("write 2"));
+        assert_eq!(bridge.writes(), 2);
+        let mut corrompido = path.clone();
+        let _ = fs::write(&corrompido, [0u8; 79]);
+        corrompido = path;
+        assert!(read_s0_file(&corrompido).is_err(), "CRC deve rejeitar");
+        let _ = fs::remove_file(&corrompido);
     }
 }
