@@ -4,6 +4,10 @@
 > sistema de mentir sobre eles**. Este documento descreve o encaixe que saiu do
 > papel: transporte, formato, outbox, leitura de fase, CLI e gates.
 
+**Verificado contra `neural-sgdb` 1.7.5** (2026-11-29, contrato MCP `1.7.5`,
+ferramentas `remember/recall/health/curate/decide`; aliases `set_ttl`,
+`audit_checkpoint`, `commit_run` ainda aceitos via `curate(op=...)`).
+
 ## Início rápido
 
 ```bash
