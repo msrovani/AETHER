@@ -526,7 +526,7 @@ curl -s http://127.0.0.1:8787/v1/aether/posture
 | `identity_confidence` / `niche_role` | `null` quando a fonte não existe |
 | `degraded` | `true` só em `DegradedLocked` |
 | `capabilities` | `CapGate` resolvido para sujeito **anônimo** + postura (é o piso) |
-| `s0` | espelho do `S0Snapshot` decodificado, com `frame_hex` e `content_digest` auditáveis |
+| `s0` | espelho do `S0Snapshot` decodificado, com `frame_hex`, `content_digest` e `cert_digest` auditáveis (é o valor que o veredito confere) |
 
 `GET /v1/stream/posture?samples=4&interval_ms=100` entrega a mesma estrutura em
 **SSE** (`event: posture`, encerrando com `data: [DONE]`). `samples` ≤ 8
@@ -543,7 +543,8 @@ silencioso):
 | `kind` | `"query"` \| `"action"` | `"query"` | só `action` pode receber `Act` |
 | `effect` | `"reversible"` \| `"irreversible"` | `"reversible"` | irreversível exige `255` |
 | `authority` | `0..=255` | `0` | autoridade da **evidência**; nunca concede capacidade |
-| `cert_digest` | sha256 hex 64 | ausente | ausente ⇒ `Abstain / no_evidence` |
+| `cert_digest` | sha256 hex 64 | ausente | ausente ⇒ `Abstain / no_evidence`; digest que a borda nunca observou ⇒ `Abstain / stale_or_unknown_cert` |
+| `artifact_digest` | sha256 hex 64 | ausente | digest do artefato submetido; ecoado e coberto pelo `receipt_mac`; formato errado ⇒ `400` |
 | `violations` | inteiro ≥ 0 | `0` | `> 0` ⇒ `Abstain / violations` |
 | `livelock_streak` | inteiro ≥ 0 | `0` | `>= 3` ⇒ latch |
 | `degraded` | booleano | `false` | latch epistêmico declarado |
@@ -551,7 +552,9 @@ silencioso):
 Saída: `schema`, `verdict`, `verdict_code` (`Act 0`, `Cite 1`, `Propose 2`,
 `Abstain 3`), `reason`, `kind`, `authority`, `effect`, `cert_digest` (eco em
 minúsculas), `posture`/`posture_code` (`null` sem S0), `effect_allowed`,
-`capabilities`, `source`.
+`capabilities`, `source`, `tick` (do S0 corrente; `null` sem S0),
+`artifact_digest` (eco em minúsculas ou `null`) e `receipt_mac` (HMAC do
+recibo, ou `null` — ver §10.5).
 
 Precedência do eixo (a primeira que casa vence):
 
@@ -643,8 +646,9 @@ Notas de segurança da rota:
   `hitl: "required"`; nunca `200` com `Act`. Escrever `255` no JSON não
   substitui a sanção humana. Abaixo de `255` (`0..=254`) a rota segue
   oráculo sobre o mandato declarado;
-* corpo malformado (`kind` inválido, `authority > 255`, digest ≠ 64 hex,
-  `degraded` não booleano, JSON array) → `400` com `bad_request`.
+* corpo malformado (`kind` inválido, `authority > 255`, `cert_digest` ou
+  `artifact_digest` ≠ 64 hex, `degraded` não booleano, JSON array) → `400` com
+  `bad_request`.
 
 Exemplo do caso negado (ação irreversível com `255` declarado e sem o
 cabeçalho):
@@ -662,3 +666,62 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST http://127.0.0.1:8787/v1/aether
 O atuador (`nosd-nix-apply`) só aplica a geração quando recebe `200` com
 `verdict == "Act"` **e** `effect_allowed: true`; `403`, `Abstain` ou
 `Propose` abortam antes de tocar em `/etc/nixos`.
+
+### 10.5 Frescor do `cert_digest` e recibo (`receipt_mac`)
+
+O governador recalcula o `cert_digest` a cada quadro (`sha256(frame32)`, ~60 Hz).
+Validar só o formato deixava a rota aceitar qualquer sha256 inventado; exigir
+igualdade estrita com o S0 do instante do POST, por outro lado, geraria falso
+negativo sempre que o round-trip entre a leitura do `aether_s0.bin` e a
+requisição cruzasse a fronteira de um quadro.
+
+A borda resolve com uma janela curta: cada leitura de postura (bus, arquivo,
+`GET /v1/aether/posture` ou o próprio veredito) registra `(tick, cert_digest)`
+num anel de 16 quadros. O veredito aceita o certificado do quadro corrente **ou**
+de qualquer quadro na janela; qualquer outro valor — forjado ou de quadro que a
+borda nunca observou — responde `200` com:
+
+```json
+{"verdict":"Abstain","reason":"stale_or_unknown_cert","effect_allowed":false,
+ "posture":"Normal","cert_digest":"<eco>","tick":78,"receipt_mac":null}
+```
+
+A postura continua sendo medida e ecoada: o que se recusa é a **evidência**, não
+a propriocepção. Sem S0 publicado o motivo é `no_evidence` (sem postura); com S0
+e certificado desconhecido é `stale_or_unknown_cert`. Digest todo zerado no S0
+conta como "sem certificado".
+
+Limite honesto da janela: ela cobre o que a **borda observou**. Um cliente que lê
+`aether_s0.bin` direto do disco não tem garantia de que a borda viu aquele quadro
+exato; na prática o POST relê o mesmo arquivo e o round-trip é de microssegundos,
+e `GET /v1/aether/posture` (campo `s0.cert_digest`) permite pedir à borda o
+digest que ela aceita.
+
+#### `receipt_mac`
+
+Quando `verdict == "Act"` e `effect_allowed: true`, e a borda tem segredo
+configurado (`AETHER_HITL_TOKEN`), a resposta inclui `receipt_mac`:
+HMAC-SHA256, hex minúsculo, sobre a string canônica
+
+```text
+aether.receipt/1|<tick>|<posture>|<cert_digest>|<artifact_digest|none>|<verdict>|<effect_allowed>
+```
+
+com `tick` e `posture` do S0 corrente, `cert_digest`/`artifact_digest` como
+ecoados (minúsculos) e `effect_allowed` como `true`. Qualquer outra saída
+(`Abstain`, `Cite`, `Propose`) ou borda sem segredo devolve `receipt_mac: null`;
+nunca um HMAC de chave vazia. O cliente confere recomputando o HMAC com o mesmo
+segredo — o recibo prova que **aquela** borda, com **aquele** certificado e
+**aquele** artefato, emitiu o veredito naquele tick, e não apenas que o JSON
+chegou bem formado.
+
+O canônico cobre `(tick, postura, certificado, artefato, veredito, efeito)`, não
+`authority`: dois pedidos no mesmo tick e para o mesmo artefato — um com `200`,
+outro com `255` — produzem o mesmo `receipt_mac`. O recibo atesta o par
+certificado/artefato e a decisão, não a autoridade declarada (essa continua
+barrada por `x-aether-hitl` e pela escada).
+
+O que o recibo **não** faz: não é assinatura pública (é segredo compartilhado) e
+não substitui o `verdict_digest` que o helper root confere contra
+`sha256(/etc/nixos/ai-managed.nix)` — aquele vínculo é do conteúdo, este é do par
+(certificado, artefato).

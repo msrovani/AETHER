@@ -15,7 +15,11 @@
 //! 5. corpo inválido é 400 explícito — campo de tipo errado não vira default;
 //! 6. `authority: 255` exige o segredo HITL do servidor no `x-aether-hitl`:
 //!    sem ele (ou sem segredo configurado) a resposta é `403` com
-//!    `Propose/needs_hitl` e `effect_allowed: false`.
+//!    `Propose/needs_hitl` e `effect_allowed: false`;
+//! 7. o `cert_digest` precisa ser o do S0 corrente ou de um quadro recente
+//!    observado pela borda (janela de 16): forjado/obsoleto vira
+//!    `Abstain/stale_or_unknown_cert`, e só `Act` com efeito liberado leva
+//!    `receipt_mac` (HMAC do recibo com o segredo do servidor).
 
 #![cfg(feature = "api")]
 
@@ -104,7 +108,9 @@ fn base_s0() -> S0Snapshot {
     s.contradictions = 0;
     s.flow_regime = 0;
     s.niche_role = 1;
-    s.cert_digest = [3u8; 32];
+    // O digest que o governador publica no S0; `digest` ("ab"*32) tem de
+    // casar com ele — a borda rejeita certificado que ela nunca observou.
+    s.cert_digest = [0xabu8; 32];
     s
 }
 
@@ -434,6 +440,243 @@ fn autoridade_255_exige_segredo_hitl_do_servidor() {
         &format!(r#"{{"kind":"action","authority":200,"cert_digest":"{digest}"}}"#),
     );
     assert_eq!(status, 200, "200 reversível não exige segredo: {resp}");
+
+    std::env::remove_var("AETHER_S0_PATH");
+    std::env::remove_var("AETHER_STATE_PATH");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+// ---------------------------------------------------------------------------
+// Vínculo com o S0 vivo: certificado observado, janela de frescor e recibo.
+// ---------------------------------------------------------------------------
+
+fn fresh_dir(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("aether_verdict_{tag}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("fixture dir");
+    dir
+}
+
+fn action_body(authority: u8, digest: &str) -> String {
+    format!(r#"{{"kind":"action","authority":{authority},"cert_digest":"{digest}"}}"#)
+}
+
+fn cert_hex(s0: &S0Snapshot) -> String {
+    s0.cert_digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[test]
+fn cert_digest_forjado_vira_abstencao_explicita() {
+    let _env = aether_engine::test_env::env_test_lock();
+    let dir = fresh_dir("stale");
+    write_frames(&dir, &base_s0(), &base_state(0.99));
+    std::env::set_var("AETHER_S0_PATH", dir.join("aether_s0.bin"));
+    std::env::set_var("AETHER_STATE_PATH", dir.join("aether_state.bin"));
+    let addr = start();
+
+    // Digest com formato válido que o servidor nunca publicou: não é evidência.
+    let forjado = verdict(
+        addr,
+        "/v1/aether/verdict",
+        &action_body(200, &"cd".repeat(32)),
+    );
+    assert_eq!(field(&forjado, "verdict"), "Abstain");
+    assert_eq!(field(&forjado, "reason"), "stale_or_unknown_cert");
+    assert_eq!(
+        field(&forjado, "posture"),
+        "Normal",
+        "a postura continua medida; só a evidência é recusada"
+    );
+    assert_eq!(
+        forjado.get("effect_allowed").and_then(|v| v.as_bool()),
+        Some(false)
+    );
+    assert!(matches!(forjado.get("receipt_mac"), Some(Json::Null)));
+    assert_eq!(
+        forjado.get("tick").and_then(|v| v.as_f64()),
+        Some(77.0),
+        "tick do S0 corrente é ecoado"
+    );
+
+    // O certificado que o S0 realmente carrega passa.
+    let ok = verdict(
+        addr,
+        "/v1/aether/verdict",
+        &action_body(200, &"ab".repeat(32)),
+    );
+    assert_eq!(field(&ok, "verdict"), "Act");
+
+    std::env::remove_var("AETHER_S0_PATH");
+    std::env::remove_var("AETHER_STATE_PATH");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cert_digest_de_quadro_recente_entra_na_janela() {
+    let _env = aether_engine::test_env::env_test_lock();
+    let dir = fresh_dir("janela");
+    let mut s0 = base_s0();
+    write_frames(&dir, &s0, &base_state(0.99));
+    std::env::set_var("AETHER_S0_PATH", dir.join("aether_s0.bin"));
+    std::env::set_var("AETHER_STATE_PATH", dir.join("aether_state.bin"));
+    let addr = start();
+
+    // Quadro 77 observado e aceito.
+    let primeiro = verdict(
+        addr,
+        "/v1/aether/verdict",
+        &action_body(200, &"ab".repeat(32)),
+    );
+    assert_eq!(field(&primeiro, "verdict"), "Act");
+
+    // O governador rotaciona: novo tick, novo certificado (~16 ms depois).
+    s0.tick = 78;
+    s0.cert_digest = [0xcdu8; 32];
+    write_frames(&dir, &s0, &base_state(0.99));
+
+    // Digest do quadro anterior continua fresco: o round-trip não vira falso
+    // negativo só porque cruzou a fronteira de um quadro.
+    let recente = verdict(
+        addr,
+        "/v1/aether/verdict",
+        &action_body(200, &"ab".repeat(32)),
+    );
+    assert_eq!(field(&recente, "verdict"), "Act");
+    assert_eq!(
+        recente.get("tick").and_then(|v| v.as_f64()),
+        Some(78.0),
+        "o tick ecoado é o do S0 corrente"
+    );
+
+    // E o certificado do quadro novo também passa.
+    let atual = verdict(
+        addr,
+        "/v1/aether/verdict",
+        &action_body(200, &cert_hex(&s0)),
+    );
+    assert_eq!(field(&atual, "verdict"), "Act");
+
+    std::env::remove_var("AETHER_S0_PATH");
+    std::env::remove_var("AETHER_STATE_PATH");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn janela_de_certificados_expira_quadro_antigo() {
+    let _env = aether_engine::test_env::env_test_lock();
+    let dir = fresh_dir("expira");
+    let mut s0 = base_s0();
+    s0.tick = 100;
+    s0.cert_digest = [0x01u8; 32];
+    write_frames(&dir, &s0, &base_state(0.99));
+    std::env::set_var("AETHER_S0_PATH", dir.join("aether_s0.bin"));
+    std::env::set_var("AETHER_STATE_PATH", dir.join("aether_state.bin"));
+    let addr = start();
+
+    let inicial = verdict(
+        addr,
+        "/v1/aether/verdict",
+        &action_body(200, &cert_hex(&s0)),
+    );
+    assert_eq!(field(&inicial, "verdict"), "Act");
+
+    // 17 quadros depois o primeiro já saiu da janela de 16.
+    for i in 1..=17u64 {
+        s0.tick = 100 + i;
+        s0.cert_digest = [i as u8; 32];
+        write_frames(&dir, &s0, &base_state(0.99));
+        let visto = verdict(
+            addr,
+            "/v1/aether/verdict",
+            &action_body(200, &cert_hex(&s0)),
+        );
+        assert_eq!(field(&visto, "verdict"), "Act", "tick {}", s0.tick);
+    }
+
+    let antigo = verdict(
+        addr,
+        "/v1/aether/verdict",
+        &action_body(200, &"01".repeat(32)),
+    );
+    assert_eq!(field(&antigo, "verdict"), "Abstain");
+    assert_eq!(field(&antigo, "reason"), "stale_or_unknown_cert");
+
+    std::env::remove_var("AETHER_S0_PATH");
+    std::env::remove_var("AETHER_STATE_PATH");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn recibo_autenticado_amarra_certificado_artefato_e_postura() {
+    let _env = aether_engine::test_env::env_test_lock();
+    let dir = fresh_dir("recibo");
+    write_frames(&dir, &base_s0(), &base_state(0.99));
+    std::env::set_var("AETHER_S0_PATH", dir.join("aether_s0.bin"));
+    std::env::set_var("AETHER_STATE_PATH", dir.join("aether_state.bin"));
+    let addr = start();
+    let digest = "ab".repeat(32);
+    let artifact = "ef".repeat(32);
+    let body = format!(
+        r#"{{"kind":"action","authority":255,"effect":"irreversible","cert_digest":"{digest}","artifact_digest":"{artifact}"}}"#
+    );
+
+    let act = verdict_hitl(addr, "/v1/aether/verdict", &body);
+    assert_eq!(field(&act, "verdict"), "Act");
+    assert_eq!(
+        field(&act, "artifact_digest"),
+        artifact,
+        "artefato ecoado em minúsculas"
+    );
+    let mac = field(&act, "receipt_mac");
+    assert_eq!(mac.len(), 64, "HMAC-SHA256 em hex: {mac}");
+    let tick = act
+        .get("tick")
+        .and_then(|v| v.as_f64())
+        .expect("tick na resposta") as u64;
+    let canonical = format!("aether.receipt/1|{tick}|Normal|{digest}|{artifact}|Act|true");
+    let expected =
+        aether_engine::core::sha256::hmac_sha256_hex(HITL_TOKEN.as_bytes(), canonical.as_bytes());
+    assert_eq!(mac, expected, "recibo confere com a string canônica");
+
+    // Determinístico no mesmo quadro; muda quando o artefato muda.
+    let repetido = verdict_hitl(addr, "/v1/aether/verdict", &body);
+    assert_eq!(field(&repetido, "receipt_mac"), mac);
+    let outro_artefato = format!(
+        r#"{{"kind":"action","authority":255,"effect":"irreversible","cert_digest":"{digest}","artifact_digest":"{}"}}"#,
+        "12".repeat(32)
+    );
+    let outro = verdict_hitl(addr, "/v1/aether/verdict", &outro_artefato);
+    assert_ne!(field(&outro, "receipt_mac"), mac);
+
+    // Sem efeito liberado não há o que autenticar.
+    let proposta = verdict_hitl(
+        addr,
+        "/v1/aether/verdict",
+        &format!(r#"{{"kind":"action","authority":255,"degraded":true,"cert_digest":"{digest}"}}"#),
+    );
+    assert_eq!(field(&proposta, "verdict"), "Propose");
+    assert!(matches!(proposta.get("receipt_mac"), Some(Json::Null)));
+
+    std::env::remove_var("AETHER_S0_PATH");
+    std::env::remove_var("AETHER_STATE_PATH");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn artifact_digest_malformado_e_400() {
+    let _env = aether_engine::test_env::env_test_lock();
+    let dir = fresh_dir("artefato");
+    write_frames(&dir, &base_s0(), &base_state(0.99));
+    std::env::set_var("AETHER_S0_PATH", dir.join("aether_s0.bin"));
+    std::env::set_var("AETHER_STATE_PATH", dir.join("aether_state.bin"));
+    let addr = start();
+
+    let body = format!(
+        r#"{{"kind":"action","authority":200,"cert_digest":"{}","artifact_digest":"abc"}}"#,
+        "ab".repeat(32)
+    );
+    let (status, resp) = post(addr, "/v1/aether/verdict", &body);
+    assert_eq!(status, 400, "artefato fora do formato: {resp}");
+    assert!(resp.contains("artifact_digest"), "{resp}");
 
     std::env::remove_var("AETHER_S0_PATH");
     std::env::remove_var("AETHER_STATE_PATH");

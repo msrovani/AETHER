@@ -115,9 +115,59 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
+/// HMAC-SHA256 (RFC 2104) — sem dependência nova.
+///
+/// Usado no `receipt_mac` do veredito: a borda autentica os campos que ecoou
+/// com o segredo do servidor, e o cliente confere com a mesma receita.
+/// Chave maior que o bloco é hasheada antes; o resto é `ipad`/`opad`.
+pub fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+    const BLOCK: usize = 64;
+    let mut padded = [0u8; BLOCK];
+    if key.len() > BLOCK {
+        padded[..32].copy_from_slice(&sha256(key));
+    } else {
+        padded[..key.len()].copy_from_slice(key);
+    }
+    let mut inner = Vec::with_capacity(BLOCK + message.len());
+    inner.extend(padded.iter().map(|b| b ^ 0x36));
+    inner.extend_from_slice(message);
+    let inner_digest = sha256(&inner);
+    let mut outer = Vec::with_capacity(BLOCK + 32);
+    outer.extend(padded.iter().map(|b| b ^ 0x5c));
+    outer.extend_from_slice(&inner_digest);
+    sha256(&outer)
+}
+
+/// HMAC-SHA256 em hex minúsculo (64 chars).
+pub fn hmac_sha256_hex(key: &[u8], message: &[u8]) -> String {
+    let digest = hmac_sha256(key, message);
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hmac_rfc4231() {
+        // Caso 2 da RFC 4231 (chave curta, mensagem ASCII).
+        assert_eq!(
+            hmac_sha256_hex(b"Jefe", b"what do ya want for nothing?"),
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+        // Chave maior que o bloco de 64 B também tem vetor publicado (caso 6).
+        assert_eq!(
+            hmac_sha256_hex(
+                &[0xaa; 131],
+                b"Test Using Larger Than Block-Size Key - Hash Key First"
+            ),
+            "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
+        );
+    }
 
     #[test]
     fn vetores_conhecidos() {

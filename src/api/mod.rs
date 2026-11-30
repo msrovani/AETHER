@@ -31,6 +31,7 @@
 // dele; aqui ele continua exposto no mesmo caminho público `api::json`.
 pub use crate::json;
 
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -360,7 +361,16 @@ pub struct ApiState {
     /// `ApiState` porque o port da decisão é `&self` e o reset chega por
     /// request — um `Mutex` próprio evita segurar o lock global.
     pub degradation: Arc<Mutex<DegradationLatch>>,
+    /// Janela curta de certificados **observados** pela borda: `(tick, digest)`
+    /// em hex. O governador rotaciona o `cert_digest` a cada quadro (~16 ms),
+    /// então exigir igualdade só com o S0 do instante do POST rejeitaria um
+    /// certificado genuíno sempre que o round-trip cruzasse um quadro.
+    cert_window: VecDeque<(u64, String)>,
 }
+
+/// Quantos quadros recentes a borda aceita na janela de frescor do
+/// `cert_digest` (~16 × 16 ms ≈ 250 ms).
+const CERT_WINDOW: usize = 16;
 
 impl Default for ApiState {
     fn default() -> Self {
@@ -373,6 +383,7 @@ impl Default for ApiState {
             bad_lines: 0,
             bus: Arc::new(TelemetryBus::new()),
             degradation: Arc::new(Mutex::new(DegradationLatch::new())),
+            cert_window: VecDeque::with_capacity(CERT_WINDOW),
         }
     }
 }
@@ -1144,28 +1155,36 @@ fn posture_view(state: &Mutex<ApiState>) -> PostureView {
     let frame = std::fs::read(&state_path)
         .ok()
         .and_then(|raw| crate::platform::state_bridge::decode_state(&raw));
-    if let Some(snap) = lock_state(state).bus.latest() {
-        return PostureView {
+    let view = if let Some(snap) = lock_state(state).bus.latest() {
+        PostureView {
             s0: Some(snap.s0),
             state: frame,
             source: "telemetry_bus".to_string(),
-        };
+        }
+    } else {
+        match std::fs::read(&s0_path)
+            .ok()
+            .and_then(|raw| S0Snapshot::decode(&raw))
+        {
+            Some(s0) => PostureView {
+                s0: Some(s0),
+                state: frame,
+                source: s0_path.display().to_string(),
+            },
+            None => PostureView {
+                s0: None,
+                state: None,
+                source: "none".to_string(),
+            },
+        }
+    };
+    // Toda leitura de postura é um quadro observado: alimenta a janela de
+    // frescor do `cert_digest` que o veredito aceita (o cliente pode ler o S0
+    // pelo arquivo, mas a borda precisa ter visto o mesmo quadro).
+    if let Some(s0) = view.s0.as_ref() {
+        observe_cert(state, s0);
     }
-    match std::fs::read(&s0_path)
-        .ok()
-        .and_then(|raw| S0Snapshot::decode(&raw))
-    {
-        Some(s0) => PostureView {
-            s0: Some(s0),
-            state: frame,
-            source: s0_path.display().to_string(),
-        },
-        None => PostureView {
-            s0: None,
-            state: None,
-            source: "none".to_string(),
-        },
-    }
+    view
 }
 
 /// Campos do contrato `S0Snapshot v1` em JSON (com frame hex e digest).
@@ -1180,6 +1199,7 @@ fn s0_json_fields(s0: &S0Snapshot, state: Option<&GovernorState>) -> Json {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
+    let cert: String = s0.cert_digest.iter().map(|b| format!("{b:02x}")).collect();
     let posture = SystemPosture::derive(s0, state);
     Json::obj([
         ("schema", Json::str("AES0")),
@@ -1197,6 +1217,9 @@ fn s0_json_fields(s0: &S0Snapshot, state: Option<&GovernorState>) -> Json {
         ("posture_code", Json::num(f64::from(posture.code()))),
         ("frame_hex", Json::str(hex)),
         ("content_digest", Json::str(digest)),
+        // O que o veredito confere: o certificado que sustenta o quadro.
+        // Digest zerado = o governador não publicou certificado.
+        ("cert_digest", Json::str(cert)),
     ])
 }
 
@@ -2252,6 +2275,7 @@ struct VerdictRequest {
     violations: Option<u32>,
     effect: Option<String>,
     cert_digest: Option<String>,
+    artifact_digest: Option<String>,
     degraded: Option<bool>,
     livelock_streak: Option<u32>,
 }
@@ -2301,9 +2325,177 @@ fn parse_verdict_request(body: &[u8]) -> Result<VerdictRequest, String> {
         violations: u32_from(&doc, "violations")?,
         effect: string_of("effect")?,
         cert_digest: string_of("cert_digest")?,
+        artifact_digest: string_of("artifact_digest")?,
         degraded,
         livelock_streak: u32_from(&doc, "livelock_streak")?,
     })
+}
+
+/// Normaliza um digest sha256 hex de 64 caracteres (minúsculas).
+///
+/// Campo de formato errado é `400` explícito — nem `cert_digest` nem
+/// `artifact_digest` aceitam valor "quase certo".
+fn hex64(value: &str, field: &str) -> Result<String, String> {
+    if value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Ok(value.to_ascii_lowercase())
+    } else {
+        Err(format!("{field} deve ser sha256 hex de 64 caracteres"))
+    }
+}
+
+/// `cert_digest` que o S0 publicado carrega, em hex.
+///
+/// Digest todo zerado conta como **sem certificado**: o governador só preenche
+/// o campo quando existe certificado que sustenta o quadro.
+fn signed_cert(s0: &S0Snapshot) -> Option<String> {
+    if s0.cert_digest.iter().all(|b| *b == 0) {
+        return None;
+    }
+    Some(s0.cert_digest.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Registra o certificado observado na janela curta da borda.
+fn observe_cert(state: &Mutex<ApiState>, s0: &S0Snapshot) {
+    let Some(digest) = signed_cert(s0) else {
+        return;
+    };
+    let mut st = lock_state(state);
+    if st
+        .cert_window
+        .back()
+        .map(|(tick, seen)| *tick == s0.tick && seen == &digest)
+        .unwrap_or(false)
+    {
+        return;
+    }
+    st.cert_window.push_back((s0.tick, digest));
+    while st.cert_window.len() > CERT_WINDOW {
+        st.cert_window.pop_front();
+    }
+}
+
+/// O certificado apresentado é o do S0 corrente ou de um quadro recente?
+///
+/// O governador rotaciona o `cert_digest` a cada quadro (`sha256(frame32)`).
+/// Aceitar só o digest do instante do POST geraria falso-negativo sempre que o
+/// round-trip entre a leitura do `aether_s0.bin` e a requisição cruzasse a
+/// fronteira de um quadro; por isso a borda guarda os últimos [`CERT_WINDOW`]
+/// quadros que ela mesma observou. Digest desconhecido — forjado ou de quadro
+/// que a borda nunca viu — não passa.
+fn cert_is_fresh(state: &Mutex<ApiState>, s0: &S0Snapshot, presented: &str) -> bool {
+    let Some(current) = signed_cert(s0) else {
+        return false;
+    };
+    let mut st = lock_state(state);
+    let fresh = presented == current || st.cert_window.iter().any(|(_, seen)| seen == presented);
+    let recorded = st
+        .cert_window
+        .back()
+        .map(|(tick, seen)| *tick == s0.tick && seen == &current)
+        .unwrap_or(false);
+    if !recorded {
+        st.cert_window.push_back((s0.tick, current));
+        while st.cert_window.len() > CERT_WINDOW {
+            st.cert_window.pop_front();
+        }
+    }
+    fresh
+}
+
+/// Receipt autenticado do veredito (`receipt_mac`), com o segredo do servidor.
+///
+/// String canônica (o cliente reproduz para conferir):
+///
+/// ```text
+/// aether.receipt/1|<tick>|<posture>|<cert_digest>|<artifact_digest|none>|<verdict>|<effect_allowed>
+/// ```
+///
+/// Sem segredo configurado (`AETHER_HITL_TOKEN`) não há chave: a resposta sai
+/// com `receipt_mac: null`, nunca com um HMAC de chave vazia.
+fn receipt_mac(
+    state: &Mutex<ApiState>,
+    tick: u64,
+    posture: SystemPosture,
+    cert_digest: &str,
+    artifact_digest: Option<&str>,
+    verdict: VerdictKind,
+    effect_allowed: bool,
+) -> Option<String> {
+    let secret = lock_state(state).hitl.clone()?;
+    let canonical = format!(
+        "aether.receipt/1|{tick}|{}|{cert_digest}|{}|{}|{effect_allowed}",
+        posture.as_str(),
+        artifact_digest.unwrap_or("none"),
+        verdict.as_str()
+    );
+    Some(crate::core::sha256::hmac_sha256_hex(
+        secret.as_bytes(),
+        canonical.as_bytes(),
+    ))
+}
+
+/// Corpo do `aether.verdict/1`.
+///
+/// Um construtor só para as três saídas (HITL ausente, abstenção e veredito):
+/// `effect_allowed`, `posture` e `receipt_mac` não podem divergir entre elas.
+#[allow(clippy::too_many_arguments)]
+fn verdict_json(
+    verdict: VerdictKind,
+    reason: &str,
+    intent: VerdictIntent,
+    authority: u8,
+    effect: Effect,
+    cert_digest: Option<&str>,
+    posture: Option<SystemPosture>,
+    effect_allowed: bool,
+    capabilities: Json,
+    source: &str,
+    tick: Option<u64>,
+    artifact_digest: Option<&str>,
+    receipt_mac: Option<&str>,
+    hitl: Option<&str>,
+) -> Json {
+    let effect_name = match effect {
+        Effect::Reversible => "reversible",
+        Effect::Irreversible => "irreversible",
+    };
+    let opt_str = |v: Option<&str>| v.map(Json::str).unwrap_or(Json::Null);
+    let mut fields: Vec<(String, Json)> = vec![
+        ("schema".to_string(), Json::str("aether.verdict/1")),
+        ("verdict".to_string(), Json::str(verdict.as_str())),
+        (
+            "verdict_code".to_string(),
+            Json::num(f64::from(verdict.code())),
+        ),
+        ("reason".to_string(), Json::str(reason)),
+        ("kind".to_string(), Json::str(intent.as_str())),
+        ("authority".to_string(), Json::num(f64::from(authority))),
+        ("effect".to_string(), Json::str(effect_name)),
+        ("cert_digest".to_string(), opt_str(cert_digest)),
+        (
+            "posture".to_string(),
+            posture.map(|p| Json::str(p.as_str())).unwrap_or(Json::Null),
+        ),
+        (
+            "posture_code".to_string(),
+            posture
+                .map(|p| Json::num(f64::from(p.code())))
+                .unwrap_or(Json::Null),
+        ),
+        ("effect_allowed".to_string(), Json::Bool(effect_allowed)),
+        ("capabilities".to_string(), capabilities),
+        ("source".to_string(), Json::str(source)),
+        (
+            "tick".to_string(),
+            tick.map(|t| Json::num(t as f64)).unwrap_or(Json::Null),
+        ),
+        ("artifact_digest".to_string(), opt_str(artifact_digest)),
+        ("receipt_mac".to_string(), opt_str(receipt_mac)),
+    ];
+    if let Some(hitl) = hitl {
+        fields.push(("hitl".to_string(), Json::str(hitl)));
+    }
+    Json::Obj(fields)
 }
 
 /// Tomada 4 — veredito `Act | Cite | Propose | Abstain` para o `nosd`.
@@ -2318,6 +2510,13 @@ fn parse_verdict_request(body: &[u8]) -> Result<VerdictRequest, String> {
 /// responde `403` com `Propose/needs_hitl` — assim nenhum cliente obtem `Act`
 /// + `effect_allowed: true` em ação irreversível só escrevendo `255` no corpo.
 /// Abaixo de `255` a rota continua oráculo sobre o mandato declarado.
+///
+/// Vínculo com a propriocepção (fecha o furo do formato-only): o
+/// `cert_digest` recebido precisa ser o do S0 corrente **ou** de um dos últimos
+/// [`CERT_WINDOW`] quadros observados pela borda. Digest forjado ou de quadro
+/// obsoleto ⇒ `Abstain / stale_or_unknown_cert`, nunca `Act`. Quando o efeito é
+/// liberado, a resposta leva `receipt_mac` (HMAC do recibo com o segredo HITL)
+/// sobre `(tick, posture, cert_digest, artifact_digest, verdict)`.
 fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
     let req: VerdictRequest = match parse_verdict_request(&http_req.body) {
         Ok(v) => v,
@@ -2337,16 +2536,19 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
     };
     let cert_digest = match req.cert_digest.as_deref() {
         None => None,
-        Some(d) if d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()) => {
-            Some(d.to_ascii_lowercase())
-        }
-        Some(_) => return bad("cert_digest deve ser sha256 hex de 64 caracteres"),
+        Some(d) => match hex64(d, "cert_digest") {
+            Ok(d) => Some(d),
+            Err(e) => return bad(&e),
+        },
+    };
+    let artifact_digest = match req.artifact_digest.as_deref() {
+        None => None,
+        Some(d) => match hex64(d, "artifact_digest") {
+            Ok(d) => Some(d),
+            Err(e) => return bad(&e),
+        },
     };
     let authority = req.authority.unwrap_or(0);
-    let effect_name = match effect {
-        Effect::Reversible => "reversible",
-        Effect::Irreversible => "irreversible",
-    };
 
     // `255` (sanção humana) exige o segredo server-side: o corpo nunca concede
     // HITL. Sem segredo configurado, ninguém passa; com segredo e sem o
@@ -2354,31 +2556,22 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
     if authority >= AUTH_HITL && !hitl_authorized(&lock_state(state), http_req) {
         return Reply::Json(
             403,
-            Json::obj([
-                ("schema", Json::str("aether.verdict/1")),
-                ("verdict", Json::str(VerdictKind::Propose.as_str())),
-                (
-                    "verdict_code",
-                    Json::num(f64::from(VerdictKind::Propose.code())),
-                ),
-                ("reason", Json::str(VerdictReason::NeedsHitl.as_str())),
-                ("kind", Json::str(intent.as_str())),
-                ("authority", Json::num(f64::from(authority))),
-                ("effect", Json::str(effect_name)),
-                (
-                    "cert_digest",
-                    cert_digest.map(Json::str).unwrap_or(Json::Null),
-                ),
-                ("posture", Json::Null),
-                ("posture_code", Json::Null),
-                ("effect_allowed", Json::Bool(false)),
-                (
-                    "capabilities",
-                    capabilities_json_for(None, SystemPosture::DegradedLocked),
-                ),
-                ("source", Json::str("none")),
-                ("hitl", Json::str("required")),
-            ]),
+            verdict_json(
+                VerdictKind::Propose,
+                VerdictReason::NeedsHitl.as_str(),
+                intent,
+                authority,
+                effect,
+                cert_digest.as_deref(),
+                None,
+                false,
+                capabilities_json_for(None, SystemPosture::DegradedLocked),
+                "none",
+                None,
+                artifact_digest.as_deref(),
+                None,
+                Some("required"),
+            ),
         );
     }
     let view = posture_view(state);
@@ -2386,78 +2579,89 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
     let Some(s0) = view.s0.as_ref() else {
         return Reply::Json(
             200,
-            Json::obj([
-                ("schema", Json::str("aether.verdict/1")),
-                ("verdict", Json::str(VerdictKind::Abstain.as_str())),
-                (
-                    "verdict_code",
-                    Json::num(f64::from(VerdictKind::Abstain.code())),
-                ),
-                ("reason", Json::str(VerdictReason::NoEvidence.as_str())),
-                ("kind", Json::str(intent.as_str())),
-                ("authority", Json::num(f64::from(authority))),
-                ("effect", Json::str(effect_name)),
-                (
-                    "cert_digest",
-                    cert_digest.map(Json::str).unwrap_or(Json::Null),
-                ),
-                ("posture", Json::Null),
-                ("posture_code", Json::Null),
-                ("effect_allowed", Json::Bool(false)),
-                (
-                    "capabilities",
-                    capabilities_json_for(None, SystemPosture::DegradedLocked),
-                ),
-                ("source", Json::str("none")),
-            ]),
+            verdict_json(
+                VerdictKind::Abstain,
+                VerdictReason::NoEvidence.as_str(),
+                intent,
+                authority,
+                effect,
+                cert_digest.as_deref(),
+                None,
+                false,
+                capabilities_json_for(None, SystemPosture::DegradedLocked),
+                "none",
+                None,
+                artifact_digest.as_deref(),
+                None,
+                None,
+            ),
         );
     };
 
     let posture = SystemPosture::derive(s0, view.state.as_ref());
-    let input = VerdictInput {
-        intent,
-        authority,
-        effect,
-        violations: req.violations.unwrap_or(0),
-        has_certificate: cert_digest.is_some(),
-        livelock_streak: req.livelock_streak.unwrap_or(0),
-        latch_tripped: req.degraded.unwrap_or(false),
-        posture,
+    // Frescor do certificado: o cliente manda o digest que leu do S0, a borda
+    // aceita o quadro corrente ou a janela recente que ela observou.
+    let cert_fresh = match cert_digest.as_deref() {
+        Some(presented) => cert_is_fresh(state, s0, presented),
+        None => true,
     };
-    let (verdict, reason) = verdict_derive(&input);
+    let (verdict, reason) = if !cert_fresh {
+        (VerdictKind::Abstain, "stale_or_unknown_cert")
+    } else {
+        let input = VerdictInput {
+            intent,
+            authority,
+            effect,
+            violations: req.violations.unwrap_or(0),
+            has_certificate: cert_digest.is_some(),
+            livelock_streak: req.livelock_streak.unwrap_or(0),
+            latch_tripped: req.degraded.unwrap_or(false),
+            posture,
+        };
+        let (v, r) = verdict_derive(&input);
+        (v, r.as_str())
+    };
     let subject = if authority == 0 {
         None
     } else {
         Some(Subject::authenticated(authority))
     };
+    let effect_ok = verdict == VerdictKind::Act && effect_allowed(authority, effect, posture);
+    // O recibo só existe onde há efeito liberado: `Abstain`/`Propose`/`Cite`
+    // saem com `receipt_mac: null` (não há o que autenticar).
+    let receipt = if effect_ok {
+        cert_digest.as_deref().and_then(|cert| {
+            receipt_mac(
+                state,
+                s0.tick,
+                posture,
+                cert,
+                artifact_digest.as_deref(),
+                verdict,
+                effect_ok,
+            )
+        })
+    } else {
+        None
+    };
     Reply::Json(
         200,
-        Json::obj([
-            ("schema", Json::str("aether.verdict/1")),
-            ("verdict", Json::str(verdict.as_str())),
-            ("verdict_code", Json::num(f64::from(verdict.code()))),
-            ("reason", Json::str(reason.as_str())),
-            ("kind", Json::str(intent.as_str())),
-            ("authority", Json::num(f64::from(authority))),
-            ("effect", Json::str(effect_name)),
-            (
-                "cert_digest",
-                cert_digest.map(Json::str).unwrap_or(Json::Null),
-            ),
-            ("posture", Json::str(posture.as_str())),
-            ("posture_code", Json::num(f64::from(posture.code()))),
-            // Invariante da borda: só `Act` autoriza efeito. Sem esta
-            // conjunção, `Abstain` (no_evidence/violations/latch) saía com
-            // `effect_allowed: true` só porque a escada e a postura permitiam.
-            (
-                "effect_allowed",
-                Json::Bool(
-                    verdict == VerdictKind::Act && effect_allowed(authority, effect, posture),
-                ),
-            ),
-            ("capabilities", capabilities_json_for(subject, posture)),
-            ("source", Json::str(view.source.clone())),
-        ]),
+        verdict_json(
+            verdict,
+            reason,
+            intent,
+            authority,
+            effect,
+            cert_digest.as_deref(),
+            Some(posture),
+            effect_ok,
+            capabilities_json_for(subject, posture),
+            &view.source,
+            Some(s0.tick),
+            artifact_digest.as_deref(),
+            receipt.as_deref(),
+            None,
+        ),
     )
 }
 
