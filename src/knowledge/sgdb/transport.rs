@@ -998,7 +998,7 @@ impl Transport for StdioTransport {
             if n == 0 {
                 return Err(SgdbError::Offline);
             }
-            if n as usize == MAX_RESPONSE && !buf.ends_with('\n') {
+            if n == MAX_RESPONSE && !buf.ends_with('\n') {
                 return Err(SgdbError::Protocol("linha do child acima do limite".into()));
             }
             let trimmed = buf.trim();

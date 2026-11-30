@@ -193,6 +193,6 @@ mod tests {
             assert_eq!(digest.len(), 32);
             assert_ne!(digest, [0u8; 32]);
         }
-        assert_eq!(sha256_hex(&vec![b'a'; 64]).len(), 64);
+        assert_eq!(sha256_hex(&[b'a'; 64]).len(), 64);
     }
 }

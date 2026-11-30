@@ -137,6 +137,7 @@ fn choice(question: &str, c: &str) -> Answer {
         confidence: Some(0.9),
         conformal_set: None,
         cv_accuracy: None,
+        aether: None,
     }
 }
 

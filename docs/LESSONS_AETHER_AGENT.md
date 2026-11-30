@@ -212,3 +212,28 @@ Um fato sÃ³ estÃ¡ aprendido quando:
 - [ ] estÃ¡ no `neural-sgdb` com escopo e autoridade;
 - [ ] um agente novo consegue reencontrÃ¡-lo via `context`;
 - [ ] nÃ£o contradiz um invariante da seÃ§Ã£o 3.
+
+## 12. Onda 3 — addendum (2026-11-30)
+
+- **Convenção de espaço é contrato.** O roof dual rotula em x ? {0,1}
+  (what_segment) enquanto QuboPresolve::fixed fala em **spins ±1**; a
+  persistência forte nasceu misturando os dois (h_eff com 64::from(v) de
+  valor x) e o gate de força bruta pegou o bug. Conserto: converter
+  x ? s = 2x-1 na fronteira (presolve.rs::strong_persistency_into).
+- **Persistência forte por probing** (Boros–Hammer): forçar x_i = v com arco
+  terminal de capacidade M > qualquer corte e comparar o fluxo com a
+  baseline — fluxo forçado maior ? x_i = 1-v vale em **todo** ótimo. Só se
+  aplica a h_eff = 0 (escopo E2c-2); a cascata recolhe as fracas novas.
+- **Telemetria não pode atrasar o ciclo.** TelemetryBus::try_publish usa
+  	ry_lock: em contenção o snapshot é **descartado e contado**, mesma
+  disciplina do SpscKnowledgeBridge (perder telemetria < atrasar o T0).
+- **clippy --fix pode remover import usado por cfg.** AUTH_VERIFIED era
+  usado só em #[cfg(test)]: o fix apagou o import e quebrou o build de teste.
+  Import dependente de cfg vive **dentro** do módulo cfg.
+- **Commit sem --all-targets quebra alheio.** a44d4f adicionou ether a
+  Answer sem rodar os testes laterais e 1_contract quebrou. Antes de
+  commitar mudança de struct pública: cargo check --all-targets.
+- **Banco single-writer.** Duas sessões com 
+eural-sgdb aberto: a segunda
+  fica offline (lready locked) e o put NÃO spoola (pendentes: 0) — o
+  outbox só protege queda de rede, não lock de DB. Retry quando liberar.

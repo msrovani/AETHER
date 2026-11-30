@@ -643,9 +643,7 @@ fn reflex_loop(
                     // Sprint B (L6): micro := LATENT_DIM.
                     let (micro, _, _) = rg.level_sizes();
                     let mut zf = [0.0f32; 16];
-                    for i in 0..LATENT_DIM {
-                        zf[i] = ev.z[i];
-                    }
+                    zf[..LATENT_DIM].copy_from_slice(&ev.z[..LATENT_DIM]);
                     let _ = rg.forward(&zf[..micro]);
                     let _ = rg.torque_into(&mut out.z_next, rg_gain);
                     stats.rg_spine_applied.fetch_add(1, Ordering::Relaxed);

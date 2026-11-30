@@ -5,7 +5,50 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
-## [0.6.6] - 2026-11-28 (triade — T1-T13, T19 + Parte 2B)
+## [0.6.7] - 2026-11-30 (Onda 3 - espinha cognitiva, fiação back↔front, E2c-2)
+
+### Adicionado
+
+- **Onda 3A**: `src/core/telemetry_bus.rs` — snapshot atômico (`SupervisionSnapshot`
+  + `S0Snapshot` 80 B + `Vec` de `DecTomadaStatus` em formato `Copy`) com
+  `try_publish` (**produtor `T1`/`T2` nunca bloqueia**; descarte contado);
+  leitor alimenta `/props` (`supervision`/`s0`/`tomadas`/`telemetry_bus`) e a
+  rota nova `GET /v1/aether/s0-snapshot`, **sem Mutex no caminho cognitivo**.
+- **Onda 3A**: `S0Bridge` (`src/platform/state_bridge.rs`) — escrita atômica
+  (rename) do contrato `AES0` de 80 B; publicado por `aether-governor` (ao lado
+  do frame de 32 B) e `aether-daemon` (`--s0-path`; `basins_crystallized` na
+  telemetria).
+- **Onda 3B**: `E2c-2` — persistência **forte** por probing no roof dual
+  (`presolve.rs::strong_persistency_into` + `roof_dual_strong_qumo`): arco
+  terminal de força (capacidade `M`) + comparação de fluxos; variável com
+  `h_eff = 0` presa em ciclo frustrado é fixada só quando **todo** ótimo
+  concorda; ótimo verificado por força bruta. Bug de convenção (x∈{0,1} vs
+  spin ±1) corrigido e coberto pelo gate.
+- **Onda 3B**: `T-GRAPH` — arestas temporais `(src, dst, rel, tick, wall_ms)`
+  (`GraphEdgeStore`, teto 4096, isolado por `ScopeId`), tick monotônico por
+  chave (retrocesso ⇒ `contradicts` **sem LWW**), detecção de ciclo causal
+  (DFS com teto) e `signature()` FHRR/BAM determinística por aresta.
+- **Onda 3C**: `aether-decision/src/s0_consumer.rs` — consumidor do contrato
+  `AES0` para o `CapGate` do `nosd`: CRC-32 IEEE + SHA-256 próprios (vetores
+  RFC canônicos em teste), `reconcile` sem LWW e `Admission`
+  `Allow | Throttle | Quarantine | RequireHitl` fail-closed.
+- **Fio 3**: `src/agent/backbone.rs` — espinha cognitiva ponta a ponta
+  `G-ABD → G-LAW → G-ISO → G-MORPH → T-MOE → ATMS-lite`
+  (`CognitiveBackbone::absorb_episode`), com conflito de lei tipado (escalada
+  HITL só com lei existente ≥ 200) e promoção a 128 **exclusivamente** via
+  `provenance::corroborate` (≥ 2 cadeias disjuntas).
+
+### Corrigido
+
+- Zeringo de lint global: `cargo clippy --all-targets -- -D warnings` exit 0
+  (12+ avisos; inclui `tests/f1_contract.rs` quebrado pelo campo `aether` de
+  `Answer`) e `cargo fmt --all --check` exit 0 — sem alterar semântica nem
+  limiares.
+- Gate novo `tests/onda3_backbone_gate.rs` (6 testes): espinha ponta a ponta,
+  `E2c-2` por força bruta, barramento, `S0` com escrita atômica e arestas
+  temporais.
+
+## [0.6.6] - 2026-11-28 (triade - T1-T13, T19 + Parte 2B)
 
 ### Corrigido (auditoria triade — Onda 1)
 

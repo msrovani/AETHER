@@ -105,6 +105,7 @@ pub fn run_backend(
 }
 
 /// Especificação completa para [`run_backend_full`] (cwd e env filtrado).
+#[derive(Debug)]
 pub struct BackendRun<'a> {
     /// Programa concreto (sem shell).
     pub prog: &'a str,

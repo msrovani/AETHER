@@ -427,55 +427,52 @@ impl ThermodynamicIsingSolver {
             let mut sti = stat_c.into_iter();
             let mut bei = be_c.into_iter();
             let mut b0 = 0usize;
-            loop {
-                match (
-                    xi.next(),
-                    yi.next(),
-                    hi.next(),
-                    bi.next(),
-                    si.next(),
-                    ti.next(),
-                    gi.next(),
-                    gti.next(),
-                    ini.next(),
-                    tri.next(),
-                    sti.next(),
-                    bei.next(),
-                ) {
-                    (
-                        Some(x),
-                        Some(y),
-                        Some(hx),
-                        Some(best),
-                        Some(s_cur),
-                        Some(s_try),
-                        Some(g),
-                        Some(g_try),
-                        Some(init),
-                        Some(trace),
-                        Some(states),
-                        Some(best_energy),
-                    ) => {
-                        let span = x.len() / n;
-                        let chunk = BatchChunks {
-                            b0,
-                            x,
-                            y,
-                            hx,
-                            best,
-                            s_cur,
-                            s_try,
-                            g,
-                            g_try,
-                            init,
-                            trace,
-                            states,
-                            best_energy,
-                        };
-                        b0 += span;
-                        chunks.push(chunk);
-                    }
-                    _ => break,
+            while let (
+                Some(x),
+                Some(y),
+                Some(hx),
+                Some(best),
+                Some(s_cur),
+                Some(s_try),
+                Some(g),
+                Some(g_try),
+                Some(init),
+                Some(trace),
+                Some(states),
+                Some(best_energy),
+            ) = (
+                xi.next(),
+                yi.next(),
+                hi.next(),
+                bi.next(),
+                si.next(),
+                ti.next(),
+                gi.next(),
+                gti.next(),
+                ini.next(),
+                tri.next(),
+                sti.next(),
+                bei.next(),
+            ) {
+                {
+                    let span = x.len() / n;
+                    let chunk = BatchChunks {
+                        b0,
+                        x,
+                        y,
+                        hx,
+                        best,
+                        s_cur,
+                        s_try,
+                        g,
+                        g_try,
+                        init,
+                        trace,
+                        states,
+                        best_energy,
+                    };
+                    b0 += span;
+                    chunks.push(chunk);
                 }
             }
         }
@@ -500,14 +497,14 @@ impl ThermodynamicIsingSolver {
                 let h_ref: &[f64] = h;
                 s.spawn(move || {
                     let b_span = xr.len() / n;
-                    for b in 0..b_span {
+                    for (b, be_slot) in be.iter_mut().take(b_span).enumerate() {
                         // j/h são GLOBAIS: o índice é `b0 + b` (os buffers por
                         // chunk são locais — s_off é o `b` local mesmo).
                         let j_off = (b0 + b) * n * n;
                         let h_off = (b0 + b) * n;
                         let t_off = b * (steps + 1);
                         let s_off = b * n;
-                        be[b] = Self::relax_one_batch(
+                        *be_slot = Self::relax_one_batch(
                             n,
                             steps,
                             dt,
@@ -557,6 +554,10 @@ impl ThermodynamicIsingSolver {
     /// O paralelismo por batch exige buffers por-thread: nunca `&mut self`.
     /// `init_row` recebe `sign(x_0)`, `trace_row` recebe `steps + 1` energias e
     /// `state_row` recebe o argmin polido.
+    // Assinatura de buffes por-thread: 13 fatias pré-alocadas é o contrato
+    // do batch (zero alocação por thread); refatorar em struct mudaria o
+    // hot path sem ganho — lint silenciado com justificativa.
+    #[allow(clippy::too_many_arguments)]
     fn relax_one_batch(
         n: usize,
         steps: usize,
@@ -653,26 +654,20 @@ impl ThermodynamicIsingSolver {
                 trace_row[k + 1] = e;
                 if e < e_best {
                     e_best = e;
-                    for i in 0..n {
-                        best_row[i] = s_cur[i];
-                    }
+                    best_row[..n].copy_from_slice(&s_cur[..n]);
                 }
             }
         }
 
         // --- polimento guloso determinístico do melhor estado ---
-        for i in 0..n {
-            s_cur[i] = best_row[i];
-        }
+        s_cur[..n].copy_from_slice(&best_row[..n]);
         // F1 (Sprint C): `e` vai ao final do estado devolvido; sem recálculo
         // extra de O(N²) em `relax_one` (escavação redundantes em L436).
         let mut e = descend(n, jb, hb, s_cur, g);
 
         // --- fuga determinística (só se o polimento não bateu H(s_0)) ---
         if e >= e0 {
-            for i in 0..n {
-                best_row[i] = s_cur[i];
-            }
+            best_row[..n].copy_from_slice(&s_cur[..n]);
             let mut best_e = e;
             for i in 0..n {
                 s_try.copy_from_slice(best_row);

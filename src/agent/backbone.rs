@@ -26,17 +26,17 @@
 //!
 //! Nada aqui roda no quadro de 60 Hz: é camada `T2` (drenagem/agente).
 
-use crate::core::certificate::Provenance;
-use crate::core::iso_transfer::{transfer, IsoOutcome, MacroSignature};
-use crate::core::knowledge_bridge_f1::ScopeId;
-use crate::core::law_acceptance::{
-    law_authority, law_identity_digest, on_conflict, LawCandidate, LawMerge, LAW_AUTH_CAP,
-};
 use crate::agent::abd::{sanitize_probe_claim, ABD_PROBE_AUTH_CAP};
 use crate::agent::identity::claim_digest;
 use crate::agent::provenance::{corroborate, Witness, MIN_INDEPENDENT_CHAINS};
 use crate::agent::retraction::{Retraction, RetractionLedger};
 use crate::agent::{Action, Claim, ExpertId};
+use crate::core::certificate::Provenance;
+use crate::core::iso_transfer::{transfer, IsoOutcome, MacroSignature};
+use crate::core::knowledge_bridge_f1::ScopeId;
+use crate::core::law_acceptance::{
+    law_authority, law_identity_digest, on_conflict, LawCandidate, LawMerge,
+};
 
 #[cfg(feature = "m7")]
 use crate::core::morph_crystallize::{crystallize_basin, Crystallized};
@@ -84,6 +84,19 @@ pub struct MorphInput<'a> {
     pub coherence: f32,
     /// Passadas de relaxação do imprint.
     pub cycles: usize,
+}
+
+// Os donos (`MorphogeneticField`/`ComplexPhaseMemory`) não são `Debug`:
+// o rastro de auditoria da espinha é o `BackboneReport`, não o input.
+#[cfg(feature = "m7")]
+impl std::fmt::Debug for MorphInput<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MorphInput")
+            .field("phases_len", &self.phases.len())
+            .field("coherence", &self.coherence)
+            .field("cycles", &self.cycles)
+            .finish()
+    }
 }
 
 /// Relatório da espinha para um episódio (auditoria do gate).
@@ -174,6 +187,11 @@ impl CognitiveBackbone {
         &self.ledger
     }
 
+    /// Ledger mutável (registro manual de crenças externas à espinha).
+    pub fn ledger_mut(&mut self) -> &mut RetractionLedger {
+        &mut self.ledger
+    }
+
     /// Invalidação axiomática **local ao escopo** (ATMS-lite).
     pub fn retract(&mut self, scope: ScopeId, axiom: &[u8; 32]) -> Retraction {
         let r = self.ledger.retract(scope, axiom);
@@ -205,8 +223,8 @@ impl CognitiveBackbone {
             Provenance::Observed,
         );
         sanitize_probe_claim(&mut probe, ABD_PROBE_AUTH_CAP);
-        let probe_ok = probe.authority <= ABD_PROBE_AUTH_CAP
-            && probe.provenance == Provenance::Observed;
+        let probe_ok =
+            probe.authority <= ABD_PROBE_AUTH_CAP && probe.provenance == Provenance::Observed;
         report.probe_ok = probe_ok;
         if !probe_ok {
             return report;
@@ -219,7 +237,10 @@ impl CognitiveBackbone {
             Ok(()) => {
                 // Conflito: mesma (sujeito, relação) com digest diferente.
                 let existing = self.laws.iter().find_map(|(d, a)| {
-                    (self.law_subject.get(d).map(|k| *k == (group(&ep.subject, &ep.relation)))
+                    (self
+                        .law_subject
+                        .get(d)
+                        .map(|k| *k == (group(&ep.subject, &ep.relation)))
                         .unwrap_or(false))
                     .then_some(*a)
                 });
@@ -227,7 +248,9 @@ impl CognitiveBackbone {
                     self.metrics.contradicts += 1;
                     report.law_contradicts = true;
                     match on_conflict(existing_auth) {
-                        LawMerge::Contradicts { escalate_hitl: true } => {
+                        LawMerge::Contradicts {
+                            escalate_hitl: true,
+                        } => {
                             report.hitl_needed = true;
                             self.metrics.hitl += 1;
                             return report; // só humano resolve; nada sobrescrito
@@ -248,7 +271,8 @@ impl CognitiveBackbone {
                     vec![probe_digest],
                 ) {
                     self.laws.push((law_digest, auth));
-                    self.law_subject.insert(law_digest, group(&ep.subject, &ep.relation));
+                    self.law_subject
+                        .insert(law_digest, group(&ep.subject, &ep.relation));
                     report.law_accepted = true;
                     report.digest = Some(law_digest);
                     report.authority = auth;
@@ -283,17 +307,14 @@ impl CognitiveBackbone {
 
         // --- 4. G-MORPH: cristalização de bacia nascente ----------------------
         #[cfg(feature = "m7")]
-        if let Some(mut m) = morph {
+        if let Some(m) = morph {
             match crystallize_basin(m.field, m.memory, m.phases, m.coherence, m.cycles) {
                 Ok(c) => {
                     self.metrics.crystallized += 1;
                     report.crystallized = Some(c);
                     // T-MOE: registra o especialista da bacia (teto fixo).
                     if self.moe_experts.len() < T_MOE_EXPERTS_CAP
-                        && !self
-                            .moe_experts
-                            .iter()
-                            .any(|e| e == &ep.subject)
+                        && !self.moe_experts.iter().any(|e| e == &ep.subject)
                     {
                         self.moe_experts.push(ep.subject.clone());
                     }
@@ -310,8 +331,7 @@ impl CognitiveBackbone {
                 report.authority,
                 &[
                     ep.probe_witness,
-                    ep.infer_witness
-                        .with_authority(report.authority),
+                    ep.infer_witness.with_authority(report.authority),
                 ],
             );
             if cor.chains >= MIN_INDEPENDENT_CHAINS && cor.promoted() {

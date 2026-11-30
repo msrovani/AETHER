@@ -147,6 +147,7 @@ fn federacao_n64_converge_apos_particao_sem_lww() {
         contradictions: 1,
         flow_regime: 2,
         cert_digest: [1u8; 32],
+        ..S0Snapshot::at(42)
     };
     let snap_b = S0Snapshot {
         cert_digest: [2u8; 32],

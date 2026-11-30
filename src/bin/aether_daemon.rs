@@ -31,6 +31,9 @@ use ndarray::Array2;
 
 use aether_engine::core::knowledge_bridge_f1::{Certificate, ScopeId};
 use aether_engine::core::kuramoto_field::{KuramotoConfig, KuramotoPhaseNode, NodeHandle};
+use aether_engine::core::morph_crystallize::crystallize_basin;
+use aether_engine::core::s0_snapshot::S0Snapshot;
+use aether_engine::core::sha256::sha256;
 use aether_engine::core::wave_interference::WaveInterferenceBlock;
 use aether_engine::error::Result;
 use aether_engine::knowledge::sgdb::client::open_transport;
@@ -40,6 +43,7 @@ use aether_engine::knowledge::sgdb::ledger::{
 use aether_engine::knowledge::sgdb::{SgdbConfig, T2Worker};
 use aether_engine::morphogenesis::{MorphogenesisConfig, MorphogeneticField};
 use aether_engine::phase_memory::{ComplexPhaseMemory, PhaseMemoryConfig};
+use aether_engine::platform::state_bridge::S0Bridge;
 use aether_engine::thermodynamic_dreamer::{DreamEnsemble, DreamerConfig, ThermodynamicDreamer};
 #[cfg(windows)]
 use aether_engine::transducer_io::TransducerIo;
@@ -90,6 +94,10 @@ pub struct DaemonConfig {
     pub log: Option<std::path::PathBuf>,
     /// Campo `u(t)` vem de `SystemTelemetryTransducer` (Windows).
     pub host: bool,
+    /// Onda 3A: destino do contrato `S0Snapshot v1` (80 B). Default é o
+    /// arquivo **do daemon** (`aether_s0_daemon.bin`) para não pisar no
+    /// contrato canônico do governador (`aether_s0.bin`).
+    pub s0_path: Option<std::path::PathBuf>,
 }
 
 impl Default for DaemonConfig {
@@ -114,6 +122,7 @@ impl Default for DaemonConfig {
             human: false,
             log: None,
             host: false,
+            s0_path: None,
         }
     }
 }
@@ -316,6 +325,8 @@ pub struct DaemonTelemetry {
     pub cycles: u64,
     /// Passos máximos observados no Dreamer (Sprint A, R2 — `Elastic compute`).
     pub dream_steps_max: u64,
+    /// Bacias cristalizadas com sucesso (G-MORPH vivo no ciclo, cumulativo).
+    pub basins_crystallized: u64,
 }
 
 /// Estado do organismo encarnado.
@@ -356,6 +367,10 @@ pub struct AetherDaemon {
     dropped_frames: u64,
     /// Passos máximos observados no Dreamer (Sprint A, R2).
     dream_steps_max: u64,
+    /// Onda 3A: ponte do contrato `S0Snapshot v1` (80 B, rename atômico).
+    s0: S0Bridge,
+    /// Bacias cristalizadas com sucesso (G-MORPH vivo no ciclo).
+    basins_crystallized: u64,
 }
 
 impl std::fmt::Debug for AetherDaemon {
@@ -434,6 +449,10 @@ impl AetherDaemon {
             }
         }
 
+        // Onda 3A: ponte do contrato `S0Snapshot v1` (criada antes do move de
+        // `cfg` no literal do daemon).
+        let s0_bridge = S0Bridge::new(cfg.s0_path.clone())?;
+
         let mut daemon = Self {
             cfg,
             node,
@@ -475,7 +494,10 @@ impl AetherDaemon {
             baseline_nmse: 0.0,
             dropped_frames: 0,
             dream_steps_max: 0,
+            s0: s0_bridge,
+            basins_crystallized: 0,
         };
+        daemon.s0.clean_stale_tmp();
         if daemon.cfg.host {
             daemon.transducer.enable_host();
         }
@@ -677,9 +699,59 @@ impl AetherDaemon {
                 std::f32::consts::FRAC_PI_4 + std::f32::consts::PI
             };
         }
-        self.memory.imprint(&self.pattern_buf, 2);
+        // Fio 3 (G-MORPH vivo): a gravação passa pelas três guardas do
+        // cristalizador (bacia nascente, densidade > 0.30, coerência >= 0.60,
+        // piso 0.15). `homeostatic_density` não é tocada (campo imutável na
+        // assinatura). Rejeição honesta ⇒ imprint direto como antes: perder o
+        // padrão seria pior que gravar sem bacia formal.
+        let lan_coherence = frame.order_parameter as f32;
+        if crystallize_basin(
+            &self.field,
+            &mut self.memory,
+            &self.pattern_buf,
+            lan_coherence,
+            2,
+        )
+        .is_ok()
+        {
+            self.basins_crystallized += 1;
+        } else {
+            // Rejeição honesta das guardas (bacia/densidade/coerência) ⇒
+            // imprint direto como antes: perder o padrão seria pior que gravar
+            // sem bacia formal.
+            self.memory.imprint(&self.pattern_buf, 2);
+        }
         let memory_energy = self.memory.phase_energy();
         self.emit_pattern(memory_energy);
+
+        // Onda 3A: contrato `S0Snapshot v1` (80 B) do tick corrente. Campos
+        // honestos: `r_order` é a ordem LAN real, `self_field_err` é o erro de
+        // reconstrução espectral medido neste quadro (`nmse`), `contradictions`
+        // é 0 porque o daemon não consolida réplicas próprias (divergências
+        // entre réplicas são detectadas pelo `reconcile()` do consumidor, sem
+        // LWW) e `cert_digest` é a identidade do padrão de fase do tick.
+        let s0 = S0Snapshot {
+            tick: self.cycles,
+            r_order: lan_coherence.clamp(0.0, 1.0),
+            free_energy,
+            self_field_err: nmse,
+            contradictions: 0,
+            flow_regime: if lan_coherence >= 0.90 {
+                0
+            } else if lan_coherence >= 0.60 {
+                1
+            } else if lan_coherence >= 0.30 {
+                2
+            } else {
+                3
+            },
+            // O daemon não tem papel ecológico nem latch de degradação: os
+            // campos ficam zerados (frame v1 antigo continua válido).
+            niche_role: 0,
+            flags: 0,
+            cert_digest: sha256(&pattern_digest_input(&self.pattern_buf)),
+        };
+        self.s0.maybe_write(&s0)?;
 
         // 5) telemetria
         self.cycles += 1;
@@ -696,6 +768,7 @@ impl AetherDaemon {
             dreaming,
             cycles: self.cycles,
             dream_steps_max: self.dream_steps_max,
+            basins_crystallized: self.basins_crystallized,
         })
     }
 
@@ -759,6 +832,19 @@ impl Drop for AetherDaemon {
 }
 
 /// Frame zerado (estado inicial sem pacote recebido).
+/// Bytes canônicos do padrão de fase para o `cert_digest` do `S0Snapshot`.
+///
+/// Teto de 64 fases em buffer de pilha (256 B): o digest é **identidade de
+/// amostra**, não integridade de memória completa — nenhum `Vec` por ciclo.
+fn pattern_digest_input(pattern: &[f32]) -> [u8; 256] {
+    let mut buf = [0u8; 256];
+    let n = pattern.len().min(64);
+    for (i, f) in pattern[..n].iter().enumerate() {
+        buf[i * 4..i * 4 + 4].copy_from_slice(&f.to_le_bytes());
+    }
+    buf
+}
+
 fn zero_frame() -> aether_engine::core::kuramoto_field::Frame {
     aether_engine::core::kuramoto_field::Frame {
         phase: [0.0; 4],
@@ -834,6 +920,9 @@ fn parse_cli() -> std::result::Result<DaemonConfig, String> {
                     "  --host           u(t) da telemetria do SO (Windows); ligado automaticamente com --human"
                 );
                 println!("  --log <arquivo>  log rotativo de floats, colunas fixas");
+                println!(
+                    "  --s0-path <arq>  destino do contrato S0Snapshot v1 (80 B; default aether_s0_daemon.bin em %TEMP%)"
+                );
                 println!("  --help           esta ajuda");
                 println!();
                 println!(
@@ -963,6 +1052,11 @@ fn parse_cli() -> std::result::Result<DaemonConfig, String> {
                 i += 1;
                 let v = args.get(i).ok_or("faltou valor para --log")?;
                 cfg.log = Some(std::path::PathBuf::from(v));
+            }
+            "--s0-path" => {
+                i += 1;
+                let v = args.get(i).ok_or("faltou valor para --s0-path")?;
+                cfg.s0_path = Some(std::path::PathBuf::from(v));
             }
             other => return Err(format!("flag desconhecida: {other} (use --help)")),
         }

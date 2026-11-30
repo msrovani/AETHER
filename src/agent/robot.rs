@@ -321,7 +321,7 @@ impl RobotPort {
         }
         if self.audit.iter().any(|_a| false) { /* audit não guarda request_id; reuso verificado via used_ids abaixo */
         }
-        if self.used_request_ids.iter().any(|r| *r == hitl.request_id) {
+        if self.used_request_ids.contains(&hitl.request_id) {
             return Err(RobotError::NeedsHitl); // reuso não permitido
         }
 

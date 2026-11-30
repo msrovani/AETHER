@@ -20,7 +20,7 @@
 //! Tudo aqui é `Copy` e livre de alocação: é caminho de borda, mas o custo é
 //! de um `match` (dezenas de ns), não de uma inferência.
 
-use crate::core::capgate::{Effect, AUTH_CORROBORATED, AUTH_HITL, AUTH_VERIFIED};
+use crate::core::capgate::{Effect, AUTH_CORROBORATED, AUTH_HITL};
 use crate::core::system_posture::SystemPosture;
 
 /// Mesmo número do `agent::abd::ABD_LIVELOCK_STREAK` (3 falhas sustentadas).
@@ -258,6 +258,8 @@ pub const fn effect_allowed(authority: u8, effect: Effect, posture: SystemPostur
 mod tests {
     use super::*;
     use crate::core::capgate::{AUTH_QUARANTINE, AUTH_TETHERED};
+    // Usado só nos testes: `AUTH_VERIFIED` (200) é verificada, efeito real.
+    use crate::core::capgate::AUTH_VERIFIED;
 
     fn action(authority: u8) -> VerdictInput {
         VerdictInput {

@@ -974,9 +974,12 @@ impl RoofDualWorkspace {
         let m = Self::forcing_budget(n, j, h);
         let mut base_fixed = [None::<i8>; ROOF_MAX_N];
         let mut base_flow = self.pass_into(n, j, h, &mut base_fixed);
+        // `pass_into` rotula em espaço `x ∈ {0,1}`; o contrato de `fixed`
+        // (como em [`Self::solve_into`]) é **spin** `±1`. Converter aqui.
         for i in 0..n {
             if fixed[i].is_none() && base_fixed[i].is_some() {
-                fixed[i] = base_fixed[i];
+                let x = base_fixed[i].expect("acima");
+                fixed[i] = Some(if x == 1 { 1 } else { -1 });
                 count += 1;
             }
         }
@@ -987,7 +990,8 @@ impl RoofDualWorkspace {
                 if fixed[i].is_some() {
                     continue;
                 }
-                // Viés linear efetivo: `h_i` + contribuição das fixações.
+                // Viés linear efetivo: `h_i` + contribuição das fixações
+                // (spins `±1` — o acoplamento `J_ij` é do Ising, não do QUBO).
                 let mut h_eff = h[i];
                 for k in 0..n {
                     if let Some(v) = fixed[k] {
@@ -1007,14 +1011,16 @@ impl RoofDualWorkspace {
                     None
                 };
                 if let Some(v) = fix {
-                    fixed[i] = Some(v);
+                    // Fixação forte em espaço `x` ⇒ spin `2x − 1`.
+                    fixed[i] = Some(if v == 1 { 1 } else { -1 });
                     count += 1;
                     changed += 1;
                     // Baseline nova: recalcula e colhe persistências fracas.
                     base_flow = self.pass_into(n, j, h, &mut base_fixed);
                     for (b, f) in base_fixed.iter().zip(fixed.iter_mut()) {
                         if f.is_none() && b.is_some() {
-                            *f = *b;
+                            let x = b.expect("acima");
+                            *f = Some(if x == 1 { 1 } else { -1 });
                             count += 1;
                             changed += 1;
                         }

@@ -37,12 +37,14 @@ use aether_engine::core::aether_governor::{
 use aether_engine::core::koopman_sindy::{OnlineKoopmanOperator, KOOPMAN_D};
 use aether_engine::core::kuramoto_field::KuramotoPhaseNode;
 use aether_engine::core::renormalization::RenormalizationHierarchy;
+use aether_engine::core::s0_snapshot::S0Snapshot;
+use aether_engine::core::sha256::sha256;
 use aether_engine::core::silicon_entropy::SiliconEntropy;
 use aether_engine::core::sindy_jit::SindyJit;
 use aether_engine::platform::cadence::{CadenceStats, HybridCadence};
 use aether_engine::platform::host_transducer::{HostTransducer, WAVE_CHANNELS};
 use aether_engine::platform::lan;
-use aether_engine::platform::state_bridge::{GovernorState, StateBridge};
+use aether_engine::platform::state_bridge::{GovernorState, S0Bridge, StateBridge};
 
 /// Período nominal do ciclo (s).
 const PERIOD: Duration = Duration::from_millis(10);
@@ -228,6 +230,11 @@ fn run() -> Result<(), String> {
     // ---------------------------------------------------------------- estado
     let mut bridge = StateBridge::new(cli.state_path.clone()).map_err(err)?;
     bridge.clean_stale_tmp();
+    // Onda 3A: o contrato `S0Snapshot v1` (80 B) é publicado junto ao frame
+    // operacional de 32 B — o `cert_digest` do snapshot é o digest do frame
+    // do mesmo tick, quem consule os dois confere que falam do mesmo quadro.
+    let mut s0_bridge = S0Bridge::new(None).map_err(err)?;
+    s0_bridge.clean_stale_tmp();
 
     let mut wave = [0.0f32; WAVE_CHANNELS];
     let mut z = [0.0f32; LATENT_DIM];
@@ -325,6 +332,31 @@ fn run() -> Result<(), String> {
             period_us,
         };
         bridge.maybe_write(&state).map_err(err)?;
+        // Onda 3A: contrato `S0Snapshot v1` (80 B) do mesmo tick. Honestidade
+        // dos campos: o governador não roda o `SelfField` de 16 canais, então
+        // `self_field_err` é a taxa de violação do CBF (auto-predição errada
+        // real do reflexo) e `contradictions` é a contagem de violações —
+        // proxies medidos, não zeros que pareceriam bons.
+        let frame32 = state.encode();
+        let s0 = S0Snapshot {
+            tick: cycles,
+            r_order: state.coherence_r,
+            free_energy: state.free_energy,
+            self_field_err: if cycles > 0 {
+                violations as f32 / cycles as f32
+            } else {
+                0.0
+            },
+            contradictions: violations.min(u32::MAX as u64) as u32,
+            flow_regime: state.flow_regime,
+            // Papel ecológico real do quadro (mesma fonte do frame de 32 B).
+            niche_role: state.niche_role,
+            // O governador não conhece o latch de degradação do agente: o bit
+            // fica zerado até a borda que o possui publicá-lo.
+            flags: 0,
+            cert_digest: sha256(&frame32),
+        };
+        s0_bridge.maybe_write(&s0).map_err(err)?;
         cycles += 1;
 
         // 9. Telemetria viva (a cada 500 ms).
@@ -374,12 +406,15 @@ fn run() -> Result<(), String> {
 
     if !cli.quiet {
         println!(
-            "[governor] fim: {} ciclos, {} escritas, {} violacoes CBF, frame={} ({} B, crc32 ok)",
+            "[governor] fim: {} ciclos, {} escritas, {} violacoes CBF, frame={} ({} B, crc32 ok), s0={} ({} B, {} escritas)",
             cycles,
             bridge.writes(),
             violations,
             bridge.path().display(),
             aether_engine::platform::state_bridge::STATE_BYTES,
+            s0_bridge.path().display(),
+            aether_engine::core::s0_snapshot::SNAPSHOT_BYTES,
+            s0_bridge.writes(),
         );
     }
     // O artefato de metrologia não depende de verbosidade.

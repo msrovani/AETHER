@@ -2067,6 +2067,7 @@ mod tests {
                     conformal_set: None,
                     readout: Some("scripted".into()),
                     cv_accuracy: None,
+                    aether: None,
                 },
             ],
             conformal_set: None,
