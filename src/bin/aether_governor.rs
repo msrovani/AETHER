@@ -44,7 +44,9 @@ use aether_engine::core::sindy_jit::SindyJit;
 use aether_engine::platform::cadence::{CadenceStats, HybridCadence};
 use aether_engine::platform::host_transducer::{HostTransducer, WAVE_CHANNELS};
 use aether_engine::platform::lan;
-use aether_engine::platform::state_bridge::{GovernorState, S0Bridge, StateBridge};
+use aether_engine::platform::state_bridge::{
+    FrameV2Bridge, GovernorState, S0Bridge, StateBridge,
+};
 
 /// Período nominal do ciclo (s).
 const PERIOD: Duration = Duration::from_millis(10);
@@ -235,6 +237,10 @@ fn run() -> Result<(), String> {
     // do mesmo tick, quem consule os dois confere que falam do mesmo quadro.
     let mut s0_bridge = S0Bridge::new(None).map_err(err)?;
     s0_bridge.clean_stale_tmp();
+    // Auditoria 2026-11-30: frame v2 `AEAF` (112 B) com os dois contratos
+    // num único rename. v1 continua publicado para consumidores antigos.
+    let mut frame_v2 = FrameV2Bridge::new().map_err(err)?;
+    frame_v2.clean_stale_tmp();
 
     let mut wave = [0.0f32; WAVE_CHANNELS];
     let mut z = [0.0f32; LATENT_DIM];
@@ -357,6 +363,8 @@ fn run() -> Result<(), String> {
             cert_digest: sha256(&frame32),
         };
         s0_bridge.maybe_write(&s0).map_err(err)?;
+        // Um único rename publica S0 e estado da MESMA iteração (B-07).
+        frame_v2.write_now(&s0, &state).map_err(err)?;
         cycles += 1;
 
         // 9. Telemetria viva (a cada 500 ms).

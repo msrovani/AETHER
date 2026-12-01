@@ -32,10 +32,13 @@
 //! existe depois do `sleep`).
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use crate::core::s0_snapshot::{S0Snapshot, SNAPSHOT_BYTES};
+use crate::core::s0_snapshot::{
+    S0Snapshot, SNAPSHOT_BYTES, SNAPSHOT_CRC_SPAN, SNAPSHOT_MAGIC,
+};
 use crate::error::{AetherError, Result};
 
 /// Tamanho fixo do frame publicado.
@@ -354,6 +357,138 @@ impl S0Bridge {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Auditoria 2026-11-30 — frame `AEAF` v2 (item 2 do plano)
+//
+// S0 (80 B) e GovernorState (32 B) eram publicados em DOIS arquivos com
+// dois renames independentes. O v2 grava os dois num único arquivo de 112 B
+// com um único `rename`: não existe mais janela em que o consumidor veja
+// S0 de tick N+1 com o estado de N. O CRC individual de cada sub-frame é
+// recalculado e os 4 bytes reservados do estado carregam o tick baixo,
+// amarrando as duas metades. `aether_s0.bin`/`aether_state.bin` (v1)
+// continuam sendo escritos para consumidores antigos.
+// ---------------------------------------------------------------------------
+
+pub const FRAME_V2_BYTES: usize = SNAPSHOT_BYTES + STATE_BYTES;
+pub const FRAME_V2_MAGIC: &[u8; 4] = b"AEAF";
+pub const FRAME_V2_TICK_OFFSET: usize = SNAPSHOT_BYTES + 24;
+
+/// Caminho canônico do frame v2 (`<shared_dir>/aether_frame.bin`).
+pub fn shared_frame_path() -> PathBuf {
+    if let Ok(path) = std::env::var("AETHER_FRAME_PATH") {
+        if !path.trim().is_empty() {
+            return PathBuf::from(path.trim());
+        }
+    }
+    shared_dir().join("aether_frame.bin")
+}
+
+#[derive(Debug)]
+pub struct FrameV2Bridge {
+    dest: PathBuf,
+    tmp: PathBuf,
+    buf: [u8; FRAME_V2_BYTES],
+    enabled: bool,
+}
+
+impl FrameV2Bridge {
+    pub fn new() -> Result<Self> {
+        let dest = shared_frame_path();
+        let file = dest
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| AetherError::Config("frame v2: caminho sem nome".into()))?;
+        let enabled = std::env::var("AETHER_FRAME_V2")
+            .map(|v| v.trim() != "0")
+            .unwrap_or(true);
+        Ok(Self {
+            tmp: dest.with_file_name(format!("{file}.tmp")),
+            dest,
+            buf: [0u8; FRAME_V2_BYTES],
+            enabled,
+        })
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// Codifica S0+estado num frame de 112 B com CRCs recalculados.
+    pub fn encode(snapshot: &S0Snapshot, state: &GovernorState) -> [u8; FRAME_V2_BYTES] {
+        let mut frame = [0u8; FRAME_V2_BYTES];
+        let mut s0 = snapshot.encode();
+        s0[0..4].copy_from_slice(FRAME_V2_MAGIC);
+        let crc_s0 = crate::core::s0_snapshot::crc32_ieee(&s0[..SNAPSHOT_CRC_SPAN]);
+        s0[SNAPSHOT_CRC_SPAN..SNAPSHOT_BYTES].copy_from_slice(&crc_s0.to_le_bytes());
+        frame[..SNAPSHOT_BYTES].copy_from_slice(&s0);
+
+        let mut st = state.encode();
+        st[24..28].copy_from_slice(&(snapshot.tick as u32).to_le_bytes());
+        let crc_st = crc32_ieee(&st[..STATE_CRC_SPAN]);
+        st[STATE_CRC_SPAN..STATE_BYTES].copy_from_slice(&crc_st.to_le_bytes());
+        frame[SNAPSHOT_BYTES..].copy_from_slice(&st);
+        frame
+    }
+
+    /// Decodifica e exige que o tick da metade S0 case com o tick da metade
+    /// de estado (anti-dessincronização entre campos).
+    pub fn decode(raw: &[u8]) -> Option<(S0Snapshot, GovernorState)> {
+        if raw.len() != FRAME_V2_BYTES || &raw[0..4] != FRAME_V2_MAGIC {
+            return None;
+        }
+        let mut s0_raw = [0u8; SNAPSHOT_BYTES];
+        s0_raw.copy_from_slice(&raw[..SNAPSHOT_BYTES]);
+        // O CRC foi calculado sobre o corpo JÁ com o magic AEAF.
+        let crc = crate::core::s0_snapshot::crc32_ieee(&s0_raw[..SNAPSHOT_CRC_SPAN]);
+        if crc.to_le_bytes() != s0_raw[SNAPSHOT_CRC_SPAN..SNAPSHOT_BYTES] {
+            return None;
+        }
+        // Só agora normalizamos para o decodificador v1 (que exige AES0) e
+        // recalculamos o CRC do corpo normalizado.
+        s0_raw[0..4].copy_from_slice(&SNAPSHOT_MAGIC);
+        let crc = crate::core::s0_snapshot::crc32_ieee(&s0_raw[..SNAPSHOT_CRC_SPAN]);
+        s0_raw[SNAPSHOT_CRC_SPAN..SNAPSHOT_BYTES].copy_from_slice(&crc.to_le_bytes());
+        let s0 = S0Snapshot::decode(&s0_raw)?;
+
+        let mut st_raw = [0u8; STATE_BYTES];
+        st_raw.copy_from_slice(&raw[SNAPSHOT_BYTES..]);
+        if u32::from_le_bytes(
+            st_raw[FRAME_V2_TICK_OFFSET - SNAPSHOT_BYTES
+                ..FRAME_V2_TICK_OFFSET - SNAPSHOT_BYTES + 4]
+                .try_into()
+                .ok()?,
+        ) != (s0.tick as u32)
+        {
+            return None;
+        }
+        let crc = crc32_ieee(&st_raw[..STATE_CRC_SPAN]);
+        if crc.to_le_bytes() != st_raw[STATE_CRC_SPAN..STATE_BYTES] {
+            return None;
+        }
+        let state = decode_state(&st_raw)?;
+        Some((s0, state))
+    }
+
+    pub fn write_now(&mut self, s0: &S0Snapshot, state: &GovernorState) -> Result<()> {
+        if !self.enabled {
+            return Ok(());
+        }
+        self.buf = Self::encode(s0, state);
+        // fsync do temporário antes do rename: quando `AETHER_S0_DIR` não é
+        // tmpfs, o rename sozinho não garante durabilidade em queda de energia.
+        let mut handle = fs::File::create(&self.tmp).map_err(AetherError::Io)?;
+        handle.write_all(&self.buf).map_err(AetherError::Io)?;
+        handle.sync_all().map_err(AetherError::Io)?;
+        drop(handle);
+        fs::rename(&self.tmp, &self.dest).map_err(AetherError::Io)?;
+        Ok(())
+    }
+
+    pub fn clean_stale_tmp(&self) {
+        let _ = fs::remove_file(&self.tmp);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -375,6 +510,23 @@ mod tests {
     fn crc32_ieee_vetor_conhecido() {
         // "123456789" ⇒ 0xCBF43926 (vetor canônico do CRC-32/ISO-HDLC).
         assert_eq!(crc32_ieee(b"123456789"), 0xCBF4_3926);
+    }
+
+    #[test]
+    fn frame_v2_roundtrip_e_amarracao_de_tick() {
+        let s0 = S0Snapshot::at(7);
+        let state = sample();
+        let raw = FrameV2Bridge::encode(&s0, &state);
+        assert_eq!(raw.len(), FRAME_V2_BYTES);
+        assert_eq!(&raw[..4], FRAME_V2_MAGIC);
+        let (decoded_s0, decoded_state) = FrameV2Bridge::decode(&raw).unwrap();
+        assert_eq!(decoded_s0.tick, 7);
+        assert_eq!(decoded_state.cycle_us, state.cycle_us);
+
+        // tick da metade de estado divergente do S0 => frame recusado.
+        let mut bad = raw;
+        bad[FRAME_V2_TICK_OFFSET] ^= 1;
+        assert!(FrameV2Bridge::decode(&bad).is_none());
     }
 
     #[test]

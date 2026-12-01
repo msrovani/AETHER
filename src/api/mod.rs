@@ -2434,6 +2434,121 @@ fn receipt_mac(
     ))
 }
 
+// ---------------------------------------------------------------------------
+// Auditoria 2026-11-30 — recibo v2 com assinatura humana (item 1 do plano)
+//
+// `aether.receipt/1` é HMAC com segredo compartilhado: quem tem o token pode
+// auto-sancionar. O v2 acrescenta `authority`, `ts` e `nonce` ao canônico e
+// uma assinatura Ed25519 feita com chave privada **separada** do agente,
+// configurada por `AETHER_HITL_SIGNING_KEY` (PEM). O v1 continua sendo
+// emitido (`receipt_mac`) para consumidores antigos — compatibilidade.
+// ---------------------------------------------------------------------------
+
+fn bytes_hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        out.push(std::char::from_digit((b >> 4) as u32, 16).unwrap_or('0'));
+        out.push(std::char::from_digit((b & 0x0f) as u32, 16).unwrap_or('0'));
+    }
+    out
+}
+
+fn receipt_nonce() -> String {
+    let mut buf = [0u8; 16];
+    if let Ok(mut urandom) = std::fs::File::open("/dev/urandom") {
+        if urandom.read_exact(&mut buf).is_ok() {
+            return bytes_hex(&buf);
+        }
+    }
+    // Fallback determinístico em host sem /dev/urandom (Windows de dev):
+    // nunca é a única fonte em produção, onde o anel exige a assinatura.
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let counter = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("{nanos:016x}{counter:016x}")
+}
+
+fn receipt_unix_ts() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Canônico v2 (10 campos) e assinatura Ed25519 (hex), quando há chave.
+fn receipt_v2(
+    tick: u64,
+    posture: SystemPosture,
+    cert_digest: &str,
+    artifact_digest: Option<&str>,
+    verdict: VerdictKind,
+    effect_allowed: bool,
+    authority: u8,
+) -> Option<(String, String)> {
+    let key_path = std::env::var("AETHER_HITL_SIGNING_KEY").ok()?;
+    if key_path.trim().is_empty() {
+        return None;
+    }
+    let canonical = format!(
+        "aether.receipt/2|{tick}|{}|{cert_digest}|{}|{}|{effect_allowed}|{authority}|{}|{}",
+        posture.as_str(),
+        artifact_digest.unwrap_or("none"),
+        verdict.as_str(),
+        receipt_unix_ts(),
+        receipt_nonce(),
+    );
+    // O texto canônico NUNCA vai para `/proc/<pid>/cmdline`: apenas o
+    // caminho de um arquivo 0700/0600 é passado ao openssl. (Tentativa de
+    // stdin documentada: o WSL desta máquina recusa `/proc/self/fd/0`.)
+    let dir = std::env::temp_dir().join(format!("aether-hitl-{}", std::process::id()));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new().mode(0o700).create(&dir).ok()?;
+    }
+    #[cfg(not(unix))]
+    std::fs::create_dir_all(&dir).ok()?;
+    let data_path = dir.join("canonical.bin");
+    std::fs::write(&data_path, canonical.as_bytes()).ok()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&data_path, std::fs::Permissions::from_mode(0o600)).ok()?;
+    }
+    let openssl = std::env::var("AETHER_OPENSSL_BIN").unwrap_or_else(|_| "openssl".into());
+    let output = std::process::Command::new(openssl.trim())
+        .args([
+            "pkeyutl", "-sign", "-rawin", "-inkey", key_path.trim(), "-in",
+        ])
+        .arg(&data_path)
+        .output()
+        .ok()?;
+    let _ = std::fs::remove_file(&data_path);
+    if !output.status.success() {
+        return None;
+    }
+    Some((canonical, bytes_hex(&output.stdout)))
+}
+
+/// Anexa os campos do recibo v2 sem mudar a assinatura de `verdict_json`.
+fn attach_receipt_v2(json: Json, canonical: Option<&str>, sig: Option<&str>) -> Json {
+    let mut json = json;
+    if let Json::Obj(ref mut fields) = json {
+        if let Some(canonical) = canonical {
+            fields.push(("receipt_schema".to_string(), Json::str("aether.receipt/2")));
+            fields.push(("receipt_canonical".to_string(), Json::str(canonical)));
+            fields.push((
+                "receipt_sig".to_string(),
+                sig.map(Json::str).unwrap_or(Json::Null),
+            ));
+        }
+    }
+    json
+}
+
 /// Corpo do `aether.verdict/1`.
 ///
 /// Um construtor só para as três saídas (HITL ausente, abstenção e veredito):
@@ -2605,6 +2720,20 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
         Some(presented) => cert_is_fresh(state, s0, presented),
         None => true,
     };
+    // Auditoria 2026-11-30 (F17/B-08): `degraded`/`livelock_streak` do corpo
+    // são apenas *piso* de cautela. O latch monotônico do servidor manda:
+    // cliente pode pedir mais restrição, nunca reabrir o latch.
+    let server_latched = {
+        let st = lock_state(state);
+        let guard = st
+            .degradation
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        matches!(
+            guard.mode(),
+            crate::agent::degradation::Mode::Degraded
+        )
+    };
     let (verdict, reason) = if !cert_fresh {
         (VerdictKind::Abstain, "stale_or_unknown_cert")
     } else {
@@ -2614,8 +2743,12 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
             effect,
             violations: req.violations.unwrap_or(0),
             has_certificate: cert_digest.is_some(),
-            livelock_streak: req.livelock_streak.unwrap_or(0),
-            latch_tripped: req.degraded.unwrap_or(false),
+            livelock_streak: if server_latched {
+                3
+            } else {
+                req.livelock_streak.unwrap_or(0)
+            },
+            latch_tripped: server_latched || req.degraded.unwrap_or(false),
             posture,
         };
         let (v, r) = verdict_derive(&input);
@@ -2644,9 +2777,23 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
     } else {
         None
     };
-    Reply::Json(
-        200,
-        verdict_json(
+    // v2: assinatura Ed25519 com chave humana separada; v1 (HMAC) permanece.
+    let signed = if effect_ok {
+        cert_digest.as_deref().and_then(|cert| {
+            receipt_v2(
+                s0.tick,
+                posture,
+                cert,
+                artifact_digest.as_deref(),
+                verdict,
+                effect_ok,
+                authority,
+            )
+        })
+    } else {
+        None
+    };
+    let reply = verdict_json(
             verdict,
             reason,
             intent,
@@ -2661,8 +2808,13 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
             artifact_digest.as_deref(),
             receipt.as_deref(),
             None,
-        ),
-    )
+    );
+    let reply = attach_receipt_v2(
+        reply,
+        signed.as_ref().map(|(canonical, _)| canonical.as_str()),
+        signed.as_ref().map(|(_, sig)| sig.as_str()),
+    );
+    Reply::Json(200, reply)
 }
 
 /// F5 T4 — rota de decisão do híbrido, agora com o port real.

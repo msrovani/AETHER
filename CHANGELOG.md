@@ -5,6 +5,25 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-12-01 (fronteira HITL Ed25519 + frame AEAF v2)
+
+### Adicionado
+
+- **`aether.receipt/2`**: canônico de 10 campos com `authority`, `ts` e `nonce`,
+  assinado por chave humana separada (`AETHER_HITL_SIGNING_KEY`, Ed25519 via
+  `openssl`). `receipt_mac` v1 permanece para compatibilidade.
+- **Frame `AEAF` v2** (112 B): `S0Snapshot` + `GovernorState` num único
+  `write tmp + fsync + rename`; tick amarrado nos 4 bytes reservados do estado.
+### Alterado
+
+- `/v1/aether/verdict` lê o `DegradationLatch` do servidor; cliente só pode
+  elevar cautela, nunca rebaixar.
+- `aether_decision::admit(Some(OlderTick))` → `Quarantine` (era `Allow`).
+
+### Corrigido
+
+- `FrameV2Bridge` faz `sync_all()` antes do `rename` (durabilidade em disco real).
+
 ## [0.6.7] - 2026-11-30 (Onda 3 - espinha cognitiva, fiação back↔front, E2c-2)
 
 ### Adicionado

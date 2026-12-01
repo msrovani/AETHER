@@ -254,6 +254,11 @@ impl S0Frame {
         if divergence == Some(Divergence::SameTickDifferentDigest) {
             return Admission::RequireHitl;
         }
+        // Auditoria 2026-11-30: `OlderTick` é quarentena, nunca `Allow`.
+        // `jarbas_system0` já fazia isso; o consumidor da crate divergia.
+        if divergence == Some(Divergence::OlderTick) {
+            return Admission::Quarantine;
+        }
         let err = if self.self_field_err.is_finite() {
             self.self_field_err.max(0.0)
         } else {
@@ -393,6 +398,11 @@ mod tests {
         let a = S0Frame::decode(&frame_bytes(10, 0.9, 0.0, 0.0, 0, 1)).expect("a");
         let antigo = S0Frame::decode(&frame_bytes(9, 0.9, 0.0, 0.0, 0, 1)).expect("antigo");
         assert_eq!(antigo.reconcile(&a), Some(Divergence::OlderTick));
+        assert_eq!(
+            antigo.admit(Some(Divergence::OlderTick)),
+            Admission::Quarantine,
+            "tick antigo nunca é Allow"
+        );
         // Mesmo tick, digest diferente: mudo o corpo **e** re-CRC (o produtor
         // teria feito o mesmo; só o conteúdo muda).
         let mut corpo = frame_bytes(10, 0.9, 0.0, 0.0, 0, 1);

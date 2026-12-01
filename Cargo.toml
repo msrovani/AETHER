@@ -4,7 +4,7 @@ resolver = "2"
 
 [package]
 name = "aether_engine"
-version = "0.6.7"
+version = "0.6.8"
 edition = "2021"
 rust-version = "1.78"
 description = "AETHER — motor de computação pós-token baseado em física contínua (Ising contínuo, interferência espectral, Kuramoto UDP)"
@@ -110,6 +110,10 @@ ar = []
 robot = []
 # Hierarchical MoE + LSH (Fase 8; pos T-EMB + B1).
 hier_moe = []
+# T-MCP real (cliente JSON-RPC sobre stdio). Sem dependencia nova; opt-in porque
+# abre processos externos (`AETHER_MCP_SERVERS`). Sem a feature, `mcp.call`
+# continua o proxy tipado e nada spawna.
+mcp = []
 # Escriba Gemma (T-NL-OUT) — código sempre em `agent`; opt-in runtime
 # AETHER_SCRIBE=gemma. Feature marca intenção de produto / docs.
 language-gemma = ["agent"]
