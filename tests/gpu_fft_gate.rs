@@ -84,6 +84,5 @@ fn fft_lote_erro_e_razao() {
     eprintln!("FFT-G2 razão CPU/GPU = {ratio:.2} (cpu {cpu_s:.4}s gpu {gpu_s:.4}s)");
     if ratio < 2.0 {
         eprintln!("FFT-G2 abstain: razão {ratio:.2} < 2");
-        return;
     }
 }

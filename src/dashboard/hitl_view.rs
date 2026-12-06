@@ -279,7 +279,7 @@ impl HitlView {
         let _ = append_decision(&decision);
         let _ = rewrite_queue_without(req.request_id);
 
-        if decision.approved && matches!(req.kind, HitlKind::Promote) && decision.authority >= 255 {
+        if decision.approved && matches!(req.kind, HitlKind::Promote) && decision.authority == 255 {
             if let Some(key) = &req.subject {
                 if key.starts_with("md/") {
                     if let Err(e) = promote_key_255(self.sgdb_spec.as_deref(), key) {
@@ -318,7 +318,7 @@ impl HitlView {
                 | HitlKind::ApproveMerge
                 | HitlKind::DecUpgradeDownload
                 | HitlKind::DecUpgradeCutover
-        ) && req.to_authority >= 255
+        ) && req.to_authority == 255
             && !decision.approved
         {
             let msg = decision.detail.clone();

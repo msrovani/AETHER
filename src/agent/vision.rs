@@ -174,10 +174,7 @@ impl VisionPort {
     /// Labels → texto → T-NL-IN (nunca `act` direto).
     pub fn to_goal(&self, image_ref: &str, port: &mut ParserPort) -> Result<Goal, String> {
         let obs = self.observe(image_ref, None)?;
-        let best = obs
-            .labels
-            .iter()
-            .max_by(|a, b| a.1.total_cmp(&b.1));
+        let best = obs.labels.iter().max_by(|a, b| a.1.total_cmp(&b.1));
         let Some((label, conf)) = best else {
             return Err("T-VIS sem labels".into());
         };

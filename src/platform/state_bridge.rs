@@ -36,9 +36,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use crate::core::s0_snapshot::{
-    S0Snapshot, SNAPSHOT_BYTES, SNAPSHOT_CRC_SPAN, SNAPSHOT_MAGIC,
-};
+use crate::core::s0_snapshot::{S0Snapshot, SNAPSHOT_BYTES, SNAPSHOT_CRC_SPAN, SNAPSHOT_MAGIC};
 use crate::error::{AetherError, Result};
 
 /// Tamanho fixo do frame publicado.
@@ -523,8 +521,8 @@ impl FrameV2Bridge {
         let mut st_raw = [0u8; STATE_BYTES];
         st_raw.copy_from_slice(&raw[SNAPSHOT_BYTES..]);
         if u32::from_le_bytes(
-            st_raw[FRAME_V2_TICK_OFFSET - SNAPSHOT_BYTES
-                ..FRAME_V2_TICK_OFFSET - SNAPSHOT_BYTES + 4]
+            st_raw
+                [FRAME_V2_TICK_OFFSET - SNAPSHOT_BYTES..FRAME_V2_TICK_OFFSET - SNAPSHOT_BYTES + 4]
                 .try_into()
                 .ok()?,
         ) != (s0.tick as u32)

@@ -155,7 +155,7 @@ impl VegaPort {
             let a = answers_obj
                 .get_item(&qid)
                 .map_err(|e| DecisionError::Contract(format!("answer[{qid}]: {e}")))?;
-            vec.push(py_answer_to_answer(py, &a, &qid)?);
+            vec.push(py_answer_to_answer(&a, &qid)?);
         }
         Ok(vec)
     }
@@ -227,7 +227,7 @@ mod ffi_contract_tests {
             let list = pyo3::types::PyList::empty(py);
             list.append("reformular").unwrap();
             list.append("responder").unwrap();
-            let v = json_from_py(py, list.as_any()).expect("sequencia deve converter");
+            let v = json_from_py(list.as_any()).expect("sequencia deve converter");
             assert_eq!(v, serde_json::json!(["reformular", "responder"]));
         });
     }
@@ -590,7 +590,6 @@ fn json_to_py(py: Python<'_>, v: &serde_json::Value) -> PyResult<Py<PyAny>> {
 }
 
 fn py_answer_to_answer(
-    py: Python<'_>,
     a: &Bound<'_, PyAny>,
     qid: &str,
 ) -> Result<Answer, DecisionError> {
@@ -602,7 +601,7 @@ fn py_answer_to_answer(
     let unbound = get("unbound")
         .and_then(|v| v.extract::<bool>().ok())
         .unwrap_or(false);
-    let prediction_set = get("prediction_set").and_then(|v| json_from_py(py, &v));
+    let prediction_set = get("prediction_set").and_then(|v| json_from_py(&v));
     let prediction_set_len = prediction_set
         .as_ref()
         .and_then(|v| v.as_array())
@@ -616,7 +615,7 @@ fn py_answer_to_answer(
         boolean,
     );
     let abstain_reason = crate::types::derive_abstain_reason(abstain, unbound, prediction_set_len);
-    let probs = get("probs").and_then(|p| json_from_py(py, &p));
+    let probs = get("probs").and_then(|p| json_from_py(&p));
     // Confiança do readout = probabilidade da melhor opção (Eixo B: campo
     // auditável). `abstain` sem probs ⇒ None.
     let confidence = probs.as_ref().and_then(|p| {
@@ -642,7 +641,7 @@ fn py_answer_to_answer(
     })
 }
 
-fn json_from_py(py: Python<'_>, v: &Bound<'_, PyAny>) -> Option<serde_json::Value> {
+fn json_from_py(v: &Bound<'_, PyAny>) -> Option<serde_json::Value> {
     if let Ok(b) = v.extract::<bool>() {
         return Some(serde_json::Value::Bool(b));
     }
@@ -656,7 +655,7 @@ fn json_from_py(py: Python<'_>, v: &Bound<'_, PyAny>) -> Option<serde_json::Valu
         let mut map = serde_json::Map::new();
         for (k, val) in d.iter() {
             let k: String = k.extract().ok()?;
-            map.insert(k, json_from_py(py, &val)?);
+            map.insert(k, json_from_py(&val)?);
         }
         return Some(serde_json::Value::Object(map));
     }
@@ -668,7 +667,7 @@ fn json_from_py(py: Python<'_>, v: &Bound<'_, PyAny>) -> Option<serde_json::Valu
     if let Ok(iter) = v.try_iter() {
         let mut arr = Vec::new();
         for it in iter {
-            arr.push(json_from_py(py, &it.ok()?)?);
+            arr.push(json_from_py(&it.ok()?)?);
         }
         return Some(serde_json::Value::Array(arr));
     }

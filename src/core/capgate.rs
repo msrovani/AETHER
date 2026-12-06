@@ -34,11 +34,8 @@ use crate::core::system_posture::SystemPosture;
 /// Mantém os nomes `AUTH_*` para compatibilidade; a definição vive em
 /// `core::authority` (single source of truth, unificado na Wave 2).
 pub use crate::core::authority::{
-    CORROBORATED as AUTH_CORROBORATED,
-    HITL as AUTH_HITL,
-    QUARANTINE as AUTH_QUARANTINE,
-    TETHERED as AUTH_TETHERED,
-    VERIFIED as AUTH_VERIFIED,
+    CORROBORATED as AUTH_CORROBORATED, HITL as AUTH_HITL, QUARANTINE as AUTH_QUARANTINE,
+    TETHERED as AUTH_TETHERED, VERIFIED as AUTH_VERIFIED,
 };
 
 /// Capacidade concreta que uma tomada pode exercer.

@@ -44,9 +44,7 @@ use aether_engine::core::sindy_jit::SindyJit;
 use aether_engine::platform::cadence::{CadenceStats, HybridCadence};
 use aether_engine::platform::host_transducer::{HostTransducer, WAVE_CHANNELS};
 use aether_engine::platform::lan;
-use aether_engine::platform::state_bridge::{
-    FrameV2Bridge, GovernorState, S0Bridge, StateBridge,
-};
+use aether_engine::platform::state_bridge::{FrameV2Bridge, GovernorState, S0Bridge, StateBridge};
 
 /// Período nominal do ciclo (s).
 const PERIOD: Duration = Duration::from_millis(10);

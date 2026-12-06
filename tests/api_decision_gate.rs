@@ -195,7 +195,10 @@ fn act_com_certificado_verificado() {
     let bloco = aether(&resp);
     assert_eq!(bloco["reason"], "certified");
     assert_eq!(bloco["effective_authority"], 200);
-    assert_eq!(bloco["chains"], 1, "a única cadeia verificada é o certificado");
+    assert_eq!(
+        bloco["chains"], 1,
+        "a única cadeia verificada é o certificado"
+    );
     assert_eq!(bloco["posture"], "Normal");
     assert_eq!(bloco["posture_code"], 0);
     assert_eq!(bloco["latched"], false);

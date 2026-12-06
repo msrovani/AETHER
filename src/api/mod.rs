@@ -2584,7 +2584,12 @@ fn receipt_v2(
     let openssl = std::env::var("AETHER_OPENSSL_BIN").unwrap_or_else(|_| "openssl".into());
     let output = std::process::Command::new(openssl.trim())
         .args([
-            "pkeyutl", "-sign", "-rawin", "-inkey", key_path.trim(), "-in",
+            "pkeyutl",
+            "-sign",
+            "-rawin",
+            "-inkey",
+            key_path.trim(),
+            "-in",
         ])
         .arg(&data_path)
         .output()
@@ -2686,7 +2691,7 @@ fn verdict_json(
 /// Borda autenticada em [`AUTH_HITL`]: `255` é **sanção humana**, não
 /// declaração do cliente. Sem o segredo do servidor em `x-aether-hitl` a rota
 /// responde `403` com `Propose/needs_hitl` — assim nenhum cliente obtem `Act`
-/// + `effect_allowed: true` em ação irreversível só escrevendo `255` no corpo.
+/// `+ effect_allowed: true` em ação irreversível só escrevendo `255` no corpo.
 /// Abaixo de `255` a rota continua oráculo sobre o mandato declarado.
 ///
 /// Vínculo com a propriocepção (fecha o furo do formato-only): o
@@ -2731,7 +2736,7 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
     // `255` (sanção humana) exige o segredo server-side: o corpo nunca concede
     // HITL. Sem segredo configurado, ninguém passa; com segredo e sem o
     // cabeçalho correto, a resposta é `403` + `Propose/needs_hitl`.
-    if authority >= AUTH_HITL && !hitl_authorized(&lock_state(state), http_req) {
+    if authority == AUTH_HITL && !hitl_authorized(&lock_state(state), http_req) {
         return Reply::Json(
             403,
             verdict_json(
@@ -2792,10 +2797,7 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
             .degradation
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        matches!(
-            guard.mode(),
-            crate::agent::degradation::Mode::Degraded
-        )
+        matches!(guard.mode(), crate::agent::degradation::Mode::Degraded)
     };
     let (verdict, reason) = if !cert_fresh {
         (VerdictKind::Abstain, "stale_or_unknown_cert")
@@ -2857,20 +2859,20 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
         None
     };
     let reply = verdict_json(
-            verdict,
-            reason,
-            intent,
-            authority,
-            effect,
-            cert_digest.as_deref(),
-            Some(posture),
-            effect_ok,
-            capabilities_json_for(subject, posture),
-            &view.source,
-            Some(s0.tick),
-            artifact_digest.as_deref(),
-            receipt.as_deref(),
-            None,
+        verdict,
+        reason,
+        intent,
+        authority,
+        effect,
+        cert_digest.as_deref(),
+        Some(posture),
+        effect_ok,
+        capabilities_json_for(subject, posture),
+        &view.source,
+        Some(s0.tick),
+        artifact_digest.as_deref(),
+        receipt.as_deref(),
+        None,
     );
     let reply = attach_receipt_v2(
         reply,
@@ -3502,7 +3504,7 @@ fn ledger_cite(state: &Mutex<ApiState>, scope: ScopeId, text: &str) -> Option<Js
     let mut out = vec![0.0f32; query.len()];
     let mut st = lock_state(state);
     let (hit, score) = st.ledger.cue_scored(scope, &query, &mut out).ok()?;
-    if score < MIN_SCORE as f32 {
+    if score < MIN_SCORE {
         return None;
     }
     let auth = hit.authority.min(AUTHORITY_QUARANTINE);
@@ -3525,7 +3527,7 @@ fn ledger_cite(state: &Mutex<ApiState>, scope: ScopeId, text: &str) -> Option<Js
             "content",
             Json::str(format!(
                 "citado do ledger local: key={} (score {:.2}, auth {auth})",
-                hit.key.to_string(),
+                hit.key,
                 score
             )),
         ),

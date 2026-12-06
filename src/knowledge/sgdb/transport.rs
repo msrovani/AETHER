@@ -1134,8 +1134,7 @@ impl Outbox {
         if let Err(e) = std::fs::rename(&tmp, &self.path) {
             // Tenta remover o destino e renomear de novo (Windows).
             let _ = std::fs::remove_file(&self.path);
-            std::fs::rename(&tmp, &self.path)
-                .map_err(|_| SgdbError::Io(e.to_string()))?;
+            std::fs::rename(&tmp, &self.path).map_err(|_| SgdbError::Io(e.to_string()))?;
         }
         Ok(())
     }

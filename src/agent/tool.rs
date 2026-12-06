@@ -769,10 +769,8 @@ impl WorldState {
 /// Mantém os nomes `AUTHORITY_*` para compatibilidade; a definição vive em
 /// `core::authority` (single source of truth, unificado na Wave 2).
 pub use crate::core::authority::{
-    CORROBORATED as AUTHORITY_CORROBORATED,
-    HITL as AUTHORITY_HITL,
-    QUARANTINE as AUTHORITY_QUARANTINE,
-    TETHERED as AUTHORITY_TETHERED,
+    CORROBORATED as AUTHORITY_CORROBORATED, HITL as AUTHORITY_HITL,
+    QUARANTINE as AUTHORITY_QUARANTINE, TETHERED as AUTHORITY_TETHERED,
     VERIFIED as AUTHORITY_VERIFIED,
 };
 
