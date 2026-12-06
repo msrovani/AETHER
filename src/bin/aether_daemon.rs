@@ -1162,6 +1162,7 @@ fn lock_multicast_port(port: u16) -> Result<std::net::UdpSocket> {
 }
 
 fn main() -> Result<()> {
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut cfg = match parse_cli() {
         Ok(c) => c,
         Err(e) => {
