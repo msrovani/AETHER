@@ -12,10 +12,12 @@
 #![cfg(feature = "agent")]
 
 use aether_engine::agent::language::LanguagePort;
-use aether_engine::agent::llm::{LlmPort, LLM_AUTH_CAP};
-use aether_engine::agent::{
-    certify_utterance, Action, Claim, ExpertId, LanguageStyle, AUTHORITY_QUARANTINE,
-};
+use aether_engine::agent::llm::LlmPort;
+#[cfg(windows)]
+use aether_engine::agent::llm::LLM_AUTH_CAP;
+#[cfg(windows)]
+use aether_engine::agent::AUTHORITY_QUARANTINE;
+use aether_engine::agent::{certify_utterance, Action, Claim, ExpertId, LanguageStyle};
 use aether_engine::core::certificate::Provenance;
 
 fn claim() -> Claim {

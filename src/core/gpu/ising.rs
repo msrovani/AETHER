@@ -424,7 +424,37 @@ impl std::fmt::Debug for IsingSweep {
     }
 }
 
-/// Sweep avulso (cria a sessÃ£o a cada chamada: paga a compilaÃ§Ã£o do shader).
+/// Validação de forma, independente de GPU: evita que um host sem adapter
+/// reporte `Off(NoAdapter)` em vez de `InvalidShape`.
+#[cfg(feature = "gpu")]
+#[allow(clippy::too_many_arguments)]
+fn shape_ok(
+    kmat: &[f32],
+    hmat: &[f32],
+    init: &[f32],
+    c0: &[f32],
+    n: usize,
+    k: usize,
+    steps: usize,
+    out_energy: &mut [f32],
+    out_states: &mut [i32],
+) -> bool {
+    if n == 0 || n > MAX_N || k == 0 || steps == 0 {
+        return false;
+    }
+    if kmat.len() < k * n * n
+        || hmat.len() < k * n
+        || init.len() < k * n * 2
+        || c0.len() < k
+        || out_energy.len() < k
+        || out_states.len() < k * n
+    {
+        return false;
+    }
+    true
+}
+
+/// Sweep avulso (cria a sessão a cada chamada: paga a compilação do shader).
 ///
 /// Para lotes repetidos use [`IsingSweep`].
 #[cfg(feature = "gpu")]
@@ -440,6 +470,9 @@ pub fn sweep_into(
     out_energy: &mut [f32],
     out_states: &mut [i32],
 ) -> Result<(), IsingGpuError> {
+    if !shape_ok(kmat, hmat, init, c0, n, k, steps, out_energy, out_states) {
+        return Err(IsingGpuError::InvalidShape);
+    }
     IsingSweep::new()?.sweep_into(kmat, hmat, init, c0, n, k, steps, out_energy, out_states)
 }
 
@@ -458,6 +491,9 @@ pub fn sweep_into_with(
     out_energy: &mut [f32],
     out_states: &mut [i32],
 ) -> Result<(), IsingGpuError> {
+    if !force_off && !shape_ok(kmat, hmat, init, c0, n, k, steps, out_energy, out_states) {
+        return Err(IsingGpuError::InvalidShape);
+    }
     IsingSweep::with_force_off(force_off)?
         .sweep_into(kmat, hmat, init, c0, n, k, steps, out_energy, out_states)
 }
