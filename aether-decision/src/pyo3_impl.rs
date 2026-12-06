@@ -589,10 +589,7 @@ fn json_to_py(py: Python<'_>, v: &serde_json::Value) -> PyResult<Py<PyAny>> {
     }
 }
 
-fn py_answer_to_answer(
-    a: &Bound<'_, PyAny>,
-    qid: &str,
-) -> Result<Answer, DecisionError> {
+fn py_answer_to_answer(a: &Bound<'_, PyAny>, qid: &str) -> Result<Answer, DecisionError> {
     let get = |k: &str| a.get_item(k).ok();
 
     let abstain = get("abstain")

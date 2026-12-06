@@ -3527,8 +3527,7 @@ fn ledger_cite(state: &Mutex<ApiState>, scope: ScopeId, text: &str) -> Option<Js
             "content",
             Json::str(format!(
                 "citado do ledger local: key={} (score {:.2}, auth {auth})",
-                hit.key,
-                score
+                hit.key, score
             )),
         ),
         ("edge", Json::str("ledger-cite")),
