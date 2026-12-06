@@ -358,8 +358,7 @@ fn r4_http_get_rejeita_path_com_crlf_ou_espaco() {
         let goal = Goal::http_get(bad_url);
         let err = tool
             .call(&goal, &mut ctx)
-            .err()
-            .expect("path hostil deve ser Err antes de abrir socket");
+            .expect_err("path hostil deve ser Err antes de abrir socket");
         assert!(
             err.to_string().contains("anti-smuggling"),
             "{bad_url}: {err}"
@@ -391,16 +390,14 @@ fn shell_ctx() -> ToolContext {
 }
 
 fn shell_goal(argv: &[&str]) -> Goal {
-    let json = format!(
-        r#"{{"argv":{argv},"hitl_token":"gate-r3"}}"#,
-        argv = format!(
-            "[{}]",
-            argv.iter()
-                .map(|a| format!("\"{a}\""))
-                .collect::<Vec<_>>()
-                .join(",")
-        )
+    let argv_json = format!(
+        "[{}]",
+        argv.iter()
+            .map(|a| format!("\"{a}\""))
+            .collect::<Vec<_>>()
+            .join(",")
     );
+    let json = format!(r#"{{"argv":{argv_json},"hitl_token":"gate-r3"}}"#);
     let mut goal = Goal::fact("x", "shell.exec");
     goal.kind = GoalKind::Act;
     goal.relation = Some("shell.exec".into());
@@ -448,8 +445,7 @@ fn r3_shell_exec_falha_honesta_sem_claim_fake() {
             &shell_goal(&["python", "-c", "raise SystemExit(3)"]),
             &mut ctx,
         )
-        .err()
-        .expect("exit != 0 é Err honesto");
+        .expect_err("exit != 0 é Err honesto");
     assert!(err.to_string().contains("falhou"), "{err}");
 }
 
@@ -474,8 +470,7 @@ fn r3_shell_exec_timeout_mata_o_filho() {
             &shell_goal(&["python", "-c", "while True: print('x'*64)"]),
             &mut ctx,
         )
-        .err()
-        .expect("stdout acima do cap → Err, não hang");
+        .expect_err("stdout acima do cap → Err, não hang");
     assert!(
         err.to_string().contains("falhou"),
         "estouro de stdout deve ser Err honesto: {err}"

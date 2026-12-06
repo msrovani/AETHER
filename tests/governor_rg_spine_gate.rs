@@ -13,9 +13,10 @@ use rand_chacha::ChaCha8Rng;
 
 #[test]
 fn gate_s3_rg_spine_aplicado() {
-    let mut cfg = GovernorConfig::default();
-    // micro=16 (RenormalizationHierarchy exige múltiplo de 16).
-    cfg.rg = Some(RenormalizationHierarchy::new(16).expect("rg16"));
+    let cfg = GovernorConfig {
+        rg: Some(RenormalizationHierarchy::new(16).expect("rg16")),
+        ..GovernorConfig::default()
+    };
 
     let mut gov = Governor::spawn(cfg).expect("spawn");
 

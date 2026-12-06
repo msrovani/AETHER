@@ -150,7 +150,22 @@ fn openai_chat_abstem_oov_e_nao_inventa_com_ledger_de_fase() {
     let (st, resp) = request(addr, "POST", "/v1/chat/completions", chat);
     assert_eq!(st, 200, "{resp}");
     assert!(resp.contains("chat.completion"), "{resp}");
-    // Sem nada lembrado ainda: OOV trio → abstém (content_filter).
+    // Sem nada lembrado ainda: OOV trio → abstém como resposta calibrada
+    // (`stop`), não como filtro de conteúdo (F0a).
+    assert!(resp.contains("\"finish_reason\":\"stop\""), "{resp}");
+    assert!(!resp.contains("content_filter"), "{resp}");
+    assert!(resp.contains("\"abstain\":true"), "{resp}");
+    // F0a: contrato estável para engines (OJ/AetherEngine).
+    assert!(resp.contains("\"schema\":\"aether.contract/1\""), "{resp}");
+    assert!(
+        resp.contains("\"contract\":{\"schema\":\"aether.contract/1\",\"action\":\"abstain\""),
+        "{resp}"
+    );
+    // Rollback de 1 flag: legado volta a ver `content_filter`.
+    let legacy = r#"{"model":"aether-local","aether":{"legacy_finish":true},
+        "messages":[{"role":"user","content":"ola"}]}"#;
+    let (st, resp) = request(addr, "POST", "/v1/chat/completions", legacy);
+    assert_eq!(st, 200, "{resp}");
     assert!(resp.contains("content_filter"), "{resp}");
     assert!(resp.contains("\"edge\":\"trio-bus\""), "{resp}");
     assert!(resp.contains("\"verdict\":\"abstain\""), "{resp}");

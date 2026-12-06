@@ -26,7 +26,9 @@ fn j0(n: usize, seed: u64) -> Vec<f32> {
 fn gate_s5_new_basin_events() {
     let n = 16;
     let mut field = MorphogeneticField::new(n, &j0(n, 0xCA5), MorphogenesisConfig::default());
-    let spins: Vec<f32> = (0..n).map(|i| if i % 2 == 0 { 0.9 } else { -0.9 }).collect();
+    let spins: Vec<f32> = (0..n)
+        .map(|i| if i % 2 == 0 { 0.9 } else { -0.9 })
+        .collect();
     // Evolui até cristalização da bacia (densidade > 0,30, capacidade 20 frames).
     let mut steps = 0usize;
     loop {

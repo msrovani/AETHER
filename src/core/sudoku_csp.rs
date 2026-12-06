@@ -112,6 +112,9 @@ impl SudokuBoard {
 pub fn violations(board: &SudokuBoard) -> u32 {
     let n = board.shape.order;
     let box_n = board.shape.box_n();
+    if box_n == 0 {
+        return u32::MAX; // shape inválida (order ∉ {4,9}): não é tabuleiro
+    }
     let mut v = 0u32;
 
     for cell in &board.cells {
@@ -191,6 +194,9 @@ pub fn relation(shape: SudokuShape, i: usize, j: usize) -> Option<CellRelation> 
     let (ri, ci) = shape.row_col(i);
     let (rj, cj) = shape.row_col(j);
     let box_n = shape.box_n();
+    if box_n == 0 {
+        return None;
+    }
     if ri == rj {
         return Some(CellRelation::SameRow);
     }

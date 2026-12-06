@@ -451,6 +451,11 @@ impl KuramotoPhaseNode {
                         Ok(packet) => packet,
                         Err(_) => continue,
                     };
+                    // Pacote da rede é não confiável: NaN/Inf envenenariam a
+                    // fase para sempre (o rem_euclid de NaN continua NaN).
+                    if !packet_is_finite(&packet) {
+                        continue;
+                    }
                     // Eco próprio descartado (auditoria QA/M8): o pacote com o
                     // node_id local não é um peer — nem entra em rx.
                     if packet.node_id == self.cfg.node_id {
@@ -651,6 +656,11 @@ fn bump_rx_bytes(rx_bytes: &mut u32) {
     *rx_bytes = rx_bytes.checked_add(STEP).unwrap_or(0);
 }
 
+/// Pacote de rede só entra na dinâmica se todos os campos forem finitos.
+fn packet_is_finite(p: &PhasePacket) -> bool {
+    p.phase.iter().all(|v| v.is_finite()) && p.xi.iter().all(|v| v.is_finite())
+}
+
 fn validate_xi(xi: [f32; 3]) -> Result<()> {
     if xi.iter().any(|value| !value.is_finite()) {
         return Err(AetherError::Config(
@@ -843,6 +853,22 @@ mod tests {
             perturb_duration: Duration::from_millis(250),
             multicast: None,
         }
+    }
+
+    #[test]
+    fn pacote_com_nan_ou_inf_e_rejeitado() {
+        let mut p = PhasePacket {
+            timestamp_ns: 0,
+            node_id: 1,
+            phase: [0.0; 4],
+            xi: [0.0; 3],
+        };
+        assert!(packet_is_finite(&p));
+        p.phase[2] = f32::NAN;
+        assert!(!packet_is_finite(&p));
+        p.phase[2] = 0.0;
+        p.xi[0] = f32::INFINITY;
+        assert!(!packet_is_finite(&p));
     }
 
     #[test]

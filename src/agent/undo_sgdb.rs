@@ -325,18 +325,19 @@ impl SgdbUndoBackend {
         }
         let mut state = self.lock_synced();
         let prev = state.records.get(key).cloned();
-        if let Some(current) = &prev {
-            if current.snapshot.authority == AUTHORITY_HUMAN && !token_ok(&state, token) {
-                return Err(format!(
-                    "hitl: authority={} exige token",
-                    current.snapshot.authority
-                ));
-            }
-        }
         let next = Record {
             snapshot: next_of(prev.as_ref()),
             tombstone: false,
         };
+        // 255 exige token em QUALQUER lado: nem criar nem sobrescrever uma
+        // sanção humana sem o segredo.
+        let touches_human = prev
+            .as_ref()
+            .is_some_and(|r| r.snapshot.authority == AUTHORITY_HUMAN)
+            || next.snapshot.authority == AUTHORITY_HUMAN;
+        if touches_human && !token_ok(&state, token) {
+            return Err("hitl: authority=255 exige token".into());
+        }
         let line = Json::obj([
             ("op", Json::str("write")),
             ("key", Json::str(key)),
@@ -363,10 +364,15 @@ impl SgdbUndoBackend {
     /// Núcleo do `restore`: compare-and-swap contra a expectativa do diário.
     fn restore_inner(&self, key: &str, prev: &Snapshot, token: Option<&str>) -> Result<(), String> {
         let mut state = self.lock_synced();
-        if prev.authority == AUTHORITY_HUMAN && !token_ok(&state, token) {
+        let current = state.records.get(key).cloned();
+        // Restaurar um 255 antigo OU apagar um 255 corrente exige token.
+        let touches_human = prev.authority == AUTHORITY_HUMAN
+            || current
+                .as_ref()
+                .is_some_and(|r| r.snapshot.authority == AUTHORITY_HUMAN);
+        if touches_human && !token_ok(&state, token) {
             return Err("hitl: authority=255 exige token".into());
         }
-        let current = state.records.get(key).cloned();
         let expected = state.last_write.get(key).cloned();
         match (current, expected) {
             (Some(current), Some(expected))
@@ -920,7 +926,7 @@ mod tests {
         let journal = TempJournal::new("human");
         let backend = journal.backend().with_token("segredo");
         backend
-            .write_snapshot("humano", snap("aprovado", AUTHORITY_HUMAN))
+            .write_snapshot_with_token("humano", snap("aprovado", AUTHORITY_HUMAN), Some("segredo"))
             .unwrap();
 
         assert!(

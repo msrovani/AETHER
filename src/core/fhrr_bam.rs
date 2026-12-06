@@ -114,7 +114,7 @@ pub fn profile_fhrr_stage_proxy(
     visible_frac: f64,
     rounds: usize,
 ) -> (f64, f64, f64, f64, f64) {
-    let nvis = ((dim as f64) * visible_frac).round() as usize;
+    let nvis = (((dim as f64) * visible_frac).round() as usize).min(dim);
     let mut cue_re = vec![0.0f32; dim];
     let mut cue_im = vec![0.0f32; dim];
     let mut role_re = vec![0.0f32; dim * facts];

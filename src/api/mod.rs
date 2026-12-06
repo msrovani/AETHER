@@ -83,6 +83,10 @@ pub const PHASE_FLOATS: usize = 2 * PHASE_DIMS;
 /// Corpo máximo aceito (1 MiB) - acima disso a conexão é fechada com 413.
 pub const MAX_BODY: usize = 1 << 20;
 
+/// Teto de fatos vivos no ledger em memória (uma entrada ~1,3 KB no pior caso).
+/// Ao atingir, novas escritas recebem 503 em vez de crescer até o OOM.
+pub const MAX_LEDGER_ENTRIES: usize = 200_000;
+
 /// Deadline **total** de um request (todas as leituras do cabeçalho + corpo).
 /// Acima disso a conexão é fechada sem resposta (R2 — anti slow-loris).
 pub const REQUEST_DEADLINE: Duration = Duration::from_secs(30);
@@ -281,6 +285,9 @@ impl LedgerStore {
         f.write_all(text.as_bytes())?;
         f.write_all(b"\n")?;
         f.flush()?;
+        // O túmulo precisa sobreviver a queda de energia ANTES do purge em
+        // memória (o `flush` sozinho só chega ao page cache do SO).
+        f.sync_data()?;
         self.size += text.len() as u64 + 1;
         Ok(())
     }
@@ -698,18 +705,59 @@ enum Reply {
 fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     stream.set_write_timeout(Some(Duration::from_secs(10)))?;
-    // Deadline **total** do request (R2): o read-timeout de 10 s é por leitura;
-    // um cliente lento que goteja 1 byte a cada 9 s antes segurava um worker
-    // indefinidamente. Agora o request inteiro tem `REQUEST_DEADLINE`.
+    // Deadline **total** do request: o timeout de socket é por leitura; sem
+    // isso um cliente que goteja bytes segura o worker indefinidamente.
     let deadline = Instant::now() + REQUEST_DEADLINE;
     let mut reader = BufReader::new(stream.try_clone()?);
-    let mut line = String::new();
-    if reader.read_line(&mut line)? == 0 {
-        return Ok(None);
+
+    // Cabeçalho inteiro com teto global: lemos em blocos e paramos no
+    // `\r\n\r\n`. Nenhuma linha cresce sem limite (o parser manual permitia).
+    const MAX_HEAD: usize = 64 * 1024;
+    let mut head: Vec<u8> = Vec::with_capacity(1024);
+    let mut pending: Vec<u8> = Vec::new();
+    let mut scan_from = 0usize;
+    loop {
+        if let Some(pos) = head[scan_from..].windows(4).position(|w| w == b"\r\n\r\n") {
+            let end = scan_from + pos + 4;
+            pending.extend_from_slice(&head[end..]);
+            head.truncate(end);
+            break;
+        }
+        scan_from = head.len().saturating_sub(3);
+        if head.len() >= MAX_HEAD {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "cabeçalho acima do limite",
+            ));
+        }
+        if Instant::now() > deadline {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "deadline do request estourado",
+            ));
+        }
+        let mut buf = [0u8; 4096];
+        match reader.read(&mut buf) {
+            Ok(0) => return Ok(None),
+            Ok(n) => head.extend_from_slice(&buf[..n]),
+            Err(e) => return Err(e),
+        }
     }
-    let mut parts = line.split_whitespace();
-    let method = parts.next().unwrap_or_default().to_string();
-    let target = parts.next().unwrap_or("/").to_string();
+
+    // Parser HTTP/1.1 auditado (httparse): request-line + headers.
+    let mut headers = [httparse::EMPTY_HEADER; MAX_HEADERS];
+    let mut parsed = httparse::Request::new(&mut headers);
+    match parsed.parse(&head) {
+        Ok(httparse::Status::Complete(_)) => {}
+        _ => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "request HTTP inválida",
+            ))
+        }
+    }
+    let method = parsed.method.unwrap_or_default().to_string();
+    let target = parsed.path.unwrap_or("/").to_string();
     let (path, query) = match target.split_once('?') {
         Some((p, q)) => (p.to_string(), q.to_string()),
         None => (target, String::new()),
@@ -718,62 +766,35 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
     let mut content_length = 0usize;
     let mut token: Option<String> = None;
     let mut hitl: Option<String> = None;
-    let mut header_count = 0usize;
-    loop {
-        line.clear();
-        if Instant::now() > deadline {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                "deadline do request estourado",
-            ));
-        }
-        if reader.read_line(&mut line)? == 0 {
+    for h in parsed.headers.iter() {
+        if h.name.is_empty() {
             break;
         }
-        // Caps de header (R2): linha de 8 KB e 64 headers — um cliente hostil
-        // antes podia crescer a `line` sem teto (memória) e empilhar headers.
-        if line.len() > MAX_HEADER_LINE {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "linha de header acima do limite",
-            ));
-        }
-        if line == "\r\n" || line == "\n" {
-            break;
-        }
-        header_count += 1;
-        if header_count > MAX_HEADERS {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "número de headers acima do limite",
-            ));
-        }
-        if let Some((k, v)) = line.split_once(':') {
-            let v = v.trim();
-            if k.eq_ignore_ascii_case("content-length") {
-                content_length = v.parse().unwrap_or(0);
-            } else if k.eq_ignore_ascii_case("authorization") {
-                let low = v.to_ascii_lowercase();
-                token = Some(if let Some(rest) = low.strip_prefix("bearer ") {
-                    v[v.len() - rest.len()..].to_string()
-                } else {
-                    v.to_string()
-                });
-            } else if k.eq_ignore_ascii_case("x-aether-token") {
-                token = Some(v.to_string());
-            } else if k.eq_ignore_ascii_case("x-aether-hitl") {
-                hitl = Some(v.to_string());
-            }
+        let value = String::from_utf8_lossy(h.value);
+        let v = value.trim();
+        if h.name.eq_ignore_ascii_case("content-length") {
+            content_length = v.parse().unwrap_or(0);
+        } else if h.name.eq_ignore_ascii_case("authorization") {
+            let low = v.to_ascii_lowercase();
+            token = Some(if let Some(rest) = low.strip_prefix("bearer ") {
+                v[v.len() - rest.len()..].to_string()
+            } else {
+                v.to_string()
+            });
+        } else if h.name.eq_ignore_ascii_case("x-aether-token") {
+            token = Some(v.to_string());
+        } else if h.name.eq_ignore_ascii_case("x-aether-hitl") {
+            hitl = Some(v.to_string());
         }
     }
+
     let too_large = content_length > MAX_BODY;
     let mut body = Vec::new();
     if too_large {
-        // Drena até 4× o limite para o cliente conseguir ler o 413 em vez de
-        // receber reset no meio do `write_all`. Acima disso, fecha.
+        // Drena até 4× o limite para o 413 chegar antes do RST; com deadline.
         let mut scratch = [0u8; 8192];
         let mut left = content_length.min(MAX_BODY * 4);
-        while left > 0 {
+        while left > 0 && Instant::now() <= deadline {
             let want = left.min(scratch.len());
             match reader.read(&mut scratch[..want]) {
                 Ok(0) => break,
@@ -782,8 +803,33 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
             }
         }
     } else if content_length > 0 {
-        body = vec![0u8; content_length];
-        reader.read_exact(&mut body)?;
+        // O corpo pode ter chegado junto do cabeçalho no primeiro read.
+        let from_pending = pending.len().min(content_length);
+        body.extend_from_slice(&pending[..from_pending]);
+        let mut left = content_length - from_pending;
+        let mut scratch = [0u8; 8192];
+        while left > 0 {
+            if Instant::now() > deadline {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "deadline do request estourado",
+                ));
+            }
+            let want = left.min(scratch.len());
+            match reader.read(&mut scratch[..want]) {
+                Ok(0) => {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "corpo HTTP truncado",
+                    ))
+                }
+                Ok(n) => {
+                    body.extend_from_slice(&scratch[..n]);
+                    left -= n;
+                }
+                Err(e) => return Err(e),
+            }
+        }
     }
     Ok(Some(Request {
         method,
@@ -1056,12 +1102,12 @@ fn health(
 fn props(
     state: &Mutex<ApiState>,
     sgdb: &Mutex<SgdbEdge>,
-    agent: &Mutex<Option<AetherAgent>>,
+    _agent: &Mutex<Option<AetherAgent>>,
 ) -> Json {
     // Frame operacional de 32 B (identidade/regime) para a postura derivada:
     // lido **antes** do lock do estado da borda, e nunca do lock do agente.
     let (_, state_path) = frame_paths();
-    let gov_frame = std::fs::read(&state_path)
+    let gov_frame = crate::platform::state_bridge::read_shared(&state_path)
         .ok()
         .and_then(|raw| crate::platform::state_bridge::decode_state(&raw));
     let st = lock_state(state);
@@ -1152,7 +1198,7 @@ fn frame_paths() -> (PathBuf, PathBuf) {
 /// em-processo) → arquivos canônicos → nenhum. Nunca inventa zero.
 fn posture_view(state: &Mutex<ApiState>) -> PostureView {
     let (s0_path, state_path) = frame_paths();
-    let frame = std::fs::read(&state_path)
+    let frame = crate::platform::state_bridge::read_shared(&state_path)
         .ok()
         .and_then(|raw| crate::platform::state_bridge::decode_state(&raw));
     let view = if let Some(snap) = lock_state(state).bus.latest() {
@@ -1162,7 +1208,7 @@ fn posture_view(state: &Mutex<ApiState>) -> PostureView {
             source: "telemetry_bus".to_string(),
         }
     } else {
-        match std::fs::read(&s0_path)
+        match crate::platform::state_bridge::read_shared(&s0_path)
             .ok()
             .and_then(|raw| S0Snapshot::decode(&raw))
         {
@@ -1361,7 +1407,7 @@ fn publish_telemetry(state: &Mutex<ApiState>, metrics: crate::agent::AgentMetric
     let s0_path = std::env::var("AETHER_S0_PATH")
         .map(PathBuf::from)
         .unwrap_or_else(|_| crate::platform::state_bridge::default_s0_path());
-    if let Ok(raw) = std::fs::read(&s0_path) {
+    if let Ok(raw) = crate::platform::state_bridge::read_shared(&s0_path) {
         if let Some(s0) = S0Snapshot::decode(&raw) {
             snap.s0 = s0;
         }
@@ -1473,6 +1519,16 @@ fn remember(
     let record;
     {
         let mut st = lock_state(state);
+        // Teto antes de qualquer escrita (disco e memória ficam coerentes).
+        if st.ledger.len() >= MAX_LEDGER_ENTRIES {
+            return Reply::Json(
+                503,
+                error_json(
+                    "ledger_full",
+                    "ledger atingiu o teto; reinicie ou compacte antes de gravar",
+                ),
+            );
+        }
         // Rota de memória: o cliente não promove. Rota de ledger: autoridade é
         // do host local (ver doc acima) e é preservada como sempre foi.
         authority = if !memory || (requested >= AUTHORITY_HITL && hitl_authorized(&st, req)) {
@@ -1698,20 +1754,35 @@ fn cue(state: &Mutex<ApiState>, sgdb: &Mutex<SgdbEdge>, body: &[u8], bound: Opti
     let Some(query) = phases_from(doc.get("query"), PHASE_FLOATS) else {
         return bad("query ausente, ímpar ou com mais de 320 floats");
     };
-    // Fase A (lock curto): score local.
+    // Fase A (lock curto): score local. O guard morre ANTES da rede.
     let mut out = vec![0.0f32; query.len()];
     let mut result;
     let mut source = "local";
+    let needs_remote;
     {
         let mut st = lock_state(state);
         result = st.ledger.cue_scored(scope, &query, &mut out);
-        let needs_remote = !matches!(&result, Ok((_, score)) if *score >= MIN_SCORE);
-        if needs_remote {
-            // Fase B (sem lock do estado): rede SGDB. Sem hit local (ex.:
-            // processo reiniciou): reacende do SGDB e tenta de novo. O ledger
-            // textual não substitui a fase — ele a reacende.
-            let hydrated = hydrate_from_sgdb(state, sgdb, scope);
-            if hydrated > 0 {
+        needs_remote = !matches!(&result, Ok((_, score)) if *score >= MIN_SCORE);
+    }
+    if needs_remote {
+        // Fase B (sem lock do estado): rede SGDB. Sem hit local (ex.:
+        // processo reiniciou): reacende do SGDB e tenta de novo. O ledger
+        // textual não substitui a fase — ele a reacende.
+        // NUNCA tomar `lock_state` aqui: o Mutex não é reentrante.
+        let hydrated = hydrate_from_sgdb(sgdb, scope);
+        if !hydrated.is_empty() {
+            let mut st = lock_state(state);
+            let mut added = 0usize;
+            for record in hydrated {
+                if st.ledger.len() >= MAX_LEDGER_ENTRIES {
+                    break;
+                }
+                if !st.ledger.has_key(scope, record.key) {
+                    st.ledger.append(record);
+                    added += 1;
+                }
+            }
+            if added > 0 {
                 result = st.ledger.cue_scored(scope, &query, &mut out);
                 source = "sgdb";
             }
@@ -1759,39 +1830,31 @@ fn cue(state: &Mutex<ApiState>, sgdb: &Mutex<SgdbEdge>, body: &[u8], bound: Opti
 /// apenas registra o erro no shard SGDB (`/health` mostra `sgdb: error`).
 /// R9: o I/O acontece fora do lock do estado; os hits são re-anexados sob
 /// lock curto no fim.
-fn hydrate_from_sgdb(state: &Mutex<ApiState>, sgdb: &Mutex<SgdbEdge>, scope: ScopeId) -> usize {
-    let recall = {
-        let mut edge = lock_edge(sgdb);
-        let Some(client) = edge.client.as_mut() else {
-            return 0;
-        };
-        match client.recall_scope(scope, 32) {
-            Ok(hits) => Some(hits),
-            Err(_) => {
-                edge.had_error
-                    .store(true, std::sync::atomic::Ordering::Relaxed);
-                None
-            }
+fn hydrate_from_sgdb(sgdb: &Mutex<SgdbEdge>, scope: ScopeId) -> Vec<DraftRecord> {
+    let mut edge = lock_edge(sgdb);
+    let Some(client) = edge.client.as_mut() else {
+        return Vec::new();
+    };
+    match client.recall_scope(scope, 32) {
+        Ok(hits) => hits
+            .into_iter()
+            .map(|hit| DraftRecord {
+                key: hit.doc.key,
+                layer: hit.doc.layer,
+                certificate: hit.doc.certificate,
+                authority: hit.authority,
+                scope: hit.doc.scope,
+                tick: hit.doc.tick,
+                wall_ms: hit.doc.wall_ms,
+                payload: complex_to_phases(&hit.doc.payload),
+            })
+            .collect(),
+        Err(_) => {
+            edge.had_error
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            Vec::new()
         }
-    };
-    let Some(hits) = recall else {
-        return 0;
-    };
-    let count = hits.len();
-    let mut st = lock_state(state);
-    for hit in hits {
-        st.ledger.append(DraftRecord {
-            key: hit.doc.key,
-            layer: hit.doc.layer,
-            certificate: hit.doc.certificate,
-            authority: hit.authority,
-            scope: hit.doc.scope,
-            tick: hit.doc.tick,
-            wall_ms: hit.doc.wall_ms,
-            payload: complex_to_phases(&hit.doc.payload),
-        });
     }
-    count
 }
 
 /// Rota do agente: fato, SAT, QUBO, memória **ou** pipeline `steps[]`.
@@ -2872,13 +2935,19 @@ fn decision_route(state: &Mutex<ApiState>, req: &Request, bound: Option<u64>) ->
     } else {
         0
     };
+    // Só o certificado que ESTA borda observou no S0 conta como evidência.
+    let fresh_certs: Vec<String> = {
+        let st = lock_state(state);
+        st.cert_window.iter().map(|(_, d)| d.clone()).collect()
+    };
     let port = AetherDecisionPort::new(
         Some(Subject::authenticated(authority)),
         posture,
         tick,
         Arc::clone(&latch),
         hitl,
-    );
+    )
+    .with_fresh_certs(fresh_certs);
     if hitl && doc.get("reset_degradation").and_then(Json::as_bool) == Some(true) {
         port.reset_degradation();
     }
@@ -3470,16 +3539,6 @@ fn evidence_content(evidence: &Json) -> String {
         return c.to_string();
     }
     evidence.to_text()
-}
-
-fn record_cert(ledger: &ScopeLedger, scope: ScopeId, key: u128) -> Option<(f64, f64, u32)> {
-    ledger.scoped(scope).find(|r| r.key == key).map(|r| {
-        (
-            f64::from(r.certificate.energy),
-            f64::from(r.certificate.gap),
-            r.certificate.violations,
-        )
-    })
 }
 
 fn abstain(reason: &str) -> Json {

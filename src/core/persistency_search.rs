@@ -233,6 +233,8 @@ impl ExactSearch {
             let si = self.assign[i];
             if si != 0 {
                 const_fixed -= h[i] * f64::from(si);
+                // Diagonal: -½·J_ii·s_i² = -½·J_ii (s_i² = 1).
+                const_fixed -= 0.5 * j[i * n + i];
                 for k in (i + 1)..n {
                     let sk = self.assign[k];
                     if sk != 0 {

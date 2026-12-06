@@ -390,4 +390,3 @@ fn stream_de_postura_entrega_amostras_limitadas() {
     std::env::remove_var("AETHER_STATE_PATH");
     let _ = std::fs::remove_dir_all(&dir);
 }
-

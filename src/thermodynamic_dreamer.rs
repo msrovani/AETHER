@@ -523,49 +523,49 @@ impl ThermodynamicDreamer {
             let (x, rest) = w.split_at_mut(n);
             let (y, hx) = rest.split_at_mut(n);
 
-                // estado inicial: sign de ruído fraco (mesma regra do Módulo 1)
-                for v in x.iter_mut() {
-                    *v = rng.gen::<f64>() * 0.2 - 0.1;
-                }
-                for v in y.iter_mut() {
-                    *v = rng.gen::<f64>() * 0.2 - 0.1;
+            // estado inicial: sign de ruído fraco (mesma regra do Módulo 1)
+            for v in x.iter_mut() {
+                *v = rng.gen::<f64>() * 0.2 - 0.1;
+            }
+            for v in y.iter_mut() {
+                *v = rng.gen::<f64>() * 0.2 - 0.1;
+            }
+
+            for step in 0..steps {
+                let frac = step as f64 / steps as f64;
+                // Rampa acelerada: a bifurcação "abre" em 40% do percurso,
+                // deixando 60% do tempo para o relaxamento termodinâmico
+                // (sem isso o momento não se acumula e nada colapsa).
+                let a_base = a0 * (2.5 * frac).min(1.0);
+
+                // gradiente local + controle na borda do caos
+                for i in 0..n {
+                    let off = i * n;
+                    let mut acc = h[i] as f64;
+                    for kk in 0..n {
+                        acc += j[off + kk] as f64 * x[kk];
+                    }
+                    let ai = a_base * (1.0 - beta * acc.abs().tanh());
+                    let restoring = a0 - ai;
+                    hx[i] = -restoring * x[i] + c0 * acc - gamma * y[i];
                 }
 
-                for step in 0..steps {
-                    let frac = step as f64 / steps as f64;
-                    // Rampa acelerada: a bifurcação "abre" em 40% do percurso,
-                    // deixando 60% do tempo para o relaxamento termodinâmico
-                    // (sem isso o momento não se acumula e nada colapsa).
-                    let a_base = a0 * (2.5 * frac).min(1.0);
-
-                    // gradiente local + controle na borda do caos
-                    for i in 0..n {
-                        let off = i * n;
-                        let mut acc = h[i] as f64;
-                        for kk in 0..n {
-                            acc += j[off + kk] as f64 * x[kk];
-                        }
-                        let ai = a_base * (1.0 - beta * acc.abs().tanh());
-                        let restoring = a0 - ai;
-                        hx[i] = -restoring * x[i] + c0 * acc - gamma * y[i];
-                    }
-
-                    // integração semi-implícita com flutuações de Langevin
-                    for i in 0..n {
-                        y[i] += dt * hx[i] + noise_scale * normal(&mut rng);
-                    }
-                    for i in 0..n {
-                        x[i] += dt * a0 * y[i];
-                        // paredes perfeitamente inelásticas
-                        if x[i] > 1.0 {
-                            x[i] = 1.0;
-                            y[i] = 0.0;
-                        } else if x[i] < -1.0 {
-                            x[i] = -1.0;
-                            y[i] = 0.0;
-                        }
+                // integração semi-implícita com flutuações de Langevin
+                for i in 0..n {
+                    y[i] += dt * hx[i] + noise_scale * normal(&mut rng);
+                }
+                for i in 0..n {
+                    x[i] += dt * a0 * y[i];
+                    // paredes perfeitamente inelásticas
+                    if x[i] > 1.0 {
+                        x[i] = 1.0;
+                        y[i] = 0.0;
+                    } else if x[i] < -1.0 {
+                        x[i] = -1.0;
+                        y[i] = 0.0;
                     }
                 }
+            }
 
             for i in 0..n {
                 s[i] = if x[i] >= 0.0 { 1 } else { -1 };

@@ -7,10 +7,10 @@
 
 #![cfg(feature = "m1")]
 
-use aether_engine::core::koopman_sindy::{SindyEquationDiscoverer, SINDY_WINDOW};
-use aether_engine::knowledge::sgdb::ledger::{LawRecord, ORGANISM_LAW_AUTH, SgdbLedger};
-use aether_engine::knowledge::sgdb::{MockTransport, SgdbConfig};
 use aether_engine::core::knowledge_bridge_f1::ScopeId;
+use aether_engine::core::koopman_sindy::{SindyEquationDiscoverer, SINDY_WINDOW};
+use aether_engine::knowledge::sgdb::ledger::{LawRecord, SgdbLedger, ORGANISM_LAW_AUTH};
+use aether_engine::knowledge::sgdb::{MockTransport, SgdbConfig};
 
 #[test]
 fn gate_s4_sgdb_sindy_law() {

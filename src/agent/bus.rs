@@ -103,10 +103,12 @@ pub fn run_trio_turn(text: &str, opts: &TrioOpts) -> TrioTurn {
         ("context_system".into(), Json::Bool(opts.system.is_some())),
     ];
 
-    if report.is_oov() || report.goal.is_none() {
+    if report.is_oov() {
         return trio_oov(text, report.confidence, &mut fields, opts);
     }
-    let goal = report.goal.clone().unwrap();
+    let Some(goal) = report.goal.clone() else {
+        return trio_oov(text, report.confidence, &mut fields, opts);
+    };
     trio_goal(
         goal,
         report.confidence,

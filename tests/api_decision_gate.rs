@@ -134,7 +134,14 @@ fn request_h(
     (status, payload.to_string())
 }
 
-/// Spec de pergunta com certificado (a presença do digest é o certificado).
+/// S0 com o certificado `aa…` (o mesmo digest que `spec` apresenta).
+fn s0_certified(tick: u64) -> S0Snapshot {
+    let mut s0 = S0Snapshot::at(tick);
+    s0.cert_digest = [0xaa; 32];
+    s0
+}
+
+/// Spec de pergunta com certificado (o digest precisa bater com o S0).
 fn spec(intent: &str, authority: u32, extra: &str) -> String {
     let digest = "a".repeat(64);
     format!(
@@ -174,7 +181,7 @@ fn aether(resp: &serde_json::Value) -> &serde_json::Value {
 #[test]
 fn act_com_certificado_verificado() {
     let _lock = env_lock();
-    let _frames = Frames::publish(&S0Snapshot::at(7), None);
+    let _frames = Frames::publish(&s0_certified(7), None);
     let addr = start(None);
 
     let resp = decide(
@@ -188,7 +195,7 @@ fn act_com_certificado_verificado() {
     let bloco = aether(&resp);
     assert_eq!(bloco["reason"], "certified");
     assert_eq!(bloco["effective_authority"], 200);
-    assert_eq!(bloco["chains"], 2);
+    assert_eq!(bloco["chains"], 1, "a única cadeia verificada é o certificado");
     assert_eq!(bloco["posture"], "Normal");
     assert_eq!(bloco["posture_code"], 0);
     assert_eq!(bloco["latched"], false);
@@ -202,7 +209,7 @@ fn act_com_certificado_verificado() {
 #[test]
 fn cite_em_consulta_certificada() {
     let _lock = env_lock();
-    let _frames = Frames::publish(&S0Snapshot::at(8), None);
+    let _frames = Frames::publish(&s0_certified(8), None);
     let addr = start(None);
 
     let resp = decide(
@@ -219,7 +226,7 @@ fn cite_em_consulta_certificada() {
 #[test]
 fn propose_em_quarentena_de_120() {
     let _lock = env_lock();
-    let _frames = Frames::publish(&S0Snapshot::at(9), None);
+    let _frames = Frames::publish(&s0_certified(9), None);
     let addr = start(None);
 
     let resp = decide(addr, &spec("action", 120, ""), "", None);
@@ -237,7 +244,7 @@ fn propose_em_quarentena_de_120() {
 #[test]
 fn irreversivel_sem_hitl_propoe_mesmo_com_255_no_corpo() {
     let _lock = env_lock();
-    let _frames = Frames::publish(&S0Snapshot::at(10), None);
+    let _frames = Frames::publish(&s0_certified(10), None);
     let addr = start(Some(HITL));
 
     // Corpo pede 255 e efeito irreversível, sem o segredo do servidor.
@@ -285,7 +292,7 @@ fn irreversivel_sem_hitl_propoe_mesmo_com_255_no_corpo() {
 #[test]
 fn abstain_em_contradicao_aberta() {
     let _lock = env_lock();
-    let _frames = Frames::publish(&S0Snapshot::at(11), None);
+    let _frames = Frames::publish(&s0_certified(11), None);
     let addr = start(None);
 
     let resp = decide(
@@ -324,7 +331,7 @@ fn abstain_sem_contrato_s0_publicado() {
 #[test]
 fn identity_alert_vem_do_frame_de_32_bytes() {
     let _lock = env_lock();
-    let _frames = Frames::publish(&S0Snapshot::at(12), Some(0.1));
+    let _frames = Frames::publish(&s0_certified(12), Some(0.1));
     let addr = start(None);
 
     let resp = decide(
@@ -351,7 +358,7 @@ fn identity_alert_vem_do_frame_de_32_bytes() {
 #[test]
 fn latch_trava_em_tres_sinais_e_so_hitl_reabre() {
     let _lock = env_lock();
-    let _frames = Frames::publish(&S0Snapshot::at(13), None);
+    let _frames = Frames::publish(&s0_certified(13), None);
     let addr = start(Some(HITL));
     let sinal = spec(
         "action",

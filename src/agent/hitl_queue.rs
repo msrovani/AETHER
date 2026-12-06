@@ -145,10 +145,13 @@ fn parse_request(j: Json) -> Option<HitlRequest> {
             .get("from_authority")
             .and_then(|a| a.as_u64())
             .unwrap_or(96) as u8,
+        // Campo obrigatório no contrato: sem ele (ou fora de 0..=255) a linha
+        // não vira pedido de promoção máxima por acidente.
         to_authority: j
             .get("to_authority")
             .and_then(|a| a.as_u64())
-            .unwrap_or(255) as u8,
+            .and_then(|a| u8::try_from(a).ok())
+            .unwrap_or(crate::core::authority::QUARANTINE),
         subject: j
             .get("subject")
             .and_then(|s| s.as_str())

@@ -246,7 +246,7 @@ impl GoalStats {
 
 fn ranks(v: &[f32]) -> Vec<f32> {
     let mut idx: Vec<usize> = (0..v.len()).collect();
-    idx.sort_by(|&a, &b| v[a].partial_cmp(&v[b]).unwrap_or(std::cmp::Ordering::Equal));
+    idx.sort_by(|&a, &b| v[a].total_cmp(&v[b]));
     let mut r = vec![0.0f32; v.len()];
     let mut i = 0usize;
     while i < idx.len() {

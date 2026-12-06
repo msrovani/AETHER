@@ -22,7 +22,7 @@ pub use code::{
 };
 pub use fs::{resolve_sandbox_path, FsReadTool, FsWriteTool};
 pub use http::HttpGetTool;
-pub use mcp::McpCallTool;
+pub use mcp::{McpCallTool, McpListTool};
 pub use predict::{GoalProposeTool, PredictSeriesTool};
 pub use research::{
     claims_from_research_json, is_research_persist_goal, research_network_enabled,
@@ -527,6 +527,7 @@ pub fn default_tools(cfg: &AgentConfig) -> Vec<Box<dyn Tool>> {
     tools.push(Box::new(FsWriteTool::new(&cfg.world)));
     tools.push(Box::new(HttpGetTool::new(&cfg.world)));
     tools.push(Box::new(McpCallTool::new(&cfg.world)));
+    tools.push(Box::new(McpListTool::new(&cfg.world)));
     tools.push(Box::new(ShellTool::new(&cfg.world)));
     // A5 / T-NET — pesquisa no planner (rede opt-in).
     tools.push(Box::new(ResearchQueryTool));

@@ -353,7 +353,8 @@ pub fn claim_from_json(json: &Json) -> Option<Claim> {
         json.get("relation")?.as_str()?,
         json.get("value")?.as_str()?,
         confidence as f32,
-        authority as u8,
+        // Peer não confere autoridade: teto de quarentena (P2P_AUTH).
+        crate::core::authority::Authority::from_peer(authority as u8).raw(),
         expert_from_label(json.get("source")?.as_str()?)?,
         provenance_from_label(json.get("provenance")?.as_str()?)?,
     ))
@@ -682,7 +683,7 @@ pub struct Replica {
     log: Oplog,
     store: BTreeMap<(String, String), Vec<Claim>>,
     conflicts: Vec<Conflict>,
-    seen: BTreeSet<(String, u64)>,
+    seen: BTreeSet<(String, u64, String)>,
     vclock: VClock,
 }
 
@@ -713,7 +714,9 @@ impl Replica {
         let own: Vec<DeltaEntry> = replica.log.entries().to_vec();
         let mut report = ApplyReport::default();
         for entry in own {
-            replica.seen.insert((replica.node.clone(), entry.seq));
+            replica
+                .seen
+                .insert((replica.node.clone(), entry.seq, entry.hash.clone()));
             replica.absorb(&entry, &mut report);
             replica
                 .vclock
@@ -805,7 +808,8 @@ impl Replica {
     pub fn remember(&mut self, scope: &str, claim: &Claim) -> Result<DeltaEntry, P2pError> {
         let entry = self.log.append(scope, claim)?;
         let node = self.node.clone();
-        self.seen.insert((node.clone(), entry.seq));
+        self.seen
+            .insert((node.clone(), entry.seq, entry.hash.clone()));
         let mut report = ApplyReport::default();
         self.absorb(&entry, &mut report);
         self.vclock.observe(node.as_str(), entry.seq);
@@ -827,7 +831,12 @@ impl Replica {
         delta.verify()?;
         let mut report = ApplyReport::default();
         for entry in &delta.entries {
-            if !self.seen.insert((delta.node.clone(), entry.seq)) {
+            // Inclui o hash: um peer não pode "queimar" (node, seq) legítimo
+            // com uma entrada forjada e suprimir a evidência verdadeira.
+            if !self
+                .seen
+                .insert((delta.node.clone(), entry.seq, entry.hash.clone()))
+            {
                 report.idempotent += 1;
                 continue;
             }

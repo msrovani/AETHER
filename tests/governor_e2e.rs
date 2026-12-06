@@ -8,6 +8,12 @@
 
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::Mutex;
+
+/// Os dois testes sobem processos do governador que compartilham os caminhos
+/// default de S0/estado no temp; sem serialização um `rename` do outro falha
+/// com `NotFound`. O lock mantém a suíte determinística.
+static E2E_LOCK: Mutex<()> = Mutex::new(());
 
 use aether_engine::platform::state_bridge::{
     crc32_ieee, decode_state, read_state_file, STATE_BYTES, STATE_CRC_SPAN,
@@ -27,6 +33,7 @@ fn unique_path(tag: &str) -> PathBuf {
 
 #[test]
 fn headless_1s_publica_frame_32b_com_crc_valido() {
+    let _guard = E2E_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let path = unique_path("headless");
     let _ = std::fs::remove_file(&path);
 
@@ -106,6 +113,7 @@ fn headless_1s_publica_frame_32b_com_crc_valido() {
 
 #[test]
 fn headless_com_lan_nao_quebra_e_reporta_peers() {
+    let _guard = E2E_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let path = unique_path("lan");
     let _ = std::fs::remove_file(&path);
 

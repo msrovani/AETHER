@@ -180,7 +180,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for v in [
             &mut sym, &mut pre, &mut pers, &mut dec, &mut solve, &mut bsb, &mut rep,
         ] {
-            v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            v.sort_by(f64::total_cmp);
         }
         sym_min.push(sym[0]);
         sym_med.push(sym[sym.len() / 2]);

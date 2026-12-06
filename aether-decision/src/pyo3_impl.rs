@@ -410,6 +410,7 @@ import sys; print('[G1] cache instalado:', _c.stats(), flush=True)",
 
 /// Fingerprint do motor para o cache de respostas (G1, camada 2): muda o
 /// checkpoint ou o corpus → cache invalidado. Barato: sizes+mtimes.
+#[allow(dead_code)]
 fn engine_fingerprint(cfg: &EngineConfig) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -636,6 +637,8 @@ fn py_answer_to_answer(
         conformal_set: prediction_set,
         // `readout="ttt"` nao tem `abstain`/`prediction_set`; traz `cv_accuracy`.
         cv_accuracy: get("cv_accuracy").and_then(|v| v.extract::<f64>().ok()),
+        // AETHER port preenche `aether` fora do pyo3; aqui fica None.
+        aether: None,
     })
 }
 

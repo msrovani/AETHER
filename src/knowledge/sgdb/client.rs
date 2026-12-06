@@ -846,7 +846,12 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].doc.payload, rec.payload);
         assert_eq!(hits[0].doc.certificate, rec.certificate);
-        assert_eq!(hits[0].authority, 200);
+        // Texto não assinado não preserva 200: a autoridade volta capada ao
+        // teto aprendido (server-authored; 200/255 exigem metadata assinada).
+        assert_eq!(
+            hits[0].authority,
+            crate::core::authority::Authority::from_untrusted_text(200).raw()
+        );
         assert!(hits[0].storage_key.is_some());
     }
 
@@ -868,7 +873,11 @@ mod tests {
         let ev = client.evidence(scope, "", 3);
         assert_eq!(ev.len(), 1);
         assert_eq!(ev[0].source, EvidenceSource::Ledger);
-        assert_eq!(ev[0].authority, 255);
+        // 255 no texto não é sanção humana: teto de texto não assinado.
+        assert_eq!(
+            ev[0].authority,
+            crate::core::authority::Authority::from_untrusted_text(255).raw()
+        );
         assert!(ev[0].score > 0.0);
     }
 

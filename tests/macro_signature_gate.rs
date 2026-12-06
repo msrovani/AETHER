@@ -26,8 +26,8 @@ fn gate_s5_collision_rate() {
     let mut sigs = Vec::new();
     for t in 0..10i32 {
         let mut f = vec![0.0f32; 64];
-        for i in 0..64 {
-            f[i] = 0.4 + 0.008 * t as f32 * (1.0 + (i % 5) as f32);
+        for (i, slot) in f.iter_mut().enumerate() {
+            *slot = 0.4 + 0.008 * t as f32 * (1.0 + (i % 5) as f32);
         }
         rg.forward(&f).expect("forward");
         sigs.push(rg.macro_signature());

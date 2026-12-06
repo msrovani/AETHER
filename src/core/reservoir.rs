@@ -374,9 +374,13 @@ impl RidgeReadout {
             a[i * d + i] += ridge;
         }
         // Jitter progressivo: Cholesky falha se a matriz não for SPD.
+        // `cholesky_solve` fatora `a` in place; guardamos a matriz original
+        // para que cada retry parta dela (não do L parcial da falha).
+        let base = a.clone();
         let mut jitter = 0.0f64;
         for _ in 0..6 {
             if jitter > 0.0 {
+                a.copy_from_slice(&base);
                 for i in 0..d {
                     a[i * d + i] += jitter;
                 }
@@ -844,7 +848,12 @@ pub fn evaluate(
     start: usize,
     len: usize,
 ) -> Result<(f32, f64)> {
-    if start + len + 1 > series.len() {
+    let Some(end) = start.checked_add(len).and_then(|e| e.checked_add(1)) else {
+        return Err(AetherError::Config(
+            "evaluate: janela de teste invalida".into(),
+        ));
+    };
+    if len == 0 || end > series.len() {
         return Err(AetherError::Config(
             "evaluate: janela de teste invalida".into(),
         ));

@@ -118,8 +118,7 @@ impl TelemetrySnapshot {
 
     /// Registra/atualiza uma tomada por rótulo (ordem estável: 1ª inserção).
     pub fn push_tomada(&mut self, lite: TomadaStatusLite) {
-        if let Some(slot) = self
-            .tomadas[..self.tomadas_len.min(TOMADA_CAP)]
+        if let Some(slot) = self.tomadas[..self.tomadas_len.min(TOMADA_CAP)]
             .iter_mut()
             .find(|t| t.tomada == lite.tomada)
         {

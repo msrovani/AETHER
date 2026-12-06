@@ -618,6 +618,13 @@ impl ScopeLedger {
     pub fn scoped_len(&self, scope: ScopeId) -> usize {
         self.by_scope.get(&scope).map_or(0, Vec::len)
     }
+
+    /// Já existe um fato com esta chave no escopo? (índice, sem varrer tudo)
+    pub fn has_key(&self, scope: ScopeId, key: u128) -> bool {
+        self.by_scope
+            .get(&scope)
+            .is_some_and(|v| v.iter().any(|&i| self.entries[i].key == key))
+    }
 }
 
 impl ScopeLedger {
@@ -687,18 +694,6 @@ impl ScopeLedger {
             .flatten()
             .map(move |&i| &self.entries[i])
     }
-
-    /// Interpreta o payload como pares complexos intercalados (`re, im`).
-    ///
-    /// Aloca: só é chamado no `T1`/`T2` (nunca no caminho quente) e evita
-    /// `unsafe` para reinterpretar bytes — o crate inteiro é `deny(unsafe_code)`.
-    fn payload_phases(record: &DraftRecord) -> Vec<f32> {
-        record
-            .payload
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-            .collect()
-    }
 }
 
 impl KnowledgeSource for ScopeLedger {
@@ -746,8 +741,10 @@ impl ScopeLedger {
         let mut consulted = 0usize;
         for &idx in indices {
             let record = &self.entries[idx];
-            let phases = Self::payload_phases(record);
-            if phases.is_empty() || phases.len() != query.len() {
+            let payload = &record.payload;
+            // f32 complexos intercalados (re,im) contra a query complexa.
+            // Sem `Vec` intermediário: antes cada candidato alocava um buffer.
+            if payload.is_empty() || Some(payload.len()) != query.len().checked_mul(4) {
                 continue;
             }
             consulted += 1;
@@ -755,8 +752,9 @@ impl ScopeLedger {
             let mut re = 0.0f64;
             let mut na = 0.0f64;
             let mut nb = 0.0f64;
-            for (a, b) in phases.chunks_exact(2).zip(query.chunks_exact(2)) {
-                let (ar, ai) = (f64::from(a[0]), f64::from(a[1]));
+            for (a, b) in payload.chunks_exact(8).zip(query.chunks_exact(2)) {
+                let ar = f64::from(f32::from_le_bytes([a[0], a[1], a[2], a[3]]));
+                let ai = f64::from(f32::from_le_bytes([a[4], a[5], a[6], a[7]]));
                 let (br, bi) = (f64::from(b[0]), f64::from(b[1]));
                 re += ar * br + ai * bi;
                 na += ar * ar + ai * ai;
@@ -778,11 +776,12 @@ impl ScopeLedger {
             return Err(BridgeError::EmptyScope);
         };
         let record = &self.entries[idx];
-        let phases = Self::payload_phases(record);
-        if out.len() < phases.len() {
+        if out.len() < record.payload.len() / 4 {
             return Err(BridgeError::BufTooSmall);
         }
-        out[..phases.len()].copy_from_slice(&phases);
+        for (dst, src) in out.iter_mut().zip(record.payload.chunks_exact(4)) {
+            *dst = f32::from_le_bytes([src[0], src[1], src[2], src[3]]);
+        }
         Ok((
             CueHit {
                 key: record.key,

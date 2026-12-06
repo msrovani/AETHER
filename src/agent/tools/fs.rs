@@ -38,31 +38,35 @@ pub fn resolve_sandbox_path(root: &Path, rel: &str) -> Result<PathBuf, ToolError
         std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf())
     });
     let joined = root.join(raw);
-    if let Ok(canon) = std::fs::canonicalize(&joined) {
-        if !canon.starts_with(&root) {
-            return Err(ToolError::Precondition(
-                "path escapa da sandbox (symlink)".into(),
-            ));
-        }
-        return Ok(canon);
-    }
-    // Arquivo ainda não existe: validar o pai canônico.
-    if let Some(parent) = joined.parent() {
-        if parent.exists() {
-            let parent_canon = std::fs::canonicalize(parent)
-                .map_err(|e| ToolError::Precondition(format!("sandbox pai inválido: {e}")))?;
-            if !parent_canon.starts_with(&root) {
+    // Canonicaliza o ancestral existente mais próximo. Um symlink no meio
+    // (`a -> fora`, alvo `a/b/c`) não pode escapar só porque `a/b` não existe.
+    let mut probe: &Path = &joined;
+    let mut rest: Vec<&std::ffi::OsStr> = Vec::new();
+    loop {
+        if let Ok(canon) = std::fs::canonicalize(probe) {
+            if !canon.starts_with(&root) {
                 return Err(ToolError::Precondition(
-                    "path escapa da sandbox (pai)".into(),
+                    "path escapa da sandbox (symlink)".into(),
                 ));
             }
-            return Ok(parent_canon.join(joined.file_name().unwrap_or_default()));
+            let mut out = canon;
+            for &part in rest.iter().rev() {
+                out.push(part);
+            }
+            return Ok(out);
+        }
+        match (probe.file_name(), probe.parent()) {
+            (Some(name), Some(parent)) => {
+                rest.push(name);
+                probe = parent;
+            }
+            _ => {
+                return Err(ToolError::Precondition(
+                    "sandbox sem ancestral existente".into(),
+                ))
+            }
         }
     }
-    if !joined.starts_with(&root) {
-        return Err(ToolError::Precondition("path escapa da sandbox".into()));
-    }
-    Ok(joined)
 }
 
 /// `fs.read`

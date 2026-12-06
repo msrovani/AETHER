@@ -333,6 +333,14 @@ DB único = neural-sgdb).
   top-down RG como hipótese de arco (sem claim antes de gate).
 - **Gate/objetivo:** 0 false-act; geração no certificado (backend/custo/auth);
   gates L2/L3 verdes em artefato versionado; PT coerente com fonte.
+- **LLM é borda, não motor (F1):** o modelo de linguagem entra como **tomada
+  opt-in** (`T-LLM`, `AETHER_LLM=1` + sidecar `AETHER_LLM_CMD`), como tier de
+  reescrita ancorada depois do escriba Gemma e antes do template — nunca como
+  a peça que decide. A saída passa pelo mesmo juíz P2 (slots + `fonte=`),
+  autoridade fica em quarentena e o `finish_reason` de abstenção é `stop`, não
+  `content_filter` (`aether.legacy_finish=true` restaura o sinal antigo).
+  Motivo: trocar o motor por next-token devolveria a alucinação que a escada
+  P existe para eliminar.
 
 ## 6. Objetivos (mensuráveis, por item)
 

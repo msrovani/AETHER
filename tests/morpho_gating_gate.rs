@@ -110,13 +110,18 @@ fn gate_s1_gating_zero_alloc() {
     let g = vec![0.5f32; n];
 
     // warmup
-    field.try_evolve_topology(0.5, &spins, 0.05).expect("warmup");
+    field
+        .try_evolve_topology(0.5, &spins, 0.05)
+        .expect("warmup");
 
     let (_, allocs) = count_allocs(|| {
         field.set_fast_g(&g).expect("set_fast_g");
         field.try_evolve_topology(0.5, &spins, 0.05).expect("step");
     });
-    assert_eq!(allocs, 0, "Fast-J Gating alocou {allocs} vezes (deve ser 0)");
+    assert_eq!(
+        allocs, 0,
+        "Fast-J Gating alocou {allocs} vezes (deve ser 0)"
+    );
 
     let (_, allocs2) = count_allocs(|| {
         field.fast_g_from_wave(&[]);

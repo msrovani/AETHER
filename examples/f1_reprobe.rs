@@ -125,7 +125,7 @@ fn main() {
         last = Some(r);
     }
     let mut sorted = lat.clone();
-    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    sorted.sort_by(f64::total_cmp);
 
     // 4. contrato por resposta (F1-1/F1-2/F1-3).
     let resp = match last {

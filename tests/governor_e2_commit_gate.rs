@@ -6,9 +6,7 @@
 #![cfg(feature = "m1")]
 
 use aether_engine::core::active_inference::EmaActuator;
-use aether_engine::core::aether_governor::{
-    Governor, GovernorConfig, ReflexEvent, LATENT_DIM,
-};
+use aether_engine::core::aether_governor::{Governor, GovernorConfig, ReflexEvent, LATENT_DIM};
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 

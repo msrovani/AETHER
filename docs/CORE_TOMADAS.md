@@ -80,10 +80,11 @@ escada de produto, estado.
 | ID | Nome | Contrato | Disjuntor | Escada | Estado |
 |---|---|---|---|---|---|
 | **T-NL-OUT** | `LanguagePort::generate` + juíz P2 | claims → `CertifiedUtterance` | sem evidência → Empty; falso settled | P1–P2 | **vivo (P2)**; escriba Gemma opt-in `AETHER_SCRIBE` (`gemma_scribe.rs`, sentinela ∧ escriba) |
+| **T-LLM** | `LlmPort` (`llm.rs`) + sidecar `AETHER_LLM_CMD` | claims + contexto → prosa → juíz P2 | off por default; P2 rejeitou → template; timeout → `llm_rejected`; auth ≤ quarentena | P3 | **vivo opt-in** (`AETHER_LLM=1`); tier de reescrita ancorada depois do escriba e antes do template; nunca o motor |
 | **T-CODE** | `code.*` …/lm/eval + `shell.exec` | Goal→sandbox→verify/patch; T3; shell HITL | falso merge; G-A4; auth≤120; shell never default | K0–K8 | **vivo K1–K8** (`agent_coder_gate`) |
 | **T-FS** | `fs.read` / `fs.write` | path relativo → bytes sob `sandbox_root` | traversal / escape | A4 | **vivo** (`tests/agent_safety_gate`) |
 | **T-HTTP** | `http.get` | URL → body/claim; GET only | host fora allowlist; POST | A4 | **vivo** (fetch opt-in) |
-| **T-MCP** | `mcp.call` | nome allowlist → `ToolOutcome` | nome fora; args inválidos | A4 | **vivo** (proxy tipado) |
+| **T-MCP** | `mcp.call` / `mcp.list` | `servidor.tool` allowlist → `ToolOutcome` | nome fora; args inválidos; timeout+kill; servidor não declarado | A4 | **vivo** (proxy tipado por default; cliente JSON-RPC real com `--features mcp` + `AETHER_MCP=1` + `AETHER_MCP_SERVERS`) |
 | **T-TTS** | `TtsPort` | só `CertifiedUtterance` → speak/beep | abstain → “não sei”; sem fato inventado | S0–S2 | **vivo stub** |
 | **T-UI** | hub / API | Action → tela/SSE | — | produto hub | **vivo** |
 

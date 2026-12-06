@@ -269,6 +269,9 @@ pub struct WaveInterferenceBlock {
     /// F2 (Sprint C): `true` se o último `dispatch` gravou `scratch.spec_in`
     /// (válido até o próximo `compute_spectral_entropy`).
     spec_in_valid: bool,
+    /// `L` da entrada que produziu `scratch.spec_in` (o cache só vale para a
+    /// mesma largura; o `fft_len` sozinho não distingue 5 de 7 amostras).
+    spec_in_len: usize,
 }
 
 impl fmt::Debug for WaveInterferenceBlock {
@@ -345,6 +348,7 @@ impl WaveInterferenceBlock {
             wave_spectrum: Array2::<Complex32>::zeros((c_out, modes)),
             last_bins: 0,
             spec_in_valid: false,
+            spec_in_len: 0,
         };
         // Pré-aquecimento: planos + buffers + scratch ficam prontos antes do
         // primeiro quadro.
@@ -481,6 +485,7 @@ impl WaveInterferenceBlock {
         // F2 (Sprint C): o espectro gravado é reusável por
         // `compute_spectral_entropy` na mesma janela (sem segundo FFT).
         self.spec_in_valid = true;
+        self.spec_in_len = l;
 
         // 3) Truncamento modal + contração sobre C_in:
         //    Y[o,k] = sum_c R_phi[o,c,k] * U[c,k], k < min(modes, nb).
@@ -635,7 +640,7 @@ impl WaveInterferenceBlock {
 
         // F2 (Sprint C): reusa o espectro do `forward` (`dispatch`) desta
         // janela — sem segundo FFT. A leitura é só a redução (sem alocação).
-        if self.spec_in_valid && self.scratch.len == n {
+        if self.spec_in_valid && self.scratch.len == n && self.spec_in_len == l {
             self.spec_in_valid = false;
             let spec = self.scratch.spec_in.view();
             return Ok(self.entropy_from_spec(spec, nb));

@@ -159,7 +159,10 @@ fn f4_gate_t0_ao_sgdb_sem_perda_e_sem_vazamento() {
         fusion.quadrant,
         aether_engine::core::knowledge_fusion::Quadrant::UnvettedAmbiguous
     );
-    assert_eq!(decision, aether_engine::core::certificate::Decision::Abstain);
+    assert_eq!(
+        decision,
+        aether_engine::core::certificate::Decision::Abstain
+    );
 
     // ------------------------------------------------------------------
     // 5. cue_into reacende a fase a partir do banco.

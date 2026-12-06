@@ -34,7 +34,7 @@ fn g_law_aceita_lei_com_held_out_mdl_e_sem_lww() {
         x = nx;
         v = nv;
     }
-    let residual = sindy.fit_window().expect("fit") as f64;
+    let residual = sindy.fit_window().expect("fit");
     assert!(residual.is_finite(), "resíduo não finito");
 
     // --------------------------------------------------------- held-out
@@ -88,7 +88,7 @@ fn g_law_aceita_lei_com_held_out_mdl_e_sem_lww() {
     bad.held_out_err = LAW_HELD_OUT_MAX_ERR;
     assert_eq!(bad.accept(), Err(LawReject::HeldOut));
     let mut bloated = cand;
-    bloated.active_terms = (cand.samples * 4) as u32; // modelo maior que os dados
+    bloated.active_terms = cand.samples * 4; // modelo maior que os dados
     assert_eq!(bloated.accept(), Err(LawReject::Mdl));
 
     // --------------------------------------------------- não-regressão

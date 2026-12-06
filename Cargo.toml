@@ -70,7 +70,7 @@ m8 = ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "sgdb"]
 # Borda externa HTTP/JSON (T2) para apps de IA Ã¢â‚¬â€ OpenAI-compat e llama.cpp.
 # Sem dependÃƒÂªncia nova: HTTP/1.1 mÃƒÂ­nimo sobre std::net.
 # Inclui o sink durÃƒÂ¡vel do neural-sgdb e o agente (rota /v1/aether/agent).
-api = ["m1", "sgdb", "agent"]
+api = ["m1", "sgdb", "agent", "dep:httparse"]
 # Dashboard Windows de metricas (egui). Opt-in; nao entra no default.
 dashboard = ["dep:eframe", "dep:egui", "dep:serde", "dep:serde_json", "m4", "agent"]
 # FASE 5 (hardware extremus): JIT Cranelift para termos SINDy ativos e pinning
@@ -151,6 +151,8 @@ eframe = { version = "0.29", optional = true, default-features = true }
 egui = { version = "0.29", optional = true }
 serde = { version = "1", optional = true, features = ["derive"] }
 serde_json = { version = "1", optional = true }
+# Parser HTTP/1.1 auditado da borda (feature `api`): substitui o parser manual.
+httparse = { version = "1", optional = true }
 # GPU (opcional, fora do default). Versao fixada na cache local do registro.
 wgpu = { version = "22", optional = true }
 bytemuck = { version = "1", optional = true }

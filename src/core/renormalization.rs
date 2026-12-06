@@ -97,7 +97,11 @@ impl RenormalizationHierarchy {
 
     /// Fixa o objetivo persistente da camada Macro (fase em radianos).
     pub fn set_goal(&mut self, phase: f32) {
-        self.goal = Some(wrap(phase));
+        // `wrap(NaN) = NaN` contaminaria micro_phase/macro_order no forward,
+        // que só valida o campo de entrada. Objetivo não finito é ignorado.
+        if phase.is_finite() {
+            self.goal = Some(wrap(phase));
+        }
     }
 
     /// Objetivo atual, se houver.

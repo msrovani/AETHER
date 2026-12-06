@@ -11,8 +11,8 @@ use aether_engine::core::self_field::SelfField;
 fn hierarchy(tag: f32, shift: f32) -> RenormalizationHierarchy {
     let mut rg = RenormalizationHierarchy::new(64).expect("rg64");
     let mut f = vec![0.0f32; 64];
-    for i in 0..64 {
-        f[i] = 0.5 + 0.3 * tag * ((i % 7) as f32).sin() + shift;
+    for (i, slot) in f.iter_mut().enumerate() {
+        *slot = 0.5 + 0.3 * tag * ((i % 7) as f32).sin() + shift;
     }
     rg.forward(&f).expect("forward");
     rg

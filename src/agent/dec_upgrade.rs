@@ -695,16 +695,33 @@ pub fn cutover_promote(state: &mut DecUpgradeState) -> Result<(), String> {
 
     ensure_profile_dirs()?;
     // active → previous (se existir)
-    if Path::new(ACTIVE_LOCK).exists() {
+    let had_active = Path::new(ACTIVE_LOCK).exists();
+    if had_active {
         let _ = fs::remove_dir_all(".vega/profiles/previous");
         fs::rename(".vega/profiles/active", ".vega/profiles/previous")
             .map_err(|e| format!("backup active→previous: {e}"))?;
     }
     // candidate → active
     if Path::new(CANDIDATE_LOCK).exists() || Path::new(".vega/profiles/candidate").exists() {
-        let _ = fs::remove_dir_all(".vega/profiles/active");
-        fs::rename(".vega/profiles/candidate", ".vega/profiles/active")
-            .map_err(|e| format!("promote candidate→active: {e}"))?;
+        // `active` restante (sem lock) vira backup reversível, nunca é apagado
+        // antes do rename do candidate.
+        let stash = ".vega/profiles/active.promote_bak";
+        let leftover = Path::new(".vega/profiles/active").exists();
+        if leftover {
+            let _ = fs::remove_dir_all(stash);
+            fs::rename(".vega/profiles/active", stash).map_err(|e| format!("stash active: {e}"))?;
+        }
+        if let Err(e) = fs::rename(".vega/profiles/candidate", ".vega/profiles/active") {
+            // Rollback: devolve o active anterior em vez de deixar o produto
+            // sem banco ativo.
+            if leftover {
+                let _ = fs::rename(stash, ".vega/profiles/active");
+            } else if had_active {
+                let _ = fs::rename(".vega/profiles/previous", ".vega/profiles/active");
+            }
+            return Err(format!("promote candidate→active: {e}"));
+        }
+        let _ = fs::remove_dir_all(stash);
     } else {
         // Sem filesystem candidate (dry-run): grava lock sintético active.
         write_synthetic_active_lock(state)?;
@@ -733,8 +750,11 @@ pub fn revert_previous(state: &mut DecUpgradeState) -> Result<(), String> {
         let _ = fs::remove_dir_all(".vega/profiles/active.bak_failed");
         let _ = fs::rename(".vega/profiles/active", ".vega/profiles/active.bak_failed");
     }
-    fs::rename(".vega/profiles/previous", ".vega/profiles/active")
-        .map_err(|e| format!("revert previous→active: {e}"))?;
+    if let Err(e) = fs::rename(".vega/profiles/previous", ".vega/profiles/active") {
+        // Devolve o active que estava em uso; nunca deixa o produto sem banco.
+        let _ = fs::rename(".vega/profiles/active.bak_failed", ".vega/profiles/active");
+        return Err(format!("revert previous→active: {e}"));
+    }
     state.phase = DecUpgradePhase::Active;
     state.product_bank = "active".into();
     state.fallback_armed = false;

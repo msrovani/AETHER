@@ -1,7 +1,8 @@
 //! F5 T4 — `/v1/aether/decision`: o mesmo contrato do `DecisionPort` pela borda HTTP.
 //!
 //! O app externo recebe o schema tipado do crate e a degradação honesta do
-//! `StubPort`; não há atalho para o Python e nenhuma chamada externa por default.
+//! port AETHER (`Abstain` sem evidência); não há atalho para o Python e
+//! nenhuma chamada externa por default.
 
 #![cfg(feature = "api")]
 
@@ -57,6 +58,15 @@ fn json_of(body: &str) -> Json {
 
 #[test]
 fn decision_abstém_com_schema_do_crate_sem_engine() {
+    // Sem contrato S0 publicado: postura desconhecida é `None` (degradação
+    // honesta), não um `Normal` herdado de arquivo deixado por outro teste.
+    let _env_lock = aether_engine::test_env::env_test_lock();
+    let empty =
+        std::env::temp_dir().join(format!("aether_api_decision_empty_{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&empty);
+    std::env::set_var("AETHER_S0_DIR", &empty);
+    std::env::set_var("AETHER_S0_PATH", empty.join("none.bin"));
+    std::env::set_var("AETHER_STATE_PATH", empty.join("none_state.bin"));
     let addr = start();
     let (status, payload) = request(
         addr,
@@ -80,13 +90,24 @@ fn decision_abstém_com_schema_do_crate_sem_engine() {
             .get("abstain_reason")
             .and_then(Json::as_str)
             .unwrap_or(""),
-        "engine_unavailable",
+        "unknown",
         "{payload}"
+    );
+    // O port real (não o StubPort) assina o bloco: sem certificado, só abstém.
+    let block = passou.get("aether").expect("bloco aether");
+    assert_eq!(
+        block.get("verdict").and_then(Json::as_str),
+        Some("Abstain"),
+        "{payload}"
+    );
+    assert!(
+        block.get("posture").is_none(),
+        "sem S0 não há postura assinada: {payload}"
     );
     let meta = doc.get("meta").expect("meta");
     assert_eq!(
         meta.get("engine").and_then(Json::as_str).unwrap_or(""),
-        "stub",
+        "aether-gate/1",
         "{payload}"
     );
     assert_eq!(meta.get("degraded").and_then(Json::as_bool), Some(true));

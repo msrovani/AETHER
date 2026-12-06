@@ -113,7 +113,13 @@ impl Certificate {
             energy,
             gap: if gap.is_finite() { gap.max(0.0) } else { 0.0 },
             violations,
-            consensus: consensus.clamp(0.0, 1.0),
+            // `clamp` propaga NaN; consensus é uma fração medida, então NaN
+            // (sem medição) vira 0 em vez de contaminar confidence().
+            consensus: if consensus.is_finite() {
+                consensus.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
             provenance,
         }
     }

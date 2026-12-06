@@ -170,9 +170,73 @@ pub fn default_state_path() -> PathBuf {
     shared_dir().join("aether_state.bin")
 }
 
+/// Lê um contrato publicado pelo próprio usuário.
+///
+/// O diretório compartilhado pode ser 1777 (`/dev/shm`): rejeita symlink e,
+/// no Unix, arquivo de outro dono (CRC-32 não é MAC). O publicador é o mesmo
+/// usuário do processo cognitivo.
+pub fn read_shared(path: &Path) -> std::io::Result<Vec<u8>> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "contrato compartilhado: symlink ou não-arquivo",
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let me = fs::metadata(std::env::current_exe()?)?.uid();
+        if meta.uid() != me {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "contrato compartilhado de outro usuário",
+            ));
+        }
+    }
+    fs::read(path)
+}
+
+/// Nome de temporário imprevisível por instância/processo.
+///
+/// O diretório compartilhado pode ser 1777 (`/dev/shm`): um `.tmp` fixo era
+/// alvo de symlink de outro usuário local. O nonce torna o caminho impossível
+/// de pré-criar, e [`create_tmp`] nunca segue link.
+fn unique_tmp(dest: &Path, file: &str) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    dest.with_file_name(format!("{file}.{}.{nanos:x}.{seq}.tmp", std::process::id()))
+}
+
+/// Cria o temporário **sem seguir symlink** e sem sobrescrever arquivo alheio.
+fn create_tmp(path: &Path) -> std::io::Result<fs::File> {
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
+        Ok(f) => Ok(f),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            // Órfão do mesmo caminho não previsível: remove o link/arquivo e
+            // recria. `remove_file` apaga o link, nunca o alvo.
+            fs::remove_file(path)?;
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(path)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// Lê e valida o frame de um caminho.
 pub fn read_state_file(path: &Path) -> Result<GovernorState> {
-    let raw = fs::read(path).map_err(AetherError::Io)?;
+    let raw = read_shared(path).map_err(AetherError::Io)?;
     decode_state(&raw).ok_or_else(|| {
         AetherError::Config(format!(
             "state bridge: {} nao tem {} bytes ou CRC-32 invalido",
@@ -201,7 +265,7 @@ impl StateBridge {
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or_else(|| AetherError::Config("state bridge: caminho sem nome".into()))?;
-        let tmp = dest.with_file_name(format!("{file}.tmp"));
+        let tmp = unique_tmp(&dest, file);
         Ok(Self {
             dest,
             tmp,
@@ -243,7 +307,10 @@ impl StateBridge {
     /// Grava imediatamente (buffer + `rename` atômico).
     pub fn write_now(&mut self, state: &GovernorState) -> Result<()> {
         self.buf = state.encode();
-        fs::write(&self.tmp, self.buf).map_err(AetherError::Io)?;
+        let mut f = create_tmp(&self.tmp).map_err(AetherError::Io)?;
+        f.write_all(&self.buf).map_err(AetherError::Io)?;
+        f.sync_all().map_err(AetherError::Io)?;
+        drop(f);
         // `rename` substitui o destino de forma atômica (MoveFileEx no Windows).
         fs::rename(&self.tmp, &self.dest).map_err(AetherError::Io)?;
         self.last_write = Some(Instant::now());
@@ -268,7 +335,7 @@ pub fn default_s0_path() -> PathBuf {
 
 /// Lê e valida o frame de 80 B do contrato `S0Snapshot v1`.
 pub fn read_s0_file(path: &Path) -> Result<S0Snapshot> {
-    let raw = fs::read(path).map_err(AetherError::Io)?;
+    let raw = read_shared(path).map_err(AetherError::Io)?;
     S0Snapshot::decode(&raw).ok_or_else(|| {
         AetherError::Config(format!(
             "s0 bridge: {} nao tem {} bytes, magic/version/CRC invalidos",
@@ -302,7 +369,7 @@ impl S0Bridge {
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or_else(|| AetherError::Config("s0 bridge: caminho sem nome".into()))?;
-        let tmp = dest.with_file_name(format!("{file}.tmp"));
+        let tmp = unique_tmp(&dest, file);
         Ok(Self {
             dest,
             tmp,
@@ -344,7 +411,10 @@ impl S0Bridge {
     /// Grava imediatamente (buffer + `rename` atômico).
     pub fn write_now(&mut self, snapshot: &S0Snapshot) -> Result<()> {
         self.buf = snapshot.encode();
-        fs::write(&self.tmp, self.buf).map_err(AetherError::Io)?;
+        let mut f = create_tmp(&self.tmp).map_err(AetherError::Io)?;
+        f.write_all(&self.buf).map_err(AetherError::Io)?;
+        f.sync_all().map_err(AetherError::Io)?;
+        drop(f);
         fs::rename(&self.tmp, &self.dest).map_err(AetherError::Io)?;
         self.last_write = Some(Instant::now());
         self.writes += 1;
@@ -402,7 +472,7 @@ impl FrameV2Bridge {
             .map(|v| v.trim() != "0")
             .unwrap_or(true);
         Ok(Self {
-            tmp: dest.with_file_name(format!("{file}.tmp")),
+            tmp: unique_tmp(&dest, file),
             dest,
             buf: [0u8; FRAME_V2_BYTES],
             enabled,
@@ -476,7 +546,7 @@ impl FrameV2Bridge {
         self.buf = Self::encode(s0, state);
         // fsync do temporário antes do rename: quando `AETHER_S0_DIR` não é
         // tmpfs, o rename sozinho não garante durabilidade em queda de energia.
-        let mut handle = fs::File::create(&self.tmp).map_err(AetherError::Io)?;
+        let mut handle = create_tmp(&self.tmp).map_err(AetherError::Io)?;
         handle.write_all(&self.buf).map_err(AetherError::Io)?;
         handle.sync_all().map_err(AetherError::Io)?;
         drop(handle);
@@ -564,6 +634,22 @@ mod tests {
         assert!(bridge.maybe_write(&sample()).expect("write 2"));
         assert_eq!(bridge.writes(), 2);
         let _ = fs::remove_file(&path);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_shared_rejeita_symlink() {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir().join(format!("aether_shared_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let real = dir.join("real.bin");
+        fs::write(&real, [0u8; 32]).unwrap();
+        assert!(read_shared(&real).is_ok());
+        let link = dir.join("link.bin");
+        symlink(&real, &link).unwrap();
+        assert!(read_shared(&link).is_err(), "symlink não é contrato");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     fn s0() -> S0Snapshot {

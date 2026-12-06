@@ -1156,6 +1156,9 @@ impl RoofDualWorkspace {
         let mut c = 0.0;
         for i in 0..n {
             c += h[i];
+            // `H = -½ sᵀJs - hᵀs`: a diagonal contribui -½·J_ii (s_i² = 1),
+            // constante que a rede de fluxo (que só tem termos i≠j) não vê.
+            c -= 0.5 * j[i * n + i];
             let mut row = 0.0;
             for k in 0..n {
                 if k != i {

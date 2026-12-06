@@ -5,6 +5,7 @@
 //! *o que usar* para um `Goal`, com orçamento, risco e rollback.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use crate::core::knowledge_bridge_f1::ScopeId;
@@ -23,6 +24,18 @@ use super::tool::{
 use super::tools::default_tools;
 use super::{Action, AgentConfig, Claim, ExpertId, Feedback, WorldPolicy};
 use crate::core::certificate::Provenance;
+
+/// Id de transação único para o pedido HITL.
+///
+/// Goals da CLI nascem com `id = 0`; reutilizar 0 faria uma única decisão
+/// marcar todos os pedidos futuros como resolvidos (e a fila os apagaria).
+fn request_id(goal: &Goal) -> u64 {
+    if goal.id != 0 {
+        return goal.id;
+    }
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 
 /// Resultado de um goal.
 #[derive(Clone, Debug)]
@@ -259,7 +272,7 @@ impl ToolAgent {
                 max_steps: goal.budget.max_steps.clamp(1, 16),
                 ..goal.budget
             },
-            goal.id,
+            request_id(goal),
         );
         let (success, action, steps, last, rationale) = self.run_goal(goal, &state, &mut ctx);
         self.finish(
@@ -620,19 +633,17 @@ impl Tool for VerifyTool {
     }
 
     fn call(&mut self, _goal: &Goal, ctx: &mut ToolContext) -> Result<ToolOutcome, ToolError> {
-        let has_claim = !ctx.claims.is_empty();
-        let valid = ctx
-            .certificates
-            .iter()
-            .find(|cert| cert.violations == 0 && cert.energy.is_finite())
-            .copied();
-        let has_cert = valid.is_some();
-        if has_claim && has_cert {
-            // Evidência física: claims de solver cobertas por certificado viram
-            // fatos verificados (autorizam `memory.write` em 200).
-            if let Some(cert) = valid {
-                let facts: Vec<(String, String, String)> = ctx
-                    .claims
+        // Só vale o par emitido pela MESMA chamada de tool: um certificado de
+        // outra instância não cobre este claim.
+        let certified = ctx.certified.clone();
+        let valid = certified
+            .as_ref()
+            .map(|(cert, _)| *cert)
+            .filter(|cert| cert.violations == 0 && cert.energy.is_finite());
+        let has_claim = certified.as_ref().is_some_and(|(_, c)| !c.is_empty());
+        if has_claim && valid.is_some() {
+            if let (Some(cert), Some((_, claims))) = (valid, certified) {
+                let facts: Vec<(String, String, String)> = claims
                     .iter()
                     .filter(|claim| matches!(claim.source, ExpertId::Logic | ExpertId::Solver))
                     .map(|claim| {
@@ -668,17 +679,13 @@ impl Tool for VerifyTool {
                     Provenance::Observed,
                 )],
                 confidence: 1.0,
-                detail: format!(
-                    "verificado: {} claim(s), {} certificado(s)",
-                    ctx.claims.len(),
-                    ctx.certificates.len()
-                ),
+                detail: "verificado: par (certificado, claims) da mesma tool".to_string(),
                 ..ToolOutcome::default()
             })
         } else {
             Ok(ToolOutcome::empty(format!(
-                "sem evidência: claims={}, certs={}",
-                ctx.claims.len(),
+                "sem evidência vinculada: claims_no_par={}, certs={}",
+                certified.as_ref().map_or(0, |(_, c)| c.len()),
                 ctx.certificates.len()
             )))
         }

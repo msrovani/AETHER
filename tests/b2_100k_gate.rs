@@ -66,7 +66,7 @@ fn find_capacity_shard(cands: &[&str], min_n: usize) -> Option<(PathBuf, PathBuf
         if !idx.exists() {
             continue;
         }
-        let mut bank = match HvBank::load(bin, &idx) {
+        let bank = match HvBank::load(bin, &idx) {
             Ok(b) => b,
             Err(_) => continue,
         };

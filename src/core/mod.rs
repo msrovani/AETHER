@@ -98,6 +98,7 @@ pub mod s0_snapshot;
 pub mod system_posture;
 
 // Tomada 1 ∩ 4 — política server-authored de capacidades (`CapGate`).
+pub mod authority;
 pub mod capgate;
 
 // Tomada 4 — veredito 2D da borda (`Act | Cite | Propose | Abstain`).

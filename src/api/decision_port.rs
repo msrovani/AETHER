@@ -73,8 +73,7 @@ use aether_decision::{
 use serde_json::Value;
 
 use crate::agent::degradation::{DegradationLatch, DegradationSignal, Mode};
-use crate::agent::provenance::{corroborate, Witness, MIN_INDEPENDENT_CHAINS};
-use crate::agent::{Action, ExpertId};
+use crate::agent::Action;
 use crate::core::canonical::{digest_hex, CanonicalHasher};
 use crate::core::capgate::{
     CapGate, Effect, Subject, AUTH_CORROBORATED, AUTH_HITL, AUTH_QUARANTINE, AUTH_TETHERED,
@@ -105,6 +104,9 @@ pub struct AetherDecisionPort {
     latch: Arc<Mutex<DegradationLatch>>,
     /// O segredo HITL do servidor foi apresentado neste request?
     hitl: bool,
+    /// `cert_digest` que o servidor observou no S0 (hex). Só eles contam como
+    /// certificado; o corpo nunca declara evidência sozinho.
+    fresh_certs: std::collections::HashSet<String>,
 }
 
 impl AetherDecisionPort {
@@ -122,7 +124,14 @@ impl AetherDecisionPort {
             tick: tick.unwrap_or(0),
             latch,
             hitl,
+            fresh_certs: std::collections::HashSet::new(),
         }
+    }
+
+    /// Certificados S0 que o servidor viu (a autoridade deles é server-side).
+    pub fn with_fresh_certs(mut self, certs: impl IntoIterator<Item = String>) -> Self {
+        self.fresh_certs = certs.into_iter().collect();
+        self
     }
 
     /// Reabre o latch — só com o segredo HITL apresentado. `false` = recusado.
@@ -150,7 +159,13 @@ impl AetherDecisionPort {
         // Pergunta que não é objeto cai no spec vazio (sem certificado →
         // abstém); nunca vira erro de contrato do lote inteiro.
         let spec = QuestionSpec::parse(raw).unwrap_or_else(QuestionSpec::empty);
-        let (chains, effective) = self.effective_authority(&spec);
+        // Certificado só vale se o servidor o viu no S0; o corpo declara no
+        // máximo um digest, nunca a evidência.
+        let has_cert = spec
+            .cert_digest
+            .as_deref()
+            .is_some_and(|d| self.fresh_certs.contains(d));
+        let (chains, effective) = self.effective_authority(&spec, has_cert);
         let (mut verdict, mut reason) = match self.posture {
             None => (Verdict::Abstain, VerdictReason::NoEvidence),
             Some(posture) => {
@@ -159,7 +174,7 @@ impl AetherDecisionPort {
                     authority: effective,
                     effect: spec.effect,
                     violations: spec.violations,
-                    has_certificate: spec.has_certificate,
+                    has_certificate: has_cert,
                     livelock_streak: if latched {
                         crate::core::verdict::LATCH_STREAK
                     } else {
@@ -198,7 +213,7 @@ impl AetherDecisionPort {
             self.tick,
             effective,
         );
-        let missing = missing_evidence(reason, effective, spec.effect, spec.chains);
+        let missing = missing_evidence(reason, effective, spec.effect, chains);
         let block = AetherDecision {
             verdict: verdict.as_str().to_string(),
             reason: reason.as_str().to_string(),
@@ -221,25 +236,21 @@ impl AetherDecisionPort {
         answer_for(question, verdict, reason, block)
     }
 
-    /// Autoridade efetiva da evidência: corroboração obrigatória em 128.
-    fn effective_authority(&self, spec: &QuestionSpec) -> (usize, u8) {
-        let witnesses = witnesses(&spec.subject, &spec.relation, spec.chains);
-        let corroboration = corroborate(spec.declared_authority, &witnesses);
-        let mut effective = corroboration.authority;
-        if spec.declared_authority >= AUTH_CORROBORATED
-            && corroboration.chains < MIN_INDEPENDENT_CHAINS
-        {
-            // 128 declarado sem cadeias disjuntas: quarentena aprendida.
-            effective = AUTH_TETHERED;
-        }
+    /// Autoridade efetiva: só o certificado S0 verificado sustenta 200.
+    ///
+    /// Nada é fabricado a partir do corpo: sem certificado fresco o teto é o
+    /// aprendido (120); com ele, o teto é 200 (255 continua exclusivo HITL).
+    fn effective_authority(&self, spec: &QuestionSpec, has_cert: bool) -> (usize, u8) {
         if self.hitl {
-            // O segredo do servidor é a sanção: eleva ao topo da escada.
-            effective = AUTH_HITL;
-        } else if effective > AUTH_VERIFIED {
-            // 255 é canal humano, nunca campo do corpo: sem HITL o teto é 200.
-            effective = AUTH_VERIFIED;
+            return (usize::from(has_cert), AUTH_HITL);
         }
-        (corroboration.chains, effective)
+        let chains = usize::from(has_cert);
+        let effective = if has_cert {
+            spec.declared_authority.min(AUTH_VERIFIED)
+        } else {
+            spec.declared_authority.min(AUTH_TETHERED)
+        };
+        (chains, effective)
     }
 }
 
@@ -312,25 +323,6 @@ const fn from_action(action: Action) -> Verdict {
     }
 }
 
-/// Cadeias declaradas viram testemunhas reais: sonda única + inferências em
-/// raízes distintas (cadeias repetidas colapsam em `provenance`).
-fn witnesses(subject: &str, relation: &str, chains: usize) -> Vec<Witness> {
-    let mut out = Vec::with_capacity(chains.min(8));
-    if chains == 0 {
-        return out;
-    }
-    out.push(Witness::probe(subject, relation));
-    for i in 1..chains.min(8) {
-        out.push(Witness::inference(
-            ExpertId::Memory,
-            0x1000 + i as u64,
-            subject,
-            relation,
-        ));
-    }
-    out
-}
-
 fn effect_name(effect: Effect) -> &'static str {
     match effect {
         Effect::Reversible => "reversible",
@@ -363,7 +355,7 @@ fn missing_evidence(
     match reason {
         VerdictReason::NoEvidence => {
             out.push("cert_digest".into());
-            if chains < MIN_INDEPENDENT_CHAINS {
+            if chains == 0 {
                 out.push("evidence_chains".into());
             }
         }
@@ -481,8 +473,6 @@ struct QuestionSpec {
     declared_authority: u8,
     violations: u32,
     self_field_err: f32,
-    chains: usize,
-    has_certificate: bool,
     cert_digest: Option<String>,
     signal: Option<DegradationSignal>,
 }
@@ -498,8 +488,6 @@ impl QuestionSpec {
             declared_authority: 0,
             violations: 0,
             self_field_err: 0.0,
-            chains: 0,
-            has_certificate: false,
             cert_digest: None,
             signal: None,
         }
@@ -512,15 +500,6 @@ impl QuestionSpec {
         let text = |key: &str| raw.get(key).and_then(Value::as_str).map(str::to_string);
         let cert_digest = text("cert_digest")
             .filter(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()));
-        let has_certificate = raw
-            .get("certified")
-            .and_then(Value::as_bool)
-            .unwrap_or(cert_digest.is_some());
-        let chains = raw
-            .get("evidence_chains")
-            .and_then(Value::as_u64)
-            .map(|n| n.min(8) as usize)
-            .unwrap_or(usize::from(has_certificate));
         let intent = text("intent")
             .or_else(|| text("kind"))
             .as_deref()
@@ -556,8 +535,6 @@ impl QuestionSpec {
             declared_authority,
             violations,
             self_field_err,
-            chains,
-            has_certificate,
             cert_digest,
             signal,
         })
@@ -581,7 +558,8 @@ mod tests {
                 Some(42),
                 Arc::clone(&latch),
                 hitl,
-            ),
+            )
+            .with_fresh_certs(["a".repeat(64)]),
             latch,
         )
     }
@@ -648,18 +626,20 @@ mod tests {
     }
 
     #[test]
-    fn cento_e_vinte_e_oito_sem_duas_cadeias_cai_para_120() {
+    fn sem_certificado_fresco_cai_para_120() {
         let (p, _) = port(Some(SystemPosture::Normal), false);
         let mut spec = act_spec();
         spec["authority"] = json!(128);
-        spec["evidence_chains"] = json!(1);
+        // Digest que o servidor NÃO observou no S0: não é certificado.
+        spec["cert_digest"] = json!("b".repeat(64));
+        spec["evidence_chains"] = json!(2);
         let a = one(&p, spec);
-        assert_eq!(a.choice.as_deref(), Some("Propose"));
+        assert_eq!(a.choice.as_deref(), Some("Abstain"));
         let bloco = a.aether.unwrap();
         assert_eq!(bloco.declared_authority, 128);
         assert_eq!(bloco.effective_authority, AUTH_TETHERED);
-        assert_eq!(bloco.chains, 1);
-        assert_eq!(bloco.reason, "quarantined");
+        assert_eq!(bloco.chains, 0, "corpo não fabrica cadeia");
+        assert_eq!(bloco.reason, "no_evidence");
     }
 
     #[test]

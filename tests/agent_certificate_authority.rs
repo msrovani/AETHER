@@ -142,15 +142,14 @@ fn gate_certificado_promove_memory_write_para_200() {
     let backend = Backend::new();
     let mut ctx = ctx_with(&backend);
 
-    // Evidência do solver no blackboard.
-    ctx.claims.push(solver_claim());
-    ctx.certificates.push(EngineCertificate::new(
-        0.0,
-        1.0,
-        0,
-        1.0,
-        Provenance::Observed,
-    ));
+    // Evidência do solver no blackboard (blackboard + par vinculado da mesma tool).
+    let solver = solver_claim();
+    let cert = EngineCertificate::new(0.0, 1.0, 0, 1.0, Provenance::Observed);
+    ctx.claims.push(solver.clone());
+    ctx.certificates.push(cert);
+    // Contrato do executor: o certificado só vale quando vinculado aos claims
+    // emitidos pela MESMA chamada de tool (anti-confusão de origem).
+    ctx.certified = Some((cert, vec![solver]));
 
     // `verify` confirma o certificado e registra o fato verificado.
     let mut verify = VerifyTool;
@@ -198,14 +197,12 @@ fn gate_sem_certificado_fica_em_quarentena() {
 fn gate_certificado_com_violacao_nao_promove() {
     let backend = Backend::new();
     let mut ctx = ctx_with(&backend);
-    ctx.claims.push(solver_claim());
-    ctx.certificates.push(EngineCertificate::new(
-        0.0,
-        1.0,
-        3,
-        1.0,
-        Provenance::Observed,
-    ));
+    let solver = solver_claim();
+    let invalid = EngineCertificate::new(0.0, 1.0, 3, 1.0, Provenance::Observed);
+    ctx.claims.push(solver.clone());
+    ctx.certificates.push(invalid);
+    // Par vinculado presente, mas o certificado é inválido (violations > 0).
+    ctx.certified = Some((invalid, vec![solver]));
 
     let mut verify = VerifyTool;
     verify

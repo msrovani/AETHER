@@ -62,7 +62,7 @@ fn main() {
     }
     eprintln!("calls_ms[0..20]={calls:?}");
     let mut steady = calls[1..].to_vec();
-    steady.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    steady.sort_by(f64::total_cmp);
     let fixed_p50 = steady[steady.len() / 2];
     eprintln!("custo_fixo_p50_ms={fixed_p50:.3}");
 
@@ -75,7 +75,7 @@ fn main() {
         for _ in 0..3 {
             cpu_ms.push(timed(|| fft_batch_cpu(&input, n, batch)));
         }
-        cpu_ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        cpu_ms.sort_by(f64::total_cmp);
 
         // warmup GPU (device+pipeline) descartado.
         let _ = fft_batch_gpu(&input, n, batch, false);
@@ -83,7 +83,7 @@ fn main() {
         for _ in 0..5 {
             gpu_ms.push(timed(|| fft_batch_gpu(&input, n, batch, false)));
         }
-        gpu_ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        gpu_ms.sort_by(f64::total_cmp);
 
         let cpu = cpu_ms[0];
         let gpu = gpu_ms[0];

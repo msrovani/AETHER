@@ -138,6 +138,11 @@ impl HvBank {
     /// Top-k por menor Hamming; `out` pré-alocado `(dist, key)`.
     /// T16: constrói o LSH sob demanda (`ensure_lsh`) antes do caminho rápido.
     pub fn top_k_into(&mut self, q: &[u64], k: usize, out: &mut [(u32, u128)]) -> usize {
+        // Dimensão errada: sem LSH o `hamming` truncaria em silêncio e com LSH
+        // `q[word]` indexaria fora. Recusa explícita em vez de resultado falso.
+        if self.words == 0 || q.len() != self.words {
+            return 0;
+        }
         self.ensure_lsh();
         let k = k.min(out.len()).min(self.count());
         if k == 0 {

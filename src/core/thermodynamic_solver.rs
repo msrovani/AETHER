@@ -254,13 +254,20 @@ impl ThermodynamicIsingSolver {
                 "solver com batch ou n igual a zero".into(),
             ));
         }
+        // `steps + 1` é a largura do trace: em release (overflow-checks=false)
+        // o wrap faria a checagem de shape passar e o laço indexar fora.
+        let Some(trace_cols) = steps.checked_add(1) else {
+            return Err(AetherError::Config(
+                "solver: steps + 1 estourou usize".into(),
+            ));
+        };
 
         // --- validação de formas (sem alocar no caminho feliz) ---
         check_shape2(land.h.shape(), batch, n)?;
         check_shape3(land.j.shape(), batch, n)?;
         check_shape2(out.states.shape(), batch, n)?;
         check_shape2(out.initial_states.shape(), batch, n)?;
-        check_shape2(out.energy_trace.shape(), batch, steps + 1)?;
+        check_shape2(out.energy_trace.shape(), batch, trace_cols)?;
         if out.best_energy.len() != batch {
             return Err(AetherError::shape(vec![batch], vec![out.best_energy.len()]));
         }
@@ -389,7 +396,7 @@ impl ThermodynamicIsingSolver {
                     &mut g_all[s_off..s_off + n],
                     &mut gt_all[s_off..s_off + n],
                     &mut init_all[s_off..s_off + n],
-                    &mut trace_all[t_off..t_off + steps + 1],
+                    &mut trace_all[t_off..t_off + trace_cols],
                     &mut state_all[s_off..s_off + n],
                 );
                 out.best_energy[b] = best;
@@ -407,7 +414,7 @@ impl ThermodynamicIsingSolver {
         let g_c = split_chunks(g_all, threads, batch, n);
         let gt_c = split_chunks(gt_all, threads, batch, n);
         let init_c = split_chunks(init_all, threads, batch, n);
-        let trc_c = split_chunks(trace_all, threads, batch, steps + 1);
+        let trc_c = split_chunks(trace_all, threads, batch, trace_cols);
         let stat_c = split_chunks(state_all, threads, batch, n);
         let be_c = split_chunks(be_all, threads, batch, 1);
         // Consome os Vecs em trava, montando um `BatchChunks` por thread —

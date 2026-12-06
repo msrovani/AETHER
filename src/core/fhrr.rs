@@ -319,9 +319,19 @@ impl FhrrStore {
             self.fact_cos.push(cp);
             self.fact_sin.push(sp);
             let base = t * self.dim;
+            const TAU: f32 = std::f32::consts::TAU;
             for j in 0..self.dim {
-                let th = entity[j] + relation[j] + value[j];
-                let (s, c) = th.sin_cos();
+                // Cada fase é reduzida antes da soma: três valores finitos
+                // próximos de f32::MAX somavam para inf e sin_cos(inf) = NaN,
+                // envenenando todos os traços.
+                let th = entity[j].rem_euclid(TAU)
+                    + relation[j].rem_euclid(TAU)
+                    + value[j].rem_euclid(TAU);
+                let (s, c) = if th.is_finite() {
+                    th.sin_cos()
+                } else {
+                    (0.0, 1.0)
+                };
                 self.trace_re[base + j] += c * cp - s * sp;
                 self.trace_im[base + j] += s * cp + c * sp;
             }

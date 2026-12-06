@@ -258,8 +258,12 @@ impl<const D: usize> BamHolographicStore<D> {
         self.unbind_into(best_k, sc);
 
         // 3. Similaridade com todos os valores (`pmaddwd`).
-        let unit = (32767i32 >> self.shift) as f32;
-        let norm = 1.0 / (D as f32 * self.traces as f32 * (unit * 0.25 / 16.0) * Q12_ONE);
+        // `32767 >> shift` zerava em shift >= 15 (acc >= 2^26) e `norm` virava
+        // `inf`. A escala correta é fracionária: 32767 / 2^shift.
+        let unit = 32767.0f64 / (1u64 << self.shift) as f64;
+        let norm = (1.0
+            / (D as f64 * self.traces as f64 * (unit * 0.25 / 16.0) * f64::from(Q12_ONE)))
+            as f32;
         let mut best_v = 0usize;
         let mut best_sim = f32::NEG_INFINITY;
         let mut second = f32::NEG_INFINITY;

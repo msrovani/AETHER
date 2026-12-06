@@ -442,7 +442,7 @@ pub fn cleanup_phase(cue: &Phases, book: &[BVec], sims: &mut [f32; N_ENT]) -> Cl
     let mut best = 0usize;
     let mut best_sim = f32::NEG_INFINITY;
     let mut second = f32::NEG_INFINITY;
-    for (i, atom) in book.iter().enumerate() {
+    for (i, atom) in book.iter().take(sims.len()).enumerate() {
         let s = tri_sim(cue, atom.as_slice());
         sims[i] = s;
         if s > best_sim {
@@ -481,7 +481,7 @@ pub fn cleanup_complex(
     let mut best = 0usize;
     let mut best_sim = f32::NEG_INFINITY;
     let mut second = f32::NEG_INFINITY;
-    for (i, atom) in book.iter().enumerate() {
+    for (i, atom) in book.iter().take(sims.len()).enumerate() {
         let mut acc = 0i32;
         for j in 0..D {
             acc += cr[j] as i32 * atom.re[j] as i32 + ci[j] as i32 * atom.im[j] as i32;

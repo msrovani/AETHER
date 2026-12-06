@@ -719,16 +719,31 @@ fn run_cargo_capture(args: &[&str], timeout: Duration, shared: &Shared) -> Resul
     wait_cmd_full(cmd, timeout, shared, "cargo")
 }
 
+/// Drena um pipe em thread própria: o filho não pode encher o buffer do SO
+/// enquanto o pai só faz `try_wait` (deadlock clássico de `wait_with_pipes`).
+fn drain_pipe<R: std::io::Read + Send + 'static>(
+    pipe: Option<R>,
+) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut out = String::new();
+        if let Some(mut p) = pipe {
+            let _ = p.read_to_string(&mut out);
+        }
+        out
+    })
+}
+
 fn wait_cmd_full(
     mut cmd: Command,
     timeout: Duration,
     shared: &Shared,
     label: &str,
 ) -> Result<String, String> {
-    use std::io::Read;
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("falha ao spawn {label}: {e}"))?;
+    let mut hout = Some(drain_pipe(child.stdout.take()));
+    let mut herr = Some(drain_pipe(child.stderr.take()));
     let start = Instant::now();
     loop {
         if shared.cancel.load(Ordering::SeqCst) {
@@ -738,14 +753,8 @@ fn wait_cmd_full(
         }
         match child.try_wait() {
             Ok(Some(status)) => {
-                let mut out = String::new();
-                let mut err = String::new();
-                if let Some(ref mut s) = child.stdout {
-                    let _ = s.read_to_string(&mut out);
-                }
-                if let Some(ref mut s) = child.stderr {
-                    let _ = s.read_to_string(&mut err);
-                }
+                let out = hout.take().and_then(|h| h.join().ok()).unwrap_or_default();
+                let err = herr.take().and_then(|h| h.join().ok()).unwrap_or_default();
                 let combined = format!("{out}\n{err}");
                 if status.success() {
                     return Ok(combined);

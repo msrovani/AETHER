@@ -3,7 +3,7 @@
 //! `sample_into` escreve num buffer já alocado. Os contadores do SO ficam no
 //! estado do transdutor, não no caminho de retorno.
 
-#![allow(unsafe_code)]
+#![allow(unsafe_code)] // FFI do Windows (QPC, GetSystemTimes, etc.); buffers válidos, retornos checados, deltas saturantes.
 
 use crate::error::{AetherError, Result};
 use crate::transducer_io::{TransducerIo, FIELD_DIM};

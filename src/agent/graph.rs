@@ -589,9 +589,7 @@ mod edge_tests {
     fn aresta_grava_e_assina_deterministico() {
         let mut g = GraphEdgeStore::new();
         let scope = ScopeId::new(1, 0, 1);
-        let out = g
-            .insert(scope, edge("a", "b", "causa", 1))
-            .expect("insert");
+        let out = g.insert(scope, edge("a", "b", "causa", 1)).expect("insert");
         assert!(out.recorded());
         assert!(out.contradicts().is_none());
         assert_eq!(g.len(), 1);
@@ -614,7 +612,10 @@ mod edge_tests {
         assert_eq!(claim.relation, "contradicts");
         assert_eq!(claim.authority, GRAPH_AUTH);
         // Tick igual é aceito (mesma causalidade reafirmada).
-        assert!(g.insert(scope, edge("a", "b", "causa", 5)).expect("3").recorded());
+        assert!(g
+            .insert(scope, edge("a", "b", "causa", 5))
+            .expect("3")
+            .recorded());
     }
 
     #[test]
@@ -624,7 +625,9 @@ mod edge_tests {
         let b = ScopeId::new(2, 0, 1);
         g.insert(a, edge("a", "b", "causa", 5)).expect("a");
         assert!(
-            g.insert(b, edge("a", "b", "causa", 3)).expect("b").recorded(),
+            g.insert(b, edge("a", "b", "causa", 3))
+                .expect("b")
+                .recorded(),
             "escopo diferente tem causalidade própria"
         );
         assert_eq!(g.counters(), (0, 0));
@@ -651,7 +654,9 @@ mod edge_tests {
     fn schema_break_rejeita_texto_livre() {
         let mut g = GraphEdgeStore::new();
         let scope = ScopeId::new(1, 0, 1);
-        assert!(g.insert(scope, edge("frase com espaço", "b", "r", 1)).is_err());
+        assert!(g
+            .insert(scope, edge("frase com espaço", "b", "r", 1))
+            .is_err());
         assert!(g.insert(scope, edge("a", "b", "r com !", 1)).is_err());
         assert_eq!(g.len(), 0);
     }

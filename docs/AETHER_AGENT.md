@@ -54,6 +54,21 @@ Cada especialista devolve `ExpertOutput { claims, confidence, certificate,
 detail }`. A coerência não vê "texto gerado": vê **afirmações tipadas** com
 autoridade e proveniência.
 
+## Borda de linguagem e MCP (F1/F2)
+
+O trio `run_trio_turn` (`bus.rs`) é o fio único de todo turno de chat. As duas
+peças novas ficam **na borda**, com opt-in declarado e rollback de 1 env:
+
+| Peça | Como liga | O que muda | Rollback |
+|---|---|---|---|
+| **T-LLM** (`llm.rs`) | `AETHER_LLM=1` + `AETHER_LLM_CMD` (sidecar, JSON em stdin, texto puro em stdout) | `trio_goal`/`trio_oov` tentam prosa ancorada nas claims: escriba → **LLM** → template, sempre com o juíz P2 na frente (`fonte=` + slots). Autoridade travada em quarentena. | remover `AETHER_LLM` |
+| **T-MCP real** (`mcp_client.rs`, feature `mcp`) | `--features mcp` + `AETHER_MCP=1` + `AETHER_MCP_SERVERS="nome=cmd;…"` | `mcp.call` resolve `servidor.tool` e executa JSON-RPC 2.0 sobre stdio (`initialize`/`tools/list`/`tools/call`), timeout+kill, args derivados do `inputSchema`, auditoria `scope=`/`trace=`; `mcp.list` descobre tools. | não passar `--features mcp` ou remover `AETHER_MCP` |
+
+Allowlist dupla: `policy.mcp_allow` ∪ `AETHER_MCP_ALLOW`. Servidor não
+declarado ou tool fora da lista **não abrem transporte** — cai no proxy
+tipado do P1. O `system`/histórico do chat alimentam só o T-LLM; o parser e a
+autoridade continuam vendo apenas o texto do usuário.
+
 ## Especialistas
 
 | Especialista | Base no motor | Tarefa | Aprendizado |

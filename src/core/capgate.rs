@@ -29,16 +29,17 @@
 
 use crate::core::system_posture::SystemPosture;
 
-/// Piso da escada: quarentena.
-pub const AUTH_QUARANTINE: u8 = 96;
-/// Teto aprendido (antes de corroboração).
-pub const AUTH_TETHERED: u8 = 120;
-/// Corroborado por evidência.
-pub const AUTH_CORROBORATED: u8 = 128;
-/// Verificado.
-pub const AUTH_VERIFIED: u8 = 200;
-/// Sanção humana (HITL).
-pub const AUTH_HITL: u8 = 255;
+/// Re-export da fonte única de verdade (`core::authority`).
+///
+/// Mantém os nomes `AUTH_*` para compatibilidade; a definição vive em
+/// `core::authority` (single source of truth, unificado na Wave 2).
+pub use crate::core::authority::{
+    CORROBORATED as AUTH_CORROBORATED,
+    HITL as AUTH_HITL,
+    QUARANTINE as AUTH_QUARANTINE,
+    TETHERED as AUTH_TETHERED,
+    VERIFIED as AUTH_VERIFIED,
+};
 
 /// Capacidade concreta que uma tomada pode exercer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -161,11 +162,8 @@ impl CapSet {
     }
 
     /// Quantas capacidades concedidas.
-    pub fn count(self) -> usize {
-        Capability::ALL
-            .iter()
-            .filter(|c| self.contains(**c))
-            .count()
+    pub const fn count(self) -> usize {
+        self.0.count_ones() as usize
     }
 }
 

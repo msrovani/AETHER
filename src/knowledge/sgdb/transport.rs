@@ -1082,7 +1082,10 @@ impl Outbox {
         for doc in docs {
             writeln!(file, "{}", doc.to_text()).map_err(|e| SgdbError::Io(e.to_string()))?;
         }
-        file.flush().map_err(|e| SgdbError::Io(e.to_string()))
+        file.flush().map_err(|e| SgdbError::Io(e.to_string()))?;
+        // `flush` só despeja no SO: sem fsync uma queda perde o fato que o
+        // outbox existe justamente para preservar.
+        file.sync_data().map_err(|e| SgdbError::Io(e.to_string()))
     }
 
     /// Quantas linhas ainda estão pendentes.
@@ -1115,7 +1118,26 @@ impl Outbox {
             out.push_str(&doc.to_text());
             out.push('\n');
         }
-        std::fs::write(&self.path, out).map_err(|e| SgdbError::Io(e.to_string()))
+        // Reescrita atômica: um crash no meio do `fs::write` truncaria o
+        // diário inteiro (o outbox é a única cópia dos fatos pendentes).
+        let tmp = self.path.with_extension("tmp");
+        {
+            let mut file = std::fs::File::create(&tmp).map_err(|e| SgdbError::Io(e.to_string()))?;
+            file.write_all(out.as_bytes())
+                .and_then(|_| file.sync_all())
+                .map_err(|e| SgdbError::Io(e.to_string()))?;
+        }
+        // `std::fs::rename` falha no Windows quando o destino já existe
+        // (ao contrário do POSIX, onde substitui atomicamente). Tenta remover
+        // o destino antes de renomear; se falhar, o temp ainda tem os dados
+        // sincronizados em disco, então o estado é recuperável.
+        if let Err(e) = std::fs::rename(&tmp, &self.path) {
+            // Tenta remover o destino e renomear de novo (Windows).
+            let _ = std::fs::remove_file(&self.path);
+            std::fs::rename(&tmp, &self.path)
+                .map_err(|_| SgdbError::Io(e.to_string()))?;
+        }
+        Ok(())
     }
 }
 

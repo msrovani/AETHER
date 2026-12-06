@@ -6,7 +6,7 @@
 use super::planner::PlanStep;
 use super::registry::ToolRegistry;
 use super::risk_policy;
-use super::tool::{Cost, Goal, ToolContext, ToolError, ToolOutcome};
+use super::tool::{Cost, Goal, ToolContext, ToolError, ToolOutcome, AUTHORITY_HITL};
 
 /// Resultado da execução de um passo.
 #[derive(Clone, Debug)]
@@ -107,29 +107,44 @@ impl ToolExecutor {
             });
         }
         for effect in &outcome.effects {
-            // Irreversível sem teto High: desfaz o que der e pede HITL.
-            if matches!(effect, super::tool::Effect::Irreversible { .. })
-                && goal.risk_ceiling < super::tool::Risk::High
-            {
-                let report = ctx.rewind_report(undo_before);
-                if report.is_ok() {
-                    ctx.rollback_to(
-                        effects_before,
-                        claims_before,
-                        certificates_before,
-                        verified_before,
-                    );
+            if matches!(effect, super::tool::Effect::Irreversible { .. }) {
+                let low_ceiling = goal.risk_ceiling < super::tool::Risk::High;
+                // 255 é sanção humana: o token HITL é a única prova in-process.
+                let authority = if risk_policy::hitl_token_ok(goal) {
+                    AUTHORITY_HITL
+                } else {
+                    outcome
+                        .claims
+                        .iter()
+                        .map(|c| c.authority)
+                        .max()
+                        .unwrap_or(0)
+                };
+                let unsanctioned = risk_policy::gate_before_effect(effect, authority).is_err();
+                if low_ceiling || unsanctioned {
+                    let report = ctx.rewind_report(undo_before);
+                    if report.is_ok() {
+                        ctx.rollback_to(
+                            effects_before,
+                            claims_before,
+                            certificates_before,
+                            verified_before,
+                        );
+                    }
+                    return Err(match report.failed.first() {
+                        Some(why) => ToolError::Failed(format!(
+                            "{} — efeito irreversível já ocorreu ({why})",
+                            report.summary()
+                        )),
+                        None if low_ceiling => ToolError::NeedsHuman(format!(
+                            "efeito irreversível exige risk_ceiling=high (teto={})",
+                            goal.risk_ceiling.label()
+                        )),
+                        None => ToolError::NeedsHuman(
+                            "efeito irreversível exige authority 255 (HITL)".into(),
+                        ),
+                    });
                 }
-                return Err(match report.failed.first() {
-                    Some(why) => ToolError::Failed(format!(
-                        "{} — efeito irreversível já ocorreu ({why})",
-                        report.summary()
-                    )),
-                    None => ToolError::NeedsHuman(format!(
-                        "efeito irreversível exige risk_ceiling=high (teto={})",
-                        goal.risk_ceiling.label()
-                    )),
-                });
             }
             ctx.push_effect(effect.clone());
         }
@@ -139,6 +154,8 @@ impl ToolExecutor {
         ctx.claims.extend(outcome.claims.iter().cloned());
         if let Some(cert) = &outcome.certificate {
             ctx.certificates.push(*cert);
+            // Vincula o certificado aos claims que a MESMA tool emitiu.
+            ctx.certified = Some((*cert, outcome.claims.clone()));
         }
         if !met {
             // Rebobina só efeitos de memória (undo); não apaga claims Ok.

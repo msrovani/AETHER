@@ -62,9 +62,8 @@ impl ToolRegistry {
                 schema.name
             ));
         }
-        if schema.args.is_empty() {
-            return Err(format!("tool `{name}` sem args declarados"));
-        }
+        // `args` vazio é legítimo (ex.: `mcp.list` não recebe parâmetros); o
+        // schema descreve a verdade e a CLI o exibe. Só `kinds` é obrigatório.
         if schema.kinds.is_empty() {
             return Err(format!("tool `{name}` sem GoalKind"));
         }
@@ -137,5 +136,23 @@ impl ToolRegistry {
             .iter()
             .find(|tool| tool.name() == name)
             .map(|tool| (tool.cost(), tool.risk()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tool_sem_args_e_valida() {
+        // Regressão: `mcp.list` não tem argumentos e o registry o recusava,
+        // derrubando o gate de usabilidade antes da medição.
+        let mut reg = ToolRegistry::new(Vec::new());
+        let tool = crate::agent::tools::default_tools(&crate::agent::AgentConfig::default())
+            .into_iter()
+            .find(|t| t.name() == "mcp.list")
+            .expect("mcp.list nas default_tools");
+        reg.register(tool).expect("tool sem args deve registrar");
+        assert!(reg.contains("mcp.list"));
     }
 }

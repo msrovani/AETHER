@@ -50,6 +50,28 @@ use std::sync::atomic::{fence, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
+/// Guarda de leitura: impede que o módulo JIT seja liberado durante a chamada.
+///
+/// Hazard/epoch simples: o publicador só libera um módulo aposentado quando
+/// `in_flight == 0`. Todas as operações são `SeqCst` para que a ordem total
+/// entre `kernel.store` e `in_flight.load` (publicador) e `in_flight.fetch_add`
+/// e `kernel.load` (leitor) seja a do padrão Dekker: ou o leitor vê o kernel
+/// novo, ou o publicador vê o leitor e não libera.
+struct InFlight<'a>(&'a Shared);
+
+impl<'a> InFlight<'a> {
+    fn enter(shared: &'a Shared) -> Self {
+        shared.in_flight.fetch_add(1, Ordering::SeqCst);
+        Self(shared)
+    }
+}
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        self.0.in_flight.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 use crate::core::koopman_sindy::{SindyEquationDiscoverer, SINDY_TERMS};
 use crate::error::{AetherError, Result};
 
@@ -84,8 +106,10 @@ struct Shared {
     kernel: AtomicUsize,
     /// Versão publicada (`0` = sem equações).
     generation: AtomicU64,
-    /// Avaliações concluídas (marcador de quiescência).
+    /// Avaliações concluídas (telemetria).
     calls: AtomicU64,
+    /// Leitores entre o load do kernel e o fim da chamada (hazard).
+    in_flight: AtomicUsize,
     /// *Seqlock* dos coeficientes `f32` (par = estável).
     seq: AtomicU32,
     coeffs: [AtomicU32; NCOEF],
@@ -97,6 +121,7 @@ impl Shared {
             kernel: AtomicUsize::new(0),
             generation: AtomicU64::new(0),
             calls: AtomicU64::new(0),
+            in_flight: AtomicUsize::new(0),
             seq: AtomicU32::new(0),
             coeffs: std::array::from_fn(|_| AtomicU32::new(0)),
         }
@@ -170,11 +195,14 @@ impl SindyIntegrator {
     /// `dx = f(x)` — JIT se publicado, senão interpretador (zero alocação).
     #[inline]
     pub fn eval(&self, x: &[f32; 2], dx: &mut [f32; 2]) {
-        let k = self.shared.kernel.load(Ordering::Acquire);
+        // Hazard guard ANTES de ler o kernel: impede que um reclaim concorrente
+        // libere o módulo enquanto esta chamada durar (padrão hazard pointer).
+        let _guard = InFlight::enter(&self.shared);
+        let k = self.shared.kernel.load(Ordering::SeqCst);
         if k != 0 {
             // SAFETY: `k` foi produzido por `SindyJit` a partir de
-            // `get_finalized_function` de um módulo vivo; o código só é
-            // liberado após `calls` avançar (ver `SindyJit::reclaim`).
+            // `get_finalized_function` de um módulo vivo, e `_guard`
+            // impede a liberação enquanto esta chamada durar.
             let f = unsafe { std::mem::transmute::<usize, SindyKernelFn>(k) };
             f(x.as_ptr(), dx.as_mut_ptr());
         } else {
@@ -430,7 +458,7 @@ pub struct SindyJit {
     shared: Arc<Shared>,
     current: Option<JitCode>,
     /// Módulos aposentados + valor de `calls` no momento da troca.
-    retired: Vec<(JitCode, u64)>,
+    retired: Vec<JitCode>,
     last_xi: [f32; NCOEF],
     rel_tol: f32,
     stats: JitStats,
@@ -515,11 +543,10 @@ impl SindyJit {
             Ok(code) => {
                 self.stats.compiles += 1;
                 self.stats.last_compile_us = t0.elapsed().as_micros() as u64;
-                self.shared.kernel.store(code.addr(), Ordering::Release);
+                self.shared.kernel.store(code.addr(), Ordering::SeqCst);
                 self.shared.generation.store(new_gen, Ordering::Release);
                 if let Some(old) = self.current.replace(code) {
-                    let at = self.shared.calls.load(Ordering::Acquire);
-                    self.retired.push((old, at));
+                    self.retire(old);
                 }
                 Ok(PublishOutcome::Jitted {
                     generation: new_gen,
@@ -530,11 +557,10 @@ impl SindyJit {
                 self.stats.failures += 1;
                 self.stats.last_error = Some(e.to_string());
                 // Mantém coerência: sem kernel novo, o interpretador serve Ξ nova.
-                self.shared.kernel.store(0, Ordering::Release);
+                self.shared.kernel.store(0, Ordering::SeqCst);
                 self.shared.generation.store(new_gen, Ordering::Release);
                 if let Some(old) = self.current.take() {
-                    let at = self.shared.calls.load(Ordering::Acquire);
-                    self.retired.push((old, at));
+                    self.retire(old);
                 }
                 Ok(PublishOutcome::Interpreted {
                     generation: new_gen,
@@ -559,21 +585,25 @@ impl SindyJit {
             .all(|(a, b)| (a - b).abs() <= tol)
     }
 
-    /// Libera módulos aposentados sem avaliação em voo (ver docs do módulo).
+    /// Aposenta um módulo para liberação futura.
+    fn retire(&mut self, code: JitCode) {
+        self.retired.push(code);
+    }
+
+    /// Libera módulos aposentados apenas quando não há leitor em voo.
+    ///
+    /// O contador `in_flight` cobre o intervalo entre o load do ponteiro e o
+    /// fim da chamada; `SeqCst` nos dois lados garante que ou o leitor vê o
+    /// kernel novo, ou o publicador vê o leitor (e não libera).
     pub fn reclaim(&mut self) {
-        let now = self.shared.calls.load(Ordering::Acquire);
-        let mut i = 0;
-        while i < self.retired.len() {
-            if now > self.retired[i].1 {
-                let (code, _) = self.retired.swap_remove(i);
-                // SAFETY: `calls` avançou desde a troca ⇒ a avaliação que
-                // poderia estar usando este kernel já terminou, e o ponteiro
-                // publicado agora é outro.
-                unsafe { code.free() };
-                self.stats.retired_freed += 1;
-            } else {
-                i += 1;
-            }
+        if self.shared.in_flight.load(Ordering::SeqCst) != 0 {
+            return;
+        }
+        while let Some(code) = self.retired.pop() {
+            // SAFETY: `in_flight == 0` ⇒ nenhuma chamada em voo usa este
+            // módulo, e o ponteiro publicado já é outro.
+            unsafe { code.free() };
+            self.stats.retired_freed += 1;
         }
     }
 }
@@ -585,7 +615,7 @@ impl Drop for SindyJit {
         // O avaliador pode estar em voo: cai no interpretador e o código
         // restante é vazado de propósito (ver docs do módulo).
         self.shared.kernel.store(0, Ordering::Release);
-        for (code, _) in self.retired.drain(..) {
+        for code in self.retired.drain(..) {
             std::mem::forget(code);
         }
         if let Some(code) = self.current.take() {
@@ -640,5 +670,32 @@ mod tests {
         let o = jit.publish_coefficients(&xi_exemplo()).expect("p2");
         assert_eq!(o, PublishOutcome::Unchanged);
         assert_eq!(jit.stats().skipped_unchanged, 1);
+    }
+
+    #[test]
+    fn reclaim_respeita_leitor_em_voo() {
+        let (mut jit, integ) = SindyJit::new();
+        // O hazard em si vale em qualquer build.
+        let guard = InFlight::enter(&integ.shared);
+        assert_eq!(integ.shared.in_flight.load(Ordering::SeqCst), 1);
+        drop(guard);
+        assert_eq!(integ.shared.in_flight.load(Ordering::SeqCst), 0);
+        if !jit_compiled_in() {
+            return; // sem Cranelift não há módulo nativo para aposentar
+        }
+        jit.publish_coefficients(&xi_exemplo()).expect("p1");
+        let mut outra = xi_exemplo();
+        outra[0][2] = 2.0; // Ξ diferente: aposenta a versão anterior
+        jit.publish_coefficients(&outra).expect("p2");
+        assert_eq!(jit.retired.len(), 1);
+
+        let guard = InFlight::enter(&integ.shared);
+        jit.reclaim();
+        assert_eq!(jit.retired.len(), 1, "leitor em voo impede a liberação");
+        drop(guard);
+
+        jit.reclaim();
+        assert_eq!(jit.retired.len(), 0);
+        assert_eq!(jit.stats().retired_freed, 1);
     }
 }

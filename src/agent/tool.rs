@@ -764,17 +764,17 @@ impl WorldState {
     }
 }
 
-/// Fato inferido (quarentena): entra sem confiança humana nem corroboração.
-pub const AUTHORITY_QUARANTINE: u8 = 96;
-
-/// Fato corroborado por duas ou mais fontes independentes.
-pub const AUTHORITY_CORROBORATED: u8 = 128;
-
-/// Fato verificado por evidência física/certificado.
-pub const AUTHORITY_VERIFIED: u8 = 200;
-
-/// Aprovação humana explícita (HITL); só humano escreve/apaga.
-pub const AUTHORITY_HITL: u8 = 255;
+/// Re-export da fonte única de verdade (`core::authority`).
+///
+/// Mantém os nomes `AUTHORITY_*` para compatibilidade; a definição vive em
+/// `core::authority` (single source of truth, unificado na Wave 2).
+pub use crate::core::authority::{
+    CORROBORATED as AUTHORITY_CORROBORATED,
+    HITL as AUTHORITY_HITL,
+    QUARANTINE as AUTHORITY_QUARANTINE,
+    TETHERED as AUTHORITY_TETHERED,
+    VERIFIED as AUTHORITY_VERIFIED,
+};
 
 /// Fato com evidência física (certificado) dentro do workflow.
 ///
@@ -1120,6 +1120,11 @@ pub struct ToolContext {
     pub claims: Vec<Claim>,
     /// Certificados dos passos anteriores (verificação).
     pub certificates: Vec<EngineCertificate>,
+    /// `(certificado, claims)` emitidos pela **mesma** chamada de tool.
+    ///
+    /// É o único par que o `VerifyTool` pode promover: um certificado de outra
+    /// instância não cobre este claim.
+    pub certified: Option<(EngineCertificate, Vec<Claim>)>,
     /// Fatos com certificado válido no workflow (evidência para 200).
     pub verified: Vec<VerifiedFact>,
     /// Backend de undo (memória real ou mock).
@@ -1167,6 +1172,7 @@ impl ToolContext {
             effects: Vec::new(),
             claims: Vec::new(),
             certificates: Vec::new(),
+            certified: None,
             verified: Vec::new(),
             undo_backend: None,
             undo_log: Vec::new(),

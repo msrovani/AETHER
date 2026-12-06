@@ -17,6 +17,7 @@
 //! tokens e as `entities`; o payload binário volta íntegro na `recall` e vira
 //! semente de atrator (`cue_into`), como o Vol. III §7 exige.
 
+use crate::core::authority::Authority;
 use crate::core::knowledge_bridge_f1::{Certificate, DraftRecord, Layer, ScopeId};
 use crate::json::Json;
 
@@ -128,11 +129,14 @@ impl PhaseDoc {
             gap: cert.get("g").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
             violations: cert.get("v").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
         };
-        let authority = json
-            .get("auth")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0)
-            .min(255) as u8;
+        // O texto do banco não confere autoridade: teto 120 (server-authored).
+        let authority = Authority::from_untrusted_text(
+            json.get("auth")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0)
+                .min(255) as u8,
+        )
+        .raw();
         let scope = json
             .get("scope")
             .and_then(|v| v.as_str())
@@ -413,6 +417,8 @@ pub fn parse_hit(json: &Json) -> Option<MemoryHit> {
         .or_else(|| json.get("relevance").and_then(|v| v.as_f64()))
         .or_else(|| json.get("similarity").and_then(|v| v.as_f64()))
         .unwrap_or(1.0) as f32;
+    // O campo do hit é metadado do servidor (fonte de autoridade); o texto do
+    // documento já vem capado por `from_json`. Sem o campo, usa o doc.
     let authority = json
         .get("authority")
         .and_then(|v| v.as_u64())
@@ -444,7 +450,7 @@ mod tests {
                 gap: 0.125,
                 violations: 0,
             },
-            authority: 200,
+            authority: 100,
             scope: ScopeId::new(7, 3, 11),
             tick: 42,
             wall_ms: 1_700_000_000_000,

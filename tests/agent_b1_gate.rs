@@ -8,7 +8,6 @@
 
 use aether_engine::agent::{
     enter_v1_allowed, enter_v1_default, hitl_sanction_255, write_a8_v1_criteria,
-    A8_V1_CRITERIA_PATH,
 };
 
 #[test]

@@ -151,8 +151,10 @@ fn g_iso_recusa_lei_sem_held_out_ou_sem_mdl() {
 fn field() -> (MorphogeneticField, MorphogenesisConfig) {
     // Teto homeostático deliberadamente não nulo: sem isso, "não altera
     // homeostatic_density" seria uma asserção vazia contra zero.
-    let mut cfg = MorphogenesisConfig::default();
-    cfg.homeostatic_density = 0.60;
+    let cfg = MorphogenesisConfig {
+        homeostatic_density: 0.60,
+        ..MorphogenesisConfig::default()
+    };
     let j0 = vec![0.7f32; 8 * 8];
     (MorphogeneticField::new(8, &j0, cfg), cfg)
 }
@@ -180,7 +182,7 @@ fn g_morph_cristaliza_bacia_respeitando_o_piso() {
 
     let mut memory = ComplexPhaseMemory::new(8);
     let phases: Vec<f32> = (0..8).map(|i| 0.1 * i as f32).collect();
-    let report = crystallize_basin(&mut f, &mut memory, &phases, 0.8, 2)
+    let report = crystallize_basin(&f, &mut memory, &phases, 0.8, 2)
         .expect("bacia com coerência alta deveria cristalizar");
 
     assert_eq!(report.basins, f.new_basin_count().max(report.basins));
@@ -208,17 +210,11 @@ fn g_morph_recusa_ruido_sem_coerencia_e_entrada_grande() {
     let phases = vec![0.2f32; 8];
 
     assert_eq!(
-        crystallize_basin(
-            &mut f,
-            &mut memory,
-            &phases,
-            CRYSTAL_MIN_COHERENCE - 0.01,
-            2
-        ),
+        crystallize_basin(&f, &mut memory, &phases, CRYSTAL_MIN_COHERENCE - 0.01, 2),
         Err(CrystalReject::LowCoherence)
     );
     assert_eq!(
-        crystallize_basin(&mut f, &mut memory, &vec![0.2f32; 9], 0.8, 2),
+        crystallize_basin(&f, &mut memory, &[0.2f32; 9], 0.8, 2),
         Err(CrystalReject::SizeMismatch)
     );
 }

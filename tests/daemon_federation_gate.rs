@@ -1,6 +1,7 @@
 //! Gate S6 (R7/R8, A8, A11) — federação de daemons:
-//! 1. Segundo daemon no porta multicast OUISTA (trava atômica, ajuste C);
+//! 1. Segundo daemon na mesma porta multicast (trava atômica, ajuste C);
 //! 2. Daemons em portas distintas coexistem sem colapso de R (portas segmentadas).
+//!
 //! Executado via binário `aether-daemon`.
 
 #![cfg(feature = "m8")]

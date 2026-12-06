@@ -1266,6 +1266,18 @@ impl LogicPipeline {
             return Err(AetherError::shape([n], [out.len()]));
         }
         let m = clauses.len();
+        // O presolve roda sobre `fixed3` inteiro (n_max slots): um literal
+        // `v >= n` sobreviveria e a fatia `fixed3[..n]` abaixo panicaria.
+        for c in clauses {
+            for idx in 0..c.len() {
+                let (v, _) = c.lit(idx);
+                if v >= n {
+                    return Err(AetherError::Config(format!(
+                        "logic: literal {v} >= n ({n})"
+                    )));
+                }
+            }
+        }
         self.last = StageStats::default();
         let t_symbolic = Instant::now();
 

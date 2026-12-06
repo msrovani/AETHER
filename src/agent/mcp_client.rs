@@ -19,7 +19,7 @@
 //!   nada; `act` continua exigindo HITL.
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Mutex, OnceLock};
@@ -221,23 +221,42 @@ struct Session {
 impl Session {
     fn open(spec: &McpServerSpec) -> Result<Self, String> {
         let (prog, args) = parse_cmd(&spec.cmd)?;
-        let mut child = Command::new(&prog)
-            .args(&args)
+        let mut cmd = Command::new(&prog);
+        cmd.args(&args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
+            // Servidor MCP é código de terceiro: não herda AETHER_HITL_TOKEN
+            // nem AETHER_UNDO_TOKEN. Só o mínimo para o processo rodar.
+            .env_clear();
+        for key in ["PATH", "SystemRoot", "TEMP", "TMP", "HOME", "USERPROFILE"] {
+            if let Ok(v) = std::env::var(key) {
+                cmd.env(key, v);
+            }
+        }
+        let mut child = cmd
             .spawn()
             .map_err(|e| format!("mcp spawn `{}` ({}): {e}", spec.name, prog))?;
         let stdout = child
             .stdout
             .take()
             .ok_or_else(|| "mcp stdout ausente".to_string())?;
-        let (tx, rx) = mpsc::channel();
+        // Fila limitada + linha limitada: servidor MCP hostil não cresce
+        // memória sem teto (antes: `lines()` + canal ilimitado).
+        let (tx, rx) = mpsc::sync_channel(64);
         std::thread::spawn(move || {
-            for line in BufReader::new(stdout).lines() {
-                match line {
-                    Ok(l) => {
-                        if tx.send(l).is_err() {
+            let mut reader = BufReader::new(stdout);
+            loop {
+                let mut line = String::new();
+                match reader
+                    .by_ref()
+                    .take(MCP_MAX_RESULT as u64)
+                    .read_line(&mut line)
+                {
+                    Ok(0) => break,
+                    Ok(n) if n >= MCP_MAX_RESULT && !line.ends_with('\n') => break,
+                    Ok(_) => {
+                        if tx.send(line).is_err() {
                             break;
                         }
                     }
