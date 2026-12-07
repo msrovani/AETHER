@@ -5,6 +5,53 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.6.9] - 2026-12-07 (LSH zero-alloc, B2 100k e B-G0 com doador real)
+
+### Adicionado
+
+- **`HvBank` LSH em CSR plano**: `lsh_offsets`/`lsh_items` substituem os
+  `Vec<Vec<u32>>`; consulta streaming **zero-alloc** com dedup por epoch
+  (`lsh_candidates_into`, `top_k_indices`), acessores `has_lsh`/
+  `lsh_table_count`.
+- **Federação**: `--multicast-port` no `--help` e no banner; gate
+  `scripts/federation-isolation.ps1` (mesma porta acopla, portas distintas
+  isolam; artefato `target/federation_isolation.json`).
+- **Probes**: `examples/hv_lsh_bench.rs` (A/B do LSH), `examples/bg0_edge_probe.rs`
+  + `data/bg0_pairs.tsv` (borda hash), `examples/warm_start_probe.rs` (warm × cold).
+- **B2 local**: `tools/build_b2_corpus.py` (corpus de 100k chunks reais do repo,
+  sem sobreposição, com manifest).
+- **Sidecar**: `donor_map_embed.py --texts` e leitura de BOM (`utf-8-sig`).
+- **Era candidata** `EmbedEra::qwen3_embedding_768()` (nunca ativa sem HITL).
+- **`FhrrScratch::ensure`** e `hier_moe::{select_top_k, top_k_lsh_into}`.
+- **`StageStats::setup_us`** (remapeamento + termos PoB instrumentados).
+
+### Medido
+
+- **B1 10k**: recall@10 1,000 · **0 alocações**/consulta · RSS 18,8 MB. A/B do
+  LSH: build 2,9 → **0,8 ms**, p50 2,4 → **1,8 µs**, p99 7,8 → **6,9 µs**.
+- **B2 FULL 100k** (`target/b2_100k`, banco local): recall@10 **1,000** ·
+  p99 **481 µs** · RSS **137 MB** (over_capacity: sem piso 0,90).
+- **B-G0 com doador real** (Qwen3-Embedding-0.6B): gato/gata, paráfrase e
+  1 caractere **OK**; hash vs doador recall@1 **0,067 vs 0,733**.
+- **Readout F16 desenrolado** (bit-a-bit): Basal p50 **88,3 → 85,8 µs**.
+- **G3b continua FAIL** (~6,3 µs vs 4,07 µs, ~1,55×).
+
+### Corrigido
+
+- `scripts/cargo.ps1` localiza o cargo (shim/PATH/toolchain) e põe o diretório
+  do toolchain no PATH para subcomandos (`cargo-fmt`, `cargo-clippy`).
+- Federação: banner imprime a porta configurada; a sonda de porta foi
+  renomeada e documentada como **advisória** (não é trava).
+- `ClosedLoopOrganism::run` reusa um `OrganismFrame` (0 alloc por quadro).
+- Consulta do agente zero-alloc (máscara e `FhrrScratch` reusados).
+
+### Rejeitado por medição
+
+- Presolve com bitset de literais (presolve 0,9 → 1,8 µs).
+- Poda do laço de fuga do solver (criterion `b1_n64` sem mudança, p=0,79).
+- Whitening diagonal no B-G0 (margens pioram).
+- Warm-start como ganho de velocidade (energia levemente melhor, custo não).
+
 ## [0.6.8] - 2026-12-01 (fronteira HITL Ed25519 + frame AEAF v2)
 
 ### Adicionado

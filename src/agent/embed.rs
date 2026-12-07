@@ -35,6 +35,17 @@ impl EmbedEra {
             dim: 1024,
         }
     }
+
+    /// Qwen3-Embedding-0.6B 768-dim (MRL) — **candidata** do B-G0/transplante.
+    ///
+    /// NUNCA ativa sozinha: entra como `candidate` no [`EmbedBank`] e só roteia
+    /// após `cutover` HITL. Não misture com BGE-M3/1024 nem com MiniLM/384.
+    pub fn qwen3_embedding_768() -> Self {
+        Self {
+            model_id: "Qwen/Qwen3-Embedding-0.6B".into(),
+            dim: 768,
+        }
+    }
 }
 
 /// Resultado tipado da tomada (nunca tratado como UTF-8 no core).
@@ -238,6 +249,18 @@ mod tests {
         assert!(p.accept(EmbedEra::bge_m3_1024(), vec![0.0; 1024]).is_err());
         // porta off continua negando encode (default lexical intacto)
         assert!(EmbedPort::off().encode_refuse("x").is_err());
+    }
+
+    #[test]
+    fn qwen3_e_candidata_nunca_ativa() {
+        let bank = EmbedBank::frozen_f4()
+            .propose_candidate(EmbedEra::qwen3_embedding_768())
+            .expect("candidate");
+        // candidate não roteia: a era ativa continua BGE-M3/1024.
+        assert_eq!(bank.route_era().model_id, "BAAI/bge-m3");
+        assert_eq!(bank.route_era().dim, 1024);
+        // cutover sem token HITL é recusado.
+        assert!(bank.cutover("").is_err());
     }
 
     #[test]

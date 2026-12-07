@@ -148,6 +148,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut pre_min = Vec::with_capacity(args.instances);
     let mut pers_min = Vec::with_capacity(args.instances);
     let mut dec_min = Vec::with_capacity(args.instances);
+    let mut setup_min = Vec::with_capacity(args.instances);
     let mut solve_min = Vec::with_capacity(args.instances);
     let mut bsb_min = Vec::with_capacity(args.instances);
     let mut rep_min = Vec::with_capacity(args.instances);
@@ -162,6 +163,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut pre = Vec::with_capacity(args.reps);
         let mut pers = Vec::with_capacity(args.reps);
         let mut dec = Vec::with_capacity(args.reps);
+        let mut setup = Vec::with_capacity(args.reps);
         let mut solve = Vec::with_capacity(args.reps);
         let mut bsb = Vec::with_capacity(args.reps);
         let mut rep = Vec::with_capacity(args.reps);
@@ -172,13 +174,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             pre.push(st.presolve_us);
             pers.push(st.persistency_us);
             dec.push(st.decompose_us);
+            setup.push(st.setup_us);
             solve.push(st.solve_us);
             bsb.push(st.bsb_us);
             rep.push(st.repair_us);
         }
         fixed_sum += pipeline.last.fixed_symbolic as f64;
         for v in [
-            &mut sym, &mut pre, &mut pers, &mut dec, &mut solve, &mut bsb, &mut rep,
+            &mut sym, &mut pre, &mut pers, &mut dec, &mut setup, &mut solve, &mut bsb, &mut rep,
         ] {
             v.sort_by(f64::total_cmp);
         }
@@ -187,6 +190,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         pre_min.push(pre[0]);
         pers_min.push(pers[0]);
         dec_min.push(dec[0]);
+        setup_min.push(setup[0]);
         solve_min.push(solve[0]);
         bsb_min.push(bsb[0]);
         rep_min.push(rep[0]);
@@ -196,6 +200,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pre_min_v = pre_min.iter().copied().fold(f64::INFINITY, f64::min);
     let pers_min_v = pers_min.iter().copied().fold(f64::INFINITY, f64::min);
     let dec_min_v = dec_min.iter().copied().fold(f64::INFINITY, f64::min);
+    let setup_min_v = setup_min.iter().copied().fold(f64::INFINITY, f64::min);
     let solve_min_v = solve_min.iter().copied().fold(f64::INFINITY, f64::min);
     let bsb_min_v = bsb_min.iter().copied().fold(f64::INFINITY, f64::min);
     let rep_min_v = rep_min.iter().copied().fold(f64::INFINITY, f64::min);
@@ -214,6 +219,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("{:>28} {:>10.3} {:>10}", "  presolve", pre_min_v, "—");
     println!("{:>28} {:>10.3} {:>10}", "  persistência", pers_min_v, "—");
     println!("{:>28} {:>10.3} {:>10}", "  decomposição", dec_min_v, "—");
+    println!(
+        "{:>28} {:>10.3} {:>10}",
+        "  setup (mapa+termos)", setup_min_v, "—"
+    );
+    println!(
+        "{:>28} {:>10.3} {:>10}",
+        "  outros",
+        (sym_min_v - pre_min_v - pers_min_v - dec_min_v - setup_min_v).max(0.0),
+        "—"
+    );
     println!("{:>28} {:>10.3} {:>10}", "solver (4)", solve_min_v, "—");
     println!("{:>28} {:>10.3} {:>10}", "  BSB", bsb_min_v, "—");
     println!("{:>28} {:>10.3} {:>10}", "  reparo", rep_min_v, "—");
@@ -230,7 +245,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     std::fs::create_dir_all("target").ok();
     let json = format!(
-        "{{\n  \"n\": {n}, \"m\": {m}, \"reps\": {}, \"instances\": {},\n  \"symbolic_us_min\": {sym_min_v:.4},\n  \"symbolic_us_median\": {sym_med_v:.4},\n  \"presolve_us_min\": {pre_min_v:.4},\n  \"persistency_us_min\": {pers_min_v:.4},\n  \"decompose_us_min\": {dec_min_v:.4},\n  \"budget_us\": {budget:.3},\n  \"within_budget\": {}\n}}\n",
+        "{{\n  \"n\": {n}, \"m\": {m}, \"reps\": {}, \"instances\": {},\n  \"symbolic_us_min\": {sym_min_v:.4},\n  \"symbolic_us_median\": {sym_med_v:.4},\n  \"presolve_us_min\": {pre_min_v:.4},\n  \"persistency_us_min\": {pers_min_v:.4},\n  \"decompose_us_min\": {dec_min_v:.4},\n  \"setup_us_min\": {setup_min_v:.4},\n  \"budget_us\": {budget:.3},\n  \"within_budget\": {}\n}}\n",
         args.reps,
         args.instances,
         sym_min_v <= budget

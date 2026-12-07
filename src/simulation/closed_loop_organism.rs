@@ -70,6 +70,12 @@ pub struct OrganismConfig {
     pub acoustic_hz: f64,
     /// Amplitude da assinatura acústica (rad/s sobre `dθ/dt`).
     pub acoustic_amplitude: f32,
+    /// Reinicia `x/y` do solver a cada quadro (*cold start*).
+    ///
+    /// Default `false`: o solver continua do quadro anterior (*warm start*
+    /// implícito), aproveitando a paisagem que muda devagar. `true` existe para
+    /// o A/B de ganho nos gates.
+    pub reset_each_frame: bool,
     /// Constante de tempo da inércia do atuador (s). `0.0` desliga o filtro.
     ///
     /// O estado emergente `s*` continua discreto em `{-1, +1}`; a inércia age
@@ -95,6 +101,7 @@ impl Default for OrganismConfig {
             sensor_noise: 0.35,
             acoustic_hz: 10.0,
             acoustic_amplitude: 20.0,
+            reset_each_frame: false,
             actuator_tau: 0.1,
         }
     }
@@ -488,20 +495,47 @@ impl ClosedLoopOrganism {
                 .readout
                 .as_slice()
                 .ok_or_else(|| AetherError::Config("readout deve ser C-contíguo".into()))?;
-            for i in 0..n {
+            // F16: 8 saídas desenroladas = 8 cadeias de acumulação independentes
+            // (o laço original tinha uma cadeia serial de c_out·keep somas).
+            // Cada `acc[t]` percorre (o,k) na MESMA ordem do original, então o
+            // resultado é bit-a-bit idêntico.
+            const UNROLL: usize = 8;
+            let ro_stride = c_out * keep;
+            let full = n - n % UNROLL;
+            let mut i = 0usize;
+            while i < full {
+                let mut acc = [0.0f64; UNROLL];
+                for o in 0..c_out {
+                    let sp_off = o * spec.ncols();
+                    let ro_off = o * keep;
+                    for k in 0..keep {
+                        let y = spec_flat[sp_off + k];
+                        for (t, a) in acc.iter_mut().enumerate() {
+                            let w = ro_flat[(i + t) * ro_stride + ro_off + k];
+                            // Re(W * Y)
+                            *a += (w.re * y.re - w.im * y.im) as f64;
+                        }
+                    }
+                }
+                for (t, a) in acc.iter().enumerate() {
+                    self.raw[i + t] = *a;
+                }
+                i += UNROLL;
+            }
+            while i < n {
                 let mut acc = 0.0f64;
-                let ro_base = i * c_out * keep;
+                let ro_base = i * ro_stride;
                 for o in 0..c_out {
                     let ro_off = ro_base + o * keep;
                     let sp_off = o * spec.ncols();
                     for k in 0..keep {
                         let w = ro_flat[ro_off + k];
                         let y = spec_flat[sp_off + k];
-                        // Re(W * Y)
                         acc += (w.re * y.re - w.im * y.im) as f64;
                     }
                 }
                 self.raw[i] = acc;
+                i += 1;
             }
             // normaliza (média zero, desvio unitário) e aplica o ganho
             let mean = self.raw.iter().sum::<f64>() / n as f64;
@@ -529,6 +563,11 @@ impl ClosedLoopOrganism {
             .view()
             .into_shape_with_order((1, n, n))
             .map_err(|e| AetherError::Config(format!("reshape j (1,n,n): {e}")))?;
+        // Cold start opt-in; default mantém o warm start implícito (o estado do
+        // solver continua do quadro anterior).
+        if self.cfg.reset_each_frame {
+            self.solver.reset(self.cfg.seed);
+        }
         self.solver
             .relax_into(IsingLandscape::new(j3, h2), &mut self.out)?;
         lap!(stage::SOLVER);
@@ -613,12 +652,14 @@ impl ClosedLoopOrganism {
     ) -> Result<()> {
         let period = Duration::from_secs_f64(1.0 / self.cfg.hz);
         let mut next = Instant::now();
+        // F3: um quadro reutilizado pelo loop inteiro (antes: 3 `Vec`/quadro).
+        let mut frame = OrganismFrame::with_capacity(self.cfg.steps, self.cfg.decision_dim);
         loop {
             let now = Instant::now();
             if now < next {
                 std::thread::sleep(next - now);
             }
-            let frame = self.step()?;
+            self.step_into(&mut frame)?;
             let cost = Duration::from_micros(frame.frame_cost_us);
             if cost > period {
                 self.dropped_frames += 1;

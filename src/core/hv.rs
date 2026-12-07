@@ -24,10 +24,19 @@ pub struct HvBank {
     pub seed: u64,
     pub bits: Vec<u64>,
     pub keys: Vec<u128>,
-    /// LSH: 4 tabelas × 16 bits → buckets (auto se count ≥ 10_000; shards ≤4k usam varredura).
-    pub lsh_tables: Vec<Vec<Vec<u32>>>,
+    /// LSH em CSR plano: por tabela, início de cada bucket (`buckets + 1`).
+    /// Auto se `count ≥ 10_000`; shards ≤ 4k usam varredura.
+    pub lsh_offsets: Vec<Vec<u32>>,
+    /// LSH em CSR plano: por tabela, índices de átomo concatenados.
+    pub lsh_items: Vec<Vec<u32>>,
+    /// Bits por bucket (todas as tabelas usam o mesmo).
+    pub lsh_bits: usize,
     /// Multi-probe: nº de buckets vizinhos (Hamming-1) por tabela.
     pub lsh_probes: usize,
+    /// Scratch da consulta: marca por átomo para dedup por epoch.
+    mark: Vec<u32>,
+    /// Epoch corrente de `mark` (evita zerar o vetor a cada consulta).
+    mark_epoch: u32,
 }
 
 impl HvBank {
@@ -87,8 +96,12 @@ impl HvBank {
             seed,
             bits,
             keys,
-            lsh_tables: Vec::new(),
+            lsh_offsets: Vec::new(),
+            lsh_items: Vec::new(),
+            lsh_bits: 0,
             lsh_probes: 0,
+            mark: vec![0; count],
+            mark_epoch: 0,
         };
         // T16: LSH **lazy** — o build no load() era trabalho desperdiçado: o
         // único consumidor em produção (`hier_moe`) faz varredura linear e
@@ -100,7 +113,7 @@ impl HvBank {
     /// Constrói o LSH **se** o banco atingir o piso E1B e as tabelas estiverem
     /// vazias (T16 — chamado no caminho de query; idempotente).
     pub fn ensure_lsh(&mut self) {
-        if !self.lsh_tables.is_empty() {
+        if self.has_lsh() {
             return;
         }
         let lsh_floor = e1b_atom_capacity(self.dim).max(1);
@@ -111,6 +124,16 @@ impl HvBank {
 
     pub fn count(&self) -> usize {
         self.keys.len()
+    }
+
+    /// O LSH já foi construído?
+    pub fn has_lsh(&self) -> bool {
+        !self.lsh_offsets.is_empty()
+    }
+
+    /// Número de tabelas LSH (0 = varredura exata).
+    pub fn lsh_table_count(&self) -> usize {
+        self.lsh_offsets.len()
     }
 
     /// Capacidade E1B para a geometria deste bank (`0,4 × dim`).
@@ -148,25 +171,31 @@ impl HvBank {
         if k == 0 {
             return 0;
         }
-        if !self.lsh_tables.is_empty() {
+        if self.has_lsh() {
             return self.top_k_lsh(q, k, out);
         }
         for slot in out.iter_mut().take(k) {
             *slot = (u32::MAX, 0);
+        }
+        // Inserção ordenada (k ≤ 20): substitui o `sort` da janela inteira a
+        // cada melhoria, preservando a ordem estável que o sort dava.
+        fn insert_ordered(buf: &mut [(u32, u128)], len: usize, item: (u32, u128)) {
+            let mut p = len;
+            while p > 0 && buf[p - 1].0 > item.0 {
+                buf[p] = buf[p - 1];
+                p -= 1;
+            }
+            buf[p] = item;
         }
         let mut filled = 0usize;
         for i in 0..self.count() {
             let d = Self::hamming(q, self.atom_words(i));
             let key = self.keys[i];
             if filled < k {
-                out[filled] = (d, key);
+                insert_ordered(out, filled, (d, key));
                 filled += 1;
-                if filled == k {
-                    out[..k].sort_by_key(|t| t.0);
-                }
             } else if d < out[k - 1].0 {
-                out[k - 1] = (d, key);
-                out[..k].sort_by_key(|t| t.0);
+                insert_ordered(out, k - 1, (d, key));
             }
         }
         filled
@@ -183,19 +212,37 @@ impl HvBank {
         let n_tables = n_tables.max(1);
         let bits_per = bits_per.clamp(1, 16);
         let buckets = 1usize << bits_per;
+        let n = self.count();
         self.lsh_probes = probes;
-        self.lsh_tables = Vec::with_capacity(n_tables);
+        self.lsh_bits = bits_per;
+        self.lsh_offsets = Vec::with_capacity(n_tables);
+        self.lsh_items = Vec::with_capacity(n_tables);
+        let mut counts = vec![0u32; buckets + 1];
+        let mut cursor = vec![0u32; buckets];
         for t in 0..n_tables {
-            let mut table = vec![Vec::new(); buckets];
             let word = (t * 3) % self.words;
             let shift = (t * 5) % (64usize.saturating_sub(bits_per).max(1));
             let mask = (1u64 << bits_per) - 1;
-            for i in 0..self.count() {
-                let w = self.atom_words(i)[word];
-                let code = ((w >> shift) & mask) as usize;
-                table[code].push(i as u32);
+            counts.fill(0);
+            for i in 0..n {
+                let code = ((self.atom_words(i)[word] >> shift) & mask) as usize;
+                counts[code + 1] += 1;
             }
-            self.lsh_tables.push(table);
+            for b in 1..=buckets {
+                counts[b] += counts[b - 1];
+            }
+            // `counts` vira o offsets da tabela; o cursor é reusado.
+            cursor.copy_from_slice(&counts[..buckets]);
+            let mut items = vec![0u32; n];
+            for i in 0..n {
+                let code = ((self.atom_words(i)[word] >> shift) & mask) as usize;
+                let at = cursor[code] as usize;
+                items[at] = i as u32;
+                cursor[code] += 1;
+            }
+            self.lsh_offsets.push(std::mem::take(&mut counts));
+            self.lsh_items.push(items);
+            counts = vec![0u32; buckets + 1];
         }
     }
 
@@ -213,48 +260,130 @@ impl HvBank {
     /// Índices de linha candidatos do multi-probe (bucket + vizinhos de 1 bit),
     /// união de todas as tabelas, sem duplicata. Sem tabelas: bank inteiro.
     pub fn lsh_candidate_indices(&self, q: &[u64]) -> Vec<usize> {
-        if self.lsh_tables.is_empty() {
+        if !self.has_lsh() {
             return (0..self.count()).collect();
         }
-        let bits_per = self.lsh_tables[0].len().trailing_zeros() as usize;
-        let mask = (1u64 << bits_per) - 1;
-        let mut cand = Vec::with_capacity(512);
-        for (t, table) in self.lsh_tables.iter().enumerate() {
+        // Conveniência alocadora (API histórica): o laço quente usa
+        // [`Self::lsh_candidates_into`], que deduplica por epoch sem sort.
+        let mask = (1u64 << self.lsh_bits) - 1;
+        let mut cand: Vec<usize> = Vec::with_capacity(512);
+        for t in 0..self.lsh_offsets.len() {
             let word = (t * 3) % self.words;
-            let shift = (t * 5) % (64usize.saturating_sub(bits_per).max(1));
+            let shift = (t * 5) % (64usize.saturating_sub(self.lsh_bits).max(1));
             let code = ((q[word] >> shift) & mask) as usize;
-            for probe in Self::multiprobe_codes(code, bits_per, self.lsh_probes) {
-                if probe >= table.len() {
+            let offs = &self.lsh_offsets[t];
+            let items = &self.lsh_items[t];
+            for probe in Self::multiprobe_codes(code, self.lsh_bits, self.lsh_probes) {
+                if probe + 1 >= offs.len() {
                     continue;
                 }
-                for &idx in &table[probe] {
-                    cand.push(idx);
-                }
+                let (start, end) = (offs[probe] as usize, offs[probe + 1] as usize);
+                cand.extend(items[start..end].iter().map(|&i| i as usize));
             }
         }
         cand.sort_unstable();
         cand.dedup();
-        cand.into_iter().map(|i| i as usize).collect()
+        cand
     }
 
-    fn top_k_lsh(&self, q: &[u64], k: usize, out: &mut [(u32, u128)]) -> usize {
-        let cand = self.lsh_candidate_indices(q);
+    /// Preenche `out` com os índices candidatos (multi-probe, sem duplicata).
+    ///
+    /// **Sem alocação e sem `sort`** quando `out` já tem capacidade: o dedup usa
+    /// o scratch `mark` por epoch. É a versão do laço de [`crate::agent::hier_moe`].
+    pub fn lsh_candidates_into(&mut self, q: &[u64], out: &mut Vec<usize>) {
+        out.clear();
+        if !self.has_lsh() {
+            out.extend(0..self.count());
+            return;
+        }
+        self.mark_epoch = self.mark_epoch.wrapping_add(1);
+        if self.mark_epoch == 0 {
+            self.mark.fill(0);
+            self.mark_epoch = 1;
+        }
+        let epoch = self.mark_epoch;
+        let mask = (1u64 << self.lsh_bits) - 1;
+        let words = self.words;
+        let offsets = &self.lsh_offsets;
+        let items = &self.lsh_items;
+        let mark = &mut self.mark;
+        for t in 0..offsets.len() {
+            let word = (t * 3) % words;
+            let shift = (t * 5) % (64usize.saturating_sub(self.lsh_bits).max(1));
+            let code = ((q[word] >> shift) & mask) as usize;
+            let probes = self.lsh_probes.min(self.lsh_bits);
+            for p in 0..=probes {
+                let probe = if p == 0 {
+                    code
+                } else {
+                    code ^ (1usize << (p - 1))
+                };
+                let start = offsets[t][probe] as usize;
+                let end = offsets[t][probe + 1] as usize;
+                for &idx in &items[t][start..end] {
+                    let i = idx as usize;
+                    if mark[i] == epoch {
+                        continue;
+                    }
+                    mark[i] = epoch;
+                    out.push(i);
+                }
+            }
+        }
+    }
+
+    /// Top-k no LSH **sem alocar**: percorre os buckets do CSR plano e usa
+    /// dedup por epoch (nenhum átomo é avaliado duas vezes entre tabelas/probes).
+    fn top_k_lsh(&mut self, q: &[u64], k: usize, out: &mut [(u32, u128)]) -> usize {
+        self.mark_epoch = self.mark_epoch.wrapping_add(1);
+        if self.mark_epoch == 0 {
+            self.mark.fill(0);
+            self.mark_epoch = 1;
+        }
+        let epoch = self.mark_epoch;
         for slot in out.iter_mut().take(k) {
             *slot = (u32::MAX, 0);
         }
+        let mask = (1u64 << self.lsh_bits) - 1;
+        let words = self.words;
+        let bits = &self.bits;
+        let keys = &self.keys;
+        let offsets = &self.lsh_offsets;
+        let items = &self.lsh_items;
+        let mark = &mut self.mark;
         let mut filled = 0usize;
-        for i in cand {
-            let d = Self::hamming(q, self.atom_words(i));
-            let key = self.keys[i];
-            if filled < k {
-                out[filled] = (d, key);
-                filled += 1;
-                if filled == k {
-                    out[..k].sort_by_key(|t| t.0);
+        for t in 0..offsets.len() {
+            let word = (t * 3) % words;
+            let shift = (t * 5) % (64usize.saturating_sub(self.lsh_bits).max(1));
+            let code = ((q[word] >> shift) & mask) as usize;
+            let probes = self.lsh_probes.min(self.lsh_bits);
+            for p in 0..=probes {
+                let probe = if p == 0 {
+                    code
+                } else {
+                    code ^ (1usize << (p - 1))
+                };
+                let start = offsets[t][probe] as usize;
+                let end = offsets[t][probe + 1] as usize;
+                for &idx in &items[t][start..end] {
+                    let i = idx as usize;
+                    if mark[i] == epoch {
+                        continue;
+                    }
+                    mark[i] = epoch;
+                    let d = Self::hamming(q, &bits[i * words..(i + 1) * words]);
+                    let key = keys[i];
+                    if filled < k {
+                        out[filled] = (d, key);
+                        filled += 1;
+                        if filled == k {
+                            out[..k].sort_by_key(|t| t.0);
+                        }
+                    } else if d < out[k - 1].0 {
+                        out[k - 1] = (d, key);
+                        out[..k].sort_by_key(|t| t.0);
+                    }
                 }
-            } else if d < out[k - 1].0 {
-                out[k - 1] = (d, key);
-                out[..k].sort_by_key(|t| t.0);
             }
         }
         filled
@@ -323,5 +452,94 @@ mod tests {
         assert_eq!(plan.len(), 25); // 24×4096 + 1×1024? 100000/4096 = 24.41 → 25
         assert!(plan.iter().all(|&(_, n)| n <= 4_096));
         assert_eq!(plan.iter().map(|p| p.1).sum::<usize>(), 100_000);
+    }
+
+    fn small_bank(n: usize) -> HvBank {
+        let mut x = 0x1234_5678_9ABC_DEF1u64;
+        let mut bits = Vec::with_capacity(n * 4);
+        for _ in 0..n * 4 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            bits.push(x);
+        }
+        HvBank {
+            dim: 256,
+            words: 4,
+            dim_in: 0,
+            seed: 0,
+            bits,
+            keys: (0..n as u128).collect(),
+            lsh_offsets: Vec::new(),
+            lsh_items: Vec::new(),
+            lsh_bits: 0,
+            lsh_probes: 0,
+            mark: vec![0; n],
+            mark_epoch: 0,
+        }
+    }
+
+    /// Referência ingênua: átomo é candidato se o código dele casa algum probe.
+    fn naive_candidates(bank: &HvBank, q: &[u64]) -> Vec<usize> {
+        let mask = (1u64 << bank.lsh_bits) - 1;
+        let mut out = Vec::new();
+        for i in 0..bank.count() {
+            'atom: for t in 0..bank.lsh_offsets.len() {
+                let word = (t * 3) % bank.words;
+                let shift = (t * 5) % (64usize.saturating_sub(bank.lsh_bits).max(1));
+                let code = ((q[word] >> shift) & mask) as usize;
+                let atom = ((bank.atom_words(i)[word] >> shift) & mask) as usize;
+                let probes = bank.lsh_probes.min(bank.lsh_bits);
+                for p in 0..=probes {
+                    let probe = if p == 0 {
+                        code
+                    } else {
+                        code ^ (1usize << (p - 1))
+                    };
+                    if atom == probe {
+                        out.push(i);
+                        continue 'atom;
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn lsh_csr_igual_ao_referencia_ingenuo() {
+        let mut bank = small_bank(50);
+        bank.build_lsh_probes(3, 4, 2);
+        assert_eq!(bank.lsh_table_count(), 3);
+        for qi in 0..8usize {
+            let src = bank.atom_words(qi % 50).to_vec();
+            let q: Vec<u64> = src.iter().map(|w| w ^ qi as u64).collect();
+            let mut got = bank.lsh_candidate_indices(&q);
+            let mut want = naive_candidates(&bank, &q);
+            got.sort_unstable();
+            want.sort_unstable();
+            want.dedup(); // a referência casa em várias tabelas; o CSR deduplica
+            assert_eq!(got, want, "query {qi}");
+        }
+    }
+
+    #[test]
+    fn top_k_lsh_igual_ao_top_k_dos_candidatos() {
+        let mut bank = small_bank(50);
+        bank.build_lsh_probes(3, 4, 2);
+        let q = bank.atom_words(7).to_vec();
+        let n_cand = bank.lsh_candidate_indices(&q).len();
+        let mut out = vec![(u32::MAX, 0u128); n_cand];
+        let got = bank.top_k_lsh(&q, n_cand, &mut out);
+        assert_eq!(got, n_cand);
+        let mut want: Vec<(u32, u128)> = bank
+            .lsh_candidate_indices(&q)
+            .into_iter()
+            .map(|i| (HvBank::hamming(&q, bank.atom_words(i)), bank.keys[i]))
+            .collect();
+        want.sort_by_key(|&(d, k)| (d, k));
+        let mut gotv = out[..got].to_vec();
+        gotv.sort_by_key(|&(d, k)| (d, k));
+        assert_eq!(gotv, want);
     }
 }

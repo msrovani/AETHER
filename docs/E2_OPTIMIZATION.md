@@ -144,12 +144,30 @@ mas mudam a trajetória estocástica — exigem re-rodar os gates G1/G2 e regist
 a mudança como decisão de desenho, não como otimização. (2), (4), (6) e (9) são
 seguros (mesmo resultado) e somam ~1,5–2× adicionais.
 
+## Lote D — reconciliação da lista "O que sobrou" (2026-12-06)
+
+| # | Item | Resultado |
+|---:|---|---|
+| 4 | `gather_component` sem CSR intermediária | ✅ **já feito** em `0.0.139` (`a176828`): mapa global→local por epoch, sem sort por linha e sem CSR intermediária |
+| 5 | presolve com bitset de 2n literais | ❌ **rejeitado por medição**: A/B intercalado no mesmo host, `--reps 400`: presolve **0,9 → 1,8 µs** (+100%) e simbólico **5,8 → 7,0 µs**; o bitset gasta dois testes por literal livre. Revertido |
+| 6 | `probes` com orçamento ∝ `m` | ❌ **já medido sem ganho** (lote B/B1): fixadas e tempo idênticos ao teto fixo; registrado em `PROBE_MAX` |
+| — | fusão dos passes residual+PoB em um só | ✅ **mantido**: setup **1,8 → 1,6 µs** (11% do estágio, digest `0x6a49e419d006125d` idêntico) |
+| 1 | laço de fuga com poda por `bound` (H só decresce) | ❌ **rejeitado por medição**: criterion `b1_n64` 220,4 → 218,0 µs (p=0,79, sem mudança); o braço E2 ficou dentro do ruído. Poda exata preserva o resultado, mas não paga a complexidade |
+
 ## Orçamento G3b
 
-O gate pede simbólico ≤ 5% de 81,3 µs = **4,07 µs**. Estado atual: **8,2 µs**
-(min por instância, mediana 10,5) a **21 µs** (p50 com instâncias plantadas) —
-**2 a 5×** acima, contra **8 a 23×** antes. Com (4)+(5)+(6) o envelope deve
-caber em ~4 µs; sozinho, o item (1) não afeta o simbólico.
+O gate pede simbólico ≤ 5% de 81,3 µs = **4,07 µs**. Estado após o lote D +
+fusão (min por instância, `n=20`, 400 reps × 12 instâncias, 3 execuções):
+**6,2–6,4 µs** → **FAIL ~1,55×**. Decomposição instrumentada
+(`StageStats::setup_us` é nova): `presolve 0,9 · persistência 1,5 · decomposição
+1,4 · setup 1,6` + ~1 µs de overhead/outros. Nenhum estágio isolado domina; para
+caber em 4,07 µs seria preciso cortar ~35% do total, o que nenhum item seguro da
+lista entrega. A lista (4)+(5)+(6) não fecha o orçamento: 4 e 6 já estão
+resolvidos, 5 foi rejeitado. Micro-otimizações finais (remoção do `res_orig`
+morto e fusão dos laços de inicialização da decomposição) mantêm o digest
+`0x6a49e419d006125d` e não movem o total para fora do ruído. Decisão honesta:
+**G3b segue FAIL declarado**; se o orçamento de 5% deixar de ser requisito de
+produto (o agente é T2), o número medido é este.
 
 Artefatos: `target/aether_e2_symbolic.json` (`e2_symbolic_bench`),
 `target/aether_e2.json` (`ising_logic_probe`), testes

@@ -183,6 +183,61 @@ pub fn top_k_lsh(bank: &HvBank, q: &[u64], k: usize) -> Vec<usize> {
     top_k_from_pool(bank, q, &bank.lsh_candidate_indices(q), k)
 }
 
+/// Seleciona os `k` melhores índices de `pool` por Hamming, **sem alocar**.
+///
+/// Escreve em `out` (capacidade ≥ `k`) e devolve quantos foram escritos.
+pub fn select_top_k(
+    bank: &HvBank,
+    q: &[u64],
+    pool: &[usize],
+    k: usize,
+    out: &mut [usize],
+) -> usize {
+    let k = k.min(out.len()).min(pool.len()).min(RERANK_TOP);
+    if k == 0 {
+        return 0;
+    }
+    let mut best = [(u32::MAX, usize::MAX); RERANK_TOP];
+    let mut n = 0usize;
+    for &i in pool {
+        let d = HvBank::hamming(q, bank.atom_words(i));
+        if n < k {
+            let mut p = n;
+            while p > 0 && best[p - 1].0 > d {
+                best[p] = best[p - 1];
+                p -= 1;
+            }
+            best[p] = (d, i);
+            n += 1;
+        } else if d < best[k - 1].0 {
+            let mut p = k - 1;
+            while p > 0 && best[p - 1].0 > d {
+                best[p] = best[p - 1];
+                p -= 1;
+            }
+            best[p] = (d, i);
+        }
+    }
+    for (j, slot) in out.iter_mut().enumerate().take(n) {
+        *slot = best[j].1;
+    }
+    n
+}
+
+/// Caminho LSH completo **sem alocação**: reusa `pool` e escreve o top-k em
+/// `out`. Devolve `(preenchidos, tamanho do pool)`.
+pub fn top_k_lsh_into(
+    bank: &mut HvBank,
+    q: &[u64],
+    k: usize,
+    pool: &mut Vec<usize>,
+    out: &mut [usize],
+) -> (usize, usize) {
+    bank.lsh_candidates_into(q, pool);
+    let filled = select_top_k(bank, q, pool, k, out);
+    (filled, pool.len())
+}
+
 /// Re-rank f32 (cosseno) sobre os candidatos; devolve o vencedor.
 pub fn rerank(round: &Round, q: &[f32], cand: &[usize], top: usize) -> Option<usize> {
     cand.iter()
@@ -193,7 +248,7 @@ pub fn rerank(round: &Round, q: &[f32], cand: &[usize], top: usize) -> Option<us
 }
 
 /// Mede um caminho (`use_lsh = false` → MoE plano) com `k` candidatos.
-pub fn measure(round: &Round, n: usize, k: usize, use_lsh: bool) -> PathMeasure {
+pub fn measure(round: &mut Round, n: usize, k: usize, use_lsh: bool) -> PathMeasure {
     let n = n.min(round.len());
     if n == 0 {
         return PathMeasure::default();
@@ -201,18 +256,26 @@ pub fn measure(round: &Round, n: usize, k: usize, use_lsh: bool) -> PathMeasure 
     let mut hits = 0usize;
     let mut cand_total = 0usize;
     let mut us = Vec::with_capacity(n);
+    // Buffers reusados entre queries: o caminho de medição não aloca por query.
+    let mut pool: Vec<usize> = Vec::with_capacity(round.bank.count().max(512));
+    let mut cand = [0usize; RERANK_TOP];
     for i in 0..n {
-        let q_hv = round.query_hv(i);
+        // Campo direto (não `query_hv`): `&mut round.bank` é emprestado abaixo.
+        let q_hv = &round.q_hv[i * round.words..(i + 1) * round.words];
         let t0 = Instant::now();
         // `pool` = o que o roteador realmente toca antes de cortar em `k`.
-        let (cand, pool) = if use_lsh {
-            let pool = round.bank.lsh_candidate_indices(q_hv);
-            (top_k_from_pool(&round.bank, q_hv, &pool, k), pool.len())
+        let (filled, pool_len) = if use_lsh {
+            top_k_lsh_into(&mut round.bank, q_hv, k, &mut pool, &mut cand)
         } else {
-            (top_k_exact(&round.bank, q_hv, k), round.bank.count())
+            pool.clear();
+            pool.extend(0..round.bank.count());
+            (
+                select_top_k(&round.bank, q_hv, &pool, k, &mut cand),
+                round.bank.count(),
+            )
         };
-        cand_total += pool;
-        let winner = rerank(round, round.query_f32(i), &cand, RERANK_TOP);
+        cand_total += pool_len;
+        let winner = rerank(round, round.query_f32(i), &cand[..filled], RERANK_TOP);
         us.push(t0.elapsed().as_micros());
         if winner == Some(i) {
             hits += 1;

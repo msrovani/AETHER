@@ -400,8 +400,10 @@ gate + licença verificada.
 7. O core não decide: devolve fase/energia/evidência; o host decide o que entra
    no prompt e o que atravessa a borda.
 8. **Federação de micro-organismos (A8, AUDIT §1b):** produtos leves N = 64/128
-   com portas multicast segregadas (`--multicast-port` não existe — F17) e
-   `ScopeId` único por instância; precheck de duplicatas em boot (F10).
+   com portas multicast segregadas (`--multicast-port`, implementado em
+   `b5ce107`; gate `scripts/federation-isolation.ps1`) e `ScopeId` único por
+   instância. A sonda de porta no boot é **advisória** (mesma porta = enxame
+   local por desenho; aviso, não trava) — F17 resolvido, F10 resolvido como aviso.
 9. **Rebase de autoridade do organismo (A9):** ação autônoma ∈ 200;
    200–255 = HITL; default do organismo foi 200 (`ledger.rs:541`) — rebase
    de decisão, não de semântica.

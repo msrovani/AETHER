@@ -32,6 +32,25 @@ def dot(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(a, b))
 
 
+def load_whitening(path: Path) -> tuple[list[float], list[list[float]]]:
+    """`<u32 d> [d f32 mu] [d*d f32 W]` (row-major), formato do harvest."""
+    raw = path.read_bytes()
+    d = struct.unpack_from("<I", raw, 0)[0]
+    mu = list(struct.unpack_from(f"<{d}f", raw, 4))
+    flat = struct.unpack_from(f"<{d * d}f", raw, 4 + 4 * d)
+    W = [list(flat[i * d : (i + 1) * d]) for i in range(d)]
+    return mu, W
+
+
+def apply_whiten(x: list[float], mu: list[float], W: list[list[float]]) -> list[float]:
+    """Centraliza, aplica W e renormaliza (mesmo contrato do harvest)."""
+    d = len(x)
+    centered = [x[j] - mu[j] for j in range(d)]
+    y = [sum(W[i][j] * centered[j] for j in range(d)) for i in range(d)]
+    nrm = sum(v * v for v in y) ** 0.5 or 1.0
+    return [v / nrm for v in y]
+
+
 def hamming(a: list[int], b: list[int]) -> int:
     return sum((x ^ y).bit_count() for x, y in zip(a, b))
 
@@ -59,6 +78,18 @@ def topk(scores: list[float], k: int) -> list[int]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--round", type=Path, required=True)
+    ap.add_argument(
+        "--donor",
+        default="Qwen/Qwen3-Embedding-0.6B",
+        help="id HF ou caminho local do doador",
+    )
+    ap.add_argument("--whiten", action="store_true", help="aplica o whitening do doador")
+    ap.add_argument(
+        "--whitening",
+        type=Path,
+        default=Path("data/emb/whitening.bin"),
+        help="arquivo de whitening (formato do harvest)",
+    )
     args = ap.parse_args()
     facts = [
         json.loads(line)
@@ -86,9 +117,14 @@ def main() -> int:
     os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
     from sentence_transformers import SentenceTransformer
 
-    model = SentenceTransformer("Qwen/Qwen3-Embedding-0.6B", truncate_dim=768)
+    model = SentenceTransformer(args.donor, truncate_dim=768)
     queries = ["gato", "gata", "felino doméstico", "gat"]
     qv = model.encode(queries, normalize_embeddings=True)
+    if args.whiten:
+        mu, W = load_whitening(args.whitening)
+        X = [apply_whiten(row, mu, W) for row in X]
+        qv = [apply_whiten(list(map(float, q)), mu, W) for q in qv]
+        print(f"whitening aplicado: {args.whitening}")
 
     def ranked(qi: int, k: int, skip: str | None = None) -> list[str]:
         scores = [dot(list(map(float, qv[qi])), row) for row in X]
@@ -101,6 +137,25 @@ def main() -> int:
             if len(out) == k:
                 break
         return out
+
+    # Margem quantitativa: similaridade do conceito correto menos a melhor outra.
+    expected = {
+        "gato": "gato",
+        "gata": "gata",
+        "felino doméstico": "felino doméstico",
+        "gat": "gato",
+    }
+    concepts = ["gato", "gata", "felino doméstico"]
+    idx = {c: by_subject(c) for c in concepts}
+    for qi, name in enumerate(queries):
+        target = expected[name]
+        sims = {c: dot(list(map(float, qv[qi])), X[idx[c]]) for c in concepts}
+        correct = sims[target]
+        other = max(v for c, v in sims.items() if c != target)
+        print(
+            f"margem {name:>18} -> {target:<18} correta={correct:+.4f} "
+            f"melhor_outra={other:+.4f} margem={correct - other:+.4f}"
+        )
 
     hit = [ranked(i, 1)[0] for i in range(3)]
     um_top = ranked(3, 10, "gat|")

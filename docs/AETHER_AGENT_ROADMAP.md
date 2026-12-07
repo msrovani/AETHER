@@ -427,6 +427,43 @@ borda por hash.
 | **B4** | rodada de produção do transplante: corpus real, manifest, licença, auditoria, 8 gates | 3–5 d | **B-G3**: `transplant_hv_gate` + `e3_transplant_gate` verdes com números no artefato |
 | **B3** | E3 como tool: `transduce.text` (borda) + `semantic.match` | 5–7 d | **B-G4**: generalização semântica medida; abstenção calibrada |
 
+**Status medido (2026-12-06):**
+
+- **B-G1 PASS** — `tests/b1_10k_gate` com `data/rounds/20261117_b1` (10.000
+  átomos): recall@10 **1,000**, LSH de 4 tabelas em CSR plano e **0 alocações**
+  por consulta (contador thread-local armado). A/B intercalado com o código
+  anterior (`examples/hv_lsh_bench.rs`, 5.000 consultas × 3 execuções):
+
+  | Métrica | antes | depois |
+  |---|---:|---:|
+  | alocações / 1.000 consultas | **6.000** | **0** |
+  | build do LSH | 2,9 ms | **0,8 ms** (3,6×) |
+  | RSS | 23,0 MB | **17,4 MB** (−24%) |
+  | p50 | 2,4 µs | **1,8 µs** |
+  | p95 | 5,3 µs | **4,4 µs** |
+  | p99 | 7,8 µs | **6,9 µs** |
+
+  O p999 é ruidoso no host e não é reivindicado. A linha antiga de "p99 46 µs"
+  era amostra única contaminada por carga.
+- **B-G2 parcial (FULL medido)** — `tests/b2_100k_gate` sobre um banco de
+  **100.000 átomos** gerado localmente (`tools/build_b2_corpus.py`: chunks reais
+  do repo; doador Qwen3-Embedding-0.6B; `target/b2_100k`, não versionado):
+  n=100.000 · cap=4.096 · over=true · probes=8 · **recall@10 = 1,000** ·
+  **p99 = 481 µs** · **RSS = 137 MB**. Como está sobre capacidade, o recall é
+  reportado **sem o piso 0,90** (lei E1B) — mas foi 1,000. O plano de 25 shards
+  ≤ 4.096 e o shard real de 4k (recall 1,000) também passam. O p99 do shard é
+  ruidoso (7–89 µs entre execuções).
+- **B-G0 (probe) verde com o doador** — `tools/bg0_probe.py` na fixture
+  (`target/bg0_gate`, Qwen3-Embedding-0.6B Apache-2.0, CPU): gato/gata,
+  paráfrase ("felino doméstico") e 1 caractere ("gat") **OK**; recall@10 do HV
+  da fixture **1,000** (n=11 — trivial, não é o gate completo). Contraste com a
+  borda hash (`examples/bg0_edge_probe.rs`, `symbol_phases` dim=160) na fixture
+  de variantes `data/bg0_pairs.tsv`: **1/15 recall@1 (0,067)** vs **11/15
+  (0,733)** do doador. O hash não tem vizinhança semântica; o doador tem, mas é
+  **anisotrópico** (par não relacionado ~0,73) e falha em typos de 1 caractere
+  sem whitening/limiar calibrado. `EmbedEra::qwen3_embedding_768()` existe só
+  como **candidate** (cutover exige HITL); `T-EMB` segue off por default.
+
 **Não entra:** pesos/tokenizer do LLM no FHRR (anti-padrão do playbook).
 
 ### Trilha C — Linguagem plugável (`LanguagePort`)

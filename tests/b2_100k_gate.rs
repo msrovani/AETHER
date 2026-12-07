@@ -10,6 +10,8 @@ use std::time::Instant;
 use aether_engine::core::hv::{e1b_atom_capacity, shard_plan_e1b, HvBank};
 
 const FULL_CANDIDATES: &[&str] = &[
+    // Rodada local gerada por tools/build_b2_corpus.py + donor_map_embed + harvest.
+    "target/b2_100k/hv/bank.bin",
     "data/rounds/20261117_b2/hv/bank.bin",
     "data/rounds/b2_100k/hv/bank.bin",
     "data/hv/bank_100k.bin",
@@ -116,9 +118,12 @@ fn b2_lsh_recall_p99_rss() {
             "B2 exige n≥100k, got {}",
             bank.count()
         );
+        // T16: LSH é lazy (construído na 1ª query) — o gate força o build
+        // antes de inspecionar as tabelas.
+        bank.ensure_lsh();
         // Monolito 100k está sobre capacidade — LSH obrigatória para latência.
         assert!(
-            !bank.lsh_tables.is_empty(),
+            bank.has_lsh(),
             "B2 n={} sem LSH — varredura exata estoura o teto 5ms",
             bank.count()
         );
@@ -172,7 +177,7 @@ fn b2_lsh_recall_p99_rss() {
     // Over-capacity legado: mede e reporta — sem inventar 0,90.
     if let Some((bank_p, idx_p)) = find_existing(OVER_CAP_SHARD_CANDIDATES) {
         let mut bank = HvBank::load(&bank_p, &idx_p).expect("over-cap shard");
-        if bank.count() >= 10_000 && bank.lsh_tables.is_empty() {
+        if bank.count() >= 10_000 && !bank.has_lsh() {
             bank.build_lsh(4, 16);
         }
         let (recall, p99, sample) = measure_recall_p99(&mut bank, 200);

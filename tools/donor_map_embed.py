@@ -19,6 +19,11 @@ import sys
 import time
 from pathlib import Path
 
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover - sentence-transformers traz numpy
+    np = None
+
 _TOOLS = Path(__file__).resolve().parent
 if str(_TOOLS) not in sys.path:
     sys.path.insert(0, str(_TOOLS))
@@ -36,20 +41,36 @@ from embed_runtime import (  # noqa: E402
 
 def nfc_facts(path: Path) -> list[dict]:
     rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    # utf-8-sig: PowerShell/Windows escrevem BOM por padrão.
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
         if line.strip():
             rows.append(json.loads(line))
     return rows
 
 
-def write_f32(path: Path, X: list[list[float]]) -> str:
+def write_f32(path: Path, X) -> str:
+    """Grava `[u32 n][u32 d] + n*d f32` em uma passada.
+
+    Aceita lista OU array numpy: para 100k×768 a conversão linha a linha e a
+    concatenação de bytes eram O(n²) e matavam o processo.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    n, d = len(X), len(X[0])
-    raw = struct.pack("<II", n, d)
-    for row in X:
-        raw += struct.pack(f"<{d}f", *row)
-    path.write_bytes(raw)
-    return hashlib.sha256(raw).hexdigest()
+    if np is not None:
+        arr = np.asarray(X, dtype="<f4")
+        n, d = arr.shape
+        header = struct.pack("<II", n, d)
+        payload = arr.tobytes(order="C")
+    else:  # pragma: no cover
+        n, d = len(X), len(X[0])
+        header = struct.pack("<II", n, d)
+        payload = b"".join(struct.pack(f"<{d}f", *row) for row in X)
+    h = hashlib.sha256()
+    h.update(header)
+    h.update(payload)
+    with path.open("wb") as fh:
+        fh.write(header)
+        fh.write(payload)
+    return h.hexdigest()
 
 
 def main() -> int:
@@ -100,6 +121,12 @@ def main() -> int:
         help="facts.jsonl (padrão: --out/facts.jsonl)",
     )
     ap.add_argument(
+        "--texts",
+        type=Path,
+        default=None,
+        help="lista de textos (um por linha) em vez de facts.jsonl",
+    )
+    ap.add_argument(
         "--limit",
         type=int,
         default=0,
@@ -112,9 +139,14 @@ def main() -> int:
         help="opcional: grava JSON de taxa (probe GPU/CPU)",
     )
     args = ap.parse_args()
-    facts_path = args.facts or (args.out / "facts.jsonl")
-    if not facts_path.exists():
-        print(f"falta {facts_path} — gere com harvest --dry-run ou escriba", file=sys.stderr)
+    facts_path = None
+    if args.texts is None:
+        facts_path = args.facts or (args.out / "facts.jsonl")
+        if not facts_path.exists():
+            print(f"falta {facts_path} — gere com harvest --dry-run ou escriba", file=sys.stderr)
+            return 2
+    elif not args.texts.exists():
+        print(f"falta {args.texts}", file=sys.stderr)
         return 2
 
     try:
@@ -144,10 +176,19 @@ def main() -> int:
     set_determinism(args.seed, throughput_gpu=(device == "cuda"))
     temperature = 0
 
-    facts = nfc_facts(facts_path)
-    if args.limit and args.limit > 0:
-        facts = facts[: args.limit]
-    labels = [f"{f['subject']}|{f['relation']}|{f['object']}" for f in facts]
+    if args.texts is not None:
+        labels = [
+            l.strip()
+            for l in args.texts.read_text(encoding="utf-8-sig").splitlines()
+            if l.strip()
+        ]
+        if args.limit and args.limit > 0:
+            labels = labels[: args.limit]
+    else:
+        facts = nfc_facts(facts_path)
+        if args.limit and args.limit > 0:
+            facts = facts[: args.limit]
+        labels = [f"{f['subject']}|{f['relation']}|{f['object']}" for f in facts]
     print(
         f"carregando {args.donor} truncate_dim={args.dim} device={device} "
         f"dtype={dtype} backend={backend} batch={batch} seed={args.seed} "
@@ -186,7 +227,7 @@ def main() -> int:
         normalize_embeddings=True,
     )
     enc_s = time.perf_counter() - t0
-    X = [list(map(float, row)) for row in emb]
+    X = emb  # numpy: a serialização converte direto, sem 77M floats Python
     if len(X[0]) != args.dim:
         print(f"dim inesperada {len(X[0])} != {args.dim}", file=sys.stderr)
         return 4

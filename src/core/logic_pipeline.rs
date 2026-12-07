@@ -180,6 +180,8 @@ pub struct StageStats {
     pub persistency_us: f64,
     /// Tempo do estágio (3) isolado (decomposição).
     pub decompose_us: f64,
+    /// Remapeamento residual + montagem dos termos PoB (entre (1) e (2)).
+    pub setup_us: f64,
     /// Sondagens de literal falho efetivamente executadas.
     pub probes: usize,
     /// Tempo do estágio (4).
@@ -1092,8 +1094,6 @@ pub struct LogicPipeline {
     prop: Prop3,
     res_of: Vec<usize>,
     res_clauses: Vec<Clause3>,
-    /// Índice da cláusula **original** de cada cláusula residual (para o λ).
-    res_orig: Vec<usize>,
     terms: Vec<PoBTerm>,
 
     n_exp: usize,
@@ -1181,7 +1181,7 @@ impl LogicPipeline {
             prop: Prop3::new(n_max, m_max),
             res_of: vec![usize::MAX; n_max],
             res_clauses: vec![Clause3::new3(0, 1, 0, 1, 0, 1); m_max],
-            res_orig: vec![0; m_max],
+
             terms: Vec::with_capacity(9 * m_max + 4),
             n_exp: 0,
             fixed_exp: vec![None; n_exp_max],
@@ -1306,6 +1306,7 @@ impl LogicPipeline {
             return Ok(());
         }
 
+        let t_setup = Instant::now();
         // remapeia variáveis livres para ids residuais
         for r in self.res_of[..n].iter_mut() {
             *r = usize::MAX;
@@ -1319,7 +1320,10 @@ impl LogicPipeline {
         }
         self.last.fixed_symbolic = n - n_res;
 
-        // cláusulas residuais (satisfeitas saem; literais fixos-falsos saem)
+        // Cláusulas residuais (satisfeitas saem; literais fixos-falsos saem)
+        // + termos PoB (gadgets exatos) na MESMA passada.
+        self.terms.clear();
+        let mut aux_next = n_res;
         let mut n_res_clauses = 0usize;
         for (orig_ci, c) in clauses.iter().enumerate() {
             if c.satisfied_by_fixed(&self.fixed3[..n]) {
@@ -1350,38 +1354,34 @@ impl LogicPipeline {
                 );
                 self.last.violations = cert.violations;
                 self.last.decisive = false;
+                self.last.setup_us = t_setup.elapsed().as_secs_f64() * 1e6;
                 self.last.symbolic_us = t_symbolic.elapsed().as_secs_f64() * 1e6;
                 return Ok(());
             }
-            self.res_clauses[n_res_clauses] = match nk {
+            let rc = match nk {
                 1 => Clause3::new2(kept[0], signs[0], kept[0], signs[0]),
                 2 => Clause3::new2(kept[0], signs[0], kept[1], signs[1]),
                 _ => Clause3::new3(kept[0], signs[0], kept[1], signs[1], kept[2], signs[2]),
             };
-            self.res_orig[n_res_clauses] = orig_ci;
+            self.res_clauses[n_res_clauses] = rc;
             n_res_clauses += 1;
-        }
 
-        // ---------- constrói termos PoB (gadgets exatos) ----------
-        self.terms.clear();
-        let mut aux_next = n_res;
-        for r in 0..n_res_clauses {
-            let c = self.res_clauses[r];
-            let ci = u32::try_from(self.res_orig[r]).unwrap_or(u32::MAX);
+            // Termos PoB da cláusula remapeada (mesmo produto escalar do gadget).
+            let ci = u32::try_from(orig_ci).unwrap_or(u32::MAX);
             let a = BitRef {
-                var: u32::try_from(c.i).unwrap_or(u32::MAX),
-                neg: c.si < 0,
+                var: u32::try_from(rc.i).unwrap_or(u32::MAX),
+                neg: rc.si < 0,
             };
             let b = BitRef {
-                var: u32::try_from(c.j).unwrap_or(u32::MAX),
-                neg: c.sj < 0,
+                var: u32::try_from(rc.j).unwrap_or(u32::MAX),
+                neg: rc.sj < 0,
             };
-            if c.len() == 1 {
+            if rc.len() == 1 {
                 // (1 − a)
                 self.terms.push(PoBTerm::linear(-1.0, ci, a));
                 continue;
             }
-            if c.len() == 2 {
+            if rc.len() == 2 {
                 // (1 − a)(1 − b) = 1 − a − b + ab
                 self.terms.push(PoBTerm::linear(-1.0, ci, a));
                 self.terms.push(PoBTerm::linear(-1.0, ci, b));
@@ -1390,8 +1390,8 @@ impl LogicPipeline {
             }
             // Gadget exato de 3 literais.
             let d = BitRef {
-                var: u32::try_from(c.k).unwrap_or(u32::MAX),
-                neg: c.sk < 0,
+                var: u32::try_from(rc.k).unwrap_or(u32::MAX),
+                neg: rc.sk < 0,
             };
             let u = BitRef {
                 var: u32::try_from(aux_next).unwrap_or(u32::MAX),
@@ -1413,6 +1413,7 @@ impl LogicPipeline {
             self.terms.push(PoBTerm::quad(-2.0, ci, u, w));
             self.terms.push(PoBTerm::quad(2.0, ci, d, w));
         }
+        self.last.setup_us = t_setup.elapsed().as_secs_f64() * 1e6;
         let n_exp = aux_next;
         self.n_exp = n_exp;
 
@@ -1436,19 +1437,19 @@ impl LogicPipeline {
             );
         }
         self.last.persistency_us = t_pers.elapsed().as_secs_f64() * 1e6;
+        // ---------- (3) decomposição em componentes conexos ----------
+        // Um único passe inicializa `free`, `exp_state` e `parent`.
+        let t_dec = Instant::now();
+        let mut n_free = 0usize;
         for v in 0..n_exp {
-            self.free[v] = self.fixed_exp[v].is_none();
+            let f = self.fixed_exp[v].is_none();
+            self.free[v] = f;
             self.exp_state[v] = self.fixed_exp[v].unwrap_or(1);
+            self.parent[v] = v;
+            n_free += usize::from(f);
         }
-        let n_free = self.free[..n_exp].iter().filter(|f| **f).count();
         self.last.fixed_persistency = n_exp - n_free;
         self.last.n_free = n_free;
-
-        // ---------- (3) decomposição em componentes conexos ----------
-        let t_dec = Instant::now();
-        for (i, p) in self.parent[..n_exp].iter_mut().enumerate() {
-            *p = i;
-        }
         let mut aux = n_res;
         for r in 0..n_res_clauses {
             let c = self.res_clauses[r];

@@ -155,6 +155,17 @@ impl FhrrScratch {
     pub fn sims(&self) -> &[f32] {
         &self.sims[..self.n_sims]
     }
+
+    /// Garante espaço para `max_values` similaridades (idempotente).
+    ///
+    /// Necessário quando o store cresce depois de [`FhrrStore::scratch`]
+    /// (aprendizado de fatos novos): sem isso o `query_into` escreveria fora
+    /// do buffer.
+    pub fn ensure(&mut self, max_values: usize) {
+        if self.sims.len() < max_values {
+            self.sims.resize(max_values, 0.0);
+        }
+    }
 }
 
 /// Produto interno em blocos de 8 (vetoriza; sem normas redundantes).

@@ -19,7 +19,7 @@ use std::path::Path;
 use ndarray::{Array2, Array3};
 
 use crate::core::certificate::{self, Certificate as EngineCertificate, Provenance};
-use crate::core::fhrr::FhrrStore;
+use crate::core::fhrr::{FhrrScratch, FhrrStore};
 use crate::core::knowledge_bridge_f1::ScopeId;
 use crate::core::logic_pipeline::{violations_3, LogicPipeline};
 use crate::core::thermodynamic_solver::{IsingLandscape, RelaxOutcome, ThermodynamicIsingSolver};
@@ -159,6 +159,10 @@ struct TransplantExpert {
     symbols: HashMap<String, Vec<f32>>,
     values_by_index: Vec<String>,
     facts: usize,
+    /// Máscara all-true reusada (antes: `vec![true; dim]` por consulta).
+    mask: Vec<bool>,
+    /// Workspace pré-alocado do `query_into` (zero-alloc por consulta).
+    scratch: FhrrScratch,
 }
 
 impl TransplantExpert {
@@ -177,6 +181,8 @@ impl TransplantExpert {
                 .map_err(|e| e.to_string())?;
             values_by_index.push(value.clone());
         }
+        let mask = vec![true; dim];
+        let scratch = store.scratch(0);
         Ok(Self {
             dim,
             traces,
@@ -184,25 +190,34 @@ impl TransplantExpert {
             symbols,
             values_by_index,
             facts: facts.len(),
+            mask,
+            scratch,
         })
     }
 
-    fn query(&self, subject: &str, relation: &str) -> Option<(String, f32, f32)> {
+    fn query(&mut self, subject: &str, relation: &str) -> Option<(String, f32, f32)> {
         let entity = self.symbols.get(subject)?;
         let rel = self.symbols.get(relation)?;
-        let mask = vec![true; self.dim];
-        let m = self
+        // Zero-alloc: máscara e workspace são reusados; a evidência mínima
+        // (0,05) reproduz o disjuntor do `query_selective`. `ensure` só cresce
+        // o scratch se o aprendizado adicionou valores desde a última consulta.
+        self.scratch.ensure(self.store.len());
+        let hit = self
             .store
-            .query_selective(entity, rel, &mask, 0.05)
-            .ok()??;
-        let value = self.values_by_index.get(m.value_index)?.clone();
-        let confidence = m
-            .value_similarities
-            .get(m.value_index)
+            .query_into(entity, rel, &self.mask, &mut self.scratch)
+            .ok()?;
+        if hit.role_similarity < 0.05 {
+            return None;
+        }
+        let value = self.values_by_index.get(hit.value_index)?.clone();
+        let confidence = self
+            .scratch
+            .sims()
+            .get(hit.value_index)
             .copied()
-            .unwrap_or(m.similarity)
+            .unwrap_or(hit.similarity)
             .clamp(0.0, 1.0);
-        Some((value, confidence, m.margin))
+        Some((value, confidence, hit.margin))
     }
 }
 

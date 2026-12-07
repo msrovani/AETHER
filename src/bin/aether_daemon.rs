@@ -408,19 +408,18 @@ impl AetherDaemon {
             ));
         }
 
-        // Ajuste C (R7/R8, Sprint A): trava atômica da porta multicast.
-        // Socket SEM SO_REUSEADDR: se o bind falhar, o daemon nega a partida —
-        // sem corrida (TOCTOU) e sem colapso de R por duplicata. Em hosts onde
-        // o bind de multicast é bloqueado pelo SO (10013), degrada
-        // honestamente (warn) e segue sem a trava (não aplicável à resolução R).
-        let lock = match lock_multicast_port(cfg.multicast_port) {
+        // Sonda advisória da porta multicast (sem SO_REUSEADDR). NÃO nega a
+        // partida: o socket é solto e duas instâncias na mesma porta são o
+        // enxame local por desenho. Serve de aviso; para isolar federações
+        // use --multicast-port.
+        let probe = match probe_multicast_port(cfg.multicast_port) {
             Ok(l) => Some(l),
             Err(e) => {
-                println!("  warn: trava de porta multicast nao disponivel, continuando: {e}");
+                println!("  warn: porta multicast ocupada (enxame local?), seguindo: {e}");
                 None
             }
         };
-        drop(lock);
+        drop(probe);
         // Nó de fase em multicast: descoberta automática na LAN. node_id é
         // único por instância (auditoria QA/M8: id fixo colapsava N instâncias
         // num único slot e invalidava R(LAN)).
@@ -914,6 +913,9 @@ fn parse_cli() -> std::result::Result<DaemonConfig, String> {
                 );
                 println!("  --sgdb-run <id>  linhagem durável no escopo (padrão 0)");
                 println!(
+                    "  --multicast-port <p>  porta do enxame (padrão {MULTICAST_PORT}; federações distintas = portas distintas)"
+                );
+                println!(
                     "  --human          Produto C: CALMO/ALERTA/SONHANDO + glossário (via surprise)"
                 );
                 println!(
@@ -1130,12 +1132,12 @@ fn append_float_log(path: &std::path::Path, cols: &[f32]) -> std::io::Result<()>
     file.write_all(line.as_bytes())
 }
 
-fn print_human_banner(host: bool, alert: f32) {
+fn print_human_banner(host: bool, alert: f32, port: u16) {
     println!(
         "AETHER Produto C — escudo de host (v{})",
         env!("CARGO_PKG_VERSION")
     );
-    println!("  multicast {MULTICAST_GROUP}:{MULTICAST_PORT}");
+    println!("  multicast {MULTICAST_GROUP}:{port}");
     println!(
         "  estados: CALMO → ALERTA (S≥{:.2}) → SONHANDO (S>--alert)",
         alert * 0.5
@@ -1149,10 +1151,14 @@ fn print_human_banner(host: bool, alert: f32) {
     println!();
 }
 
-/// Ajuste C (R7/R8, Sprint A): trava a porta multicast via socket UDP
-/// **sem** `SO_REUSEADDR` — retorna `Err` se a porta já estiver em uso
-/// (atomicidade = eleito ao segundo bind). `std::net::UdpSocket`, sem `unsafe`.
-fn lock_multicast_port(port: u16) -> Result<std::net::UdpSocket> {
+/// Sonda a porta multicast via socket UDP **sem** `SO_REUSEADDR`: retorna
+/// `Err` se a porta já estiver em uso no instante do bind.
+///
+/// É **advisória**: o socket é solto logo após a sonda e a partida continua
+/// (warn) mesmo em conflito, porque duas instâncias na mesma porta são o
+/// enxame local por desenho (`scripts/two-instances.ps1`). Para separar
+/// federações use `--multicast-port`. `std::net::UdpSocket`, sem `unsafe`.
+fn probe_multicast_port(port: u16) -> Result<std::net::UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
     let sock = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))
         .map_err(aether_engine::error::AetherError::Io)?;
@@ -1180,10 +1186,11 @@ fn main() -> Result<()> {
     let alert = cfg.alert_free_energy;
     let log_path = cfg.log.clone();
     if human {
-        print_human_banner(host, alert);
+        print_human_banner(host, alert, cfg.multicast_port);
     } else {
         println!(
-            "AETHER daemon — organismo encarnado (multicast {MULTICAST_GROUP}:{MULTICAST_PORT})"
+            "AETHER daemon — organismo encarnado (multicast {}:{})",
+            MULTICAST_GROUP, cfg.multicast_port
         );
     }
     let mut daemon = AetherDaemon::new(cfg)?;

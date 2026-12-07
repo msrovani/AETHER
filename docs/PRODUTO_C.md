@@ -46,6 +46,7 @@ Com repositório:
 | `--alert <f>` | limiar de sonho (padrão 0.35) |
 | `--log arquivo.csv` | colunas `cycles,R_lan,peers,F,S` + rotação ~1 MiB |
 | `--duration 30s` | encerra sozinho |
+| `--multicast-port <p>` | porta do enxame (padrão 7777); federações distintas usam portas distintas — gate `scripts/federation-isolation.ps1` |
 
 ## Fora do Produto C
 

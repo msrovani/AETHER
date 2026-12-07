@@ -8,13 +8,49 @@
 
 #![cfg(feature = "agent")]
 
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use aether_engine::agent::{
-    best_passing, sweep, DirectionMeasure, HierMoeStatus, LshConfig, Round, DEFAULT_ROUND,
-    HIER_MOE_STATUS_PATH, RERANK_TOP, REV_ROUND,
+    best_passing, sweep, top_k_lsh_into, DirectionMeasure, HierMoeStatus, LshConfig, Round,
+    DEFAULT_ROUND, HIER_MOE_STATUS_PATH, RERANK_TOP, REV_ROUND,
 };
 use aether_engine::json::Json;
+
+/// Contador de alocações armável (thread-local: não mede o harness).
+struct Counting;
+thread_local! {
+    static ARMED: Cell<bool> = const { Cell::new(false) };
+    static ALLOCS: Cell<usize> = const { Cell::new(0) };
+}
+
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if ARMED.with(|a| a.get()) {
+            ALLOCS.with(|c| c.set(c.get() + 1));
+        }
+        unsafe { System.alloc(layout) }
+    }
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        if ARMED.with(|a| a.get()) {
+            ALLOCS.with(|c| c.set(c.get() + 1));
+        }
+        unsafe { System.alloc_zeroed(layout) }
+    }
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        if ARMED.with(|a| a.get()) {
+            ALLOCS.with(|c| c.set(c.get() + 1));
+        }
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(ptr, layout) }
+    }
+}
+
+#[global_allocator]
+static GLOBAL: Counting = Counting;
 
 /// Configurações medidas. A default do bank (4×16) é a mais esparsa; as de 8
 /// bits trocam candidatos por cobertura.
@@ -71,6 +107,24 @@ fn sweep_round(dir: &Path, n: usize, tag: &str) -> Option<Sweep> {
             m.p99_us,
             m.candidates_avg
         );
+    }
+
+    // Prova zero-alloc do caminho LSH com buffers reusados (warmup fora da armação).
+    if !round.is_empty() {
+        let mut pool = Vec::with_capacity(round.bank.count().max(512));
+        let mut top = [0usize; RERANK_TOP];
+        let mut qbuf = vec![0u64; round.words];
+        qbuf.copy_from_slice(round.query_hv(0));
+        let _ = top_k_lsh_into(&mut round.bank, &qbuf, RERANK_TOP, &mut pool, &mut top);
+        ALLOCS.with(|c| c.set(0));
+        ARMED.with(|a| a.set(true));
+        for i in 0..50 {
+            qbuf.copy_from_slice(round.query_hv(i % round.len()));
+            let _ = top_k_lsh_into(&mut round.bank, &qbuf, RERANK_TOP, &mut pool, &mut top);
+        }
+        ARMED.with(|a| a.set(false));
+        let allocs = ALLOCS.with(|c| c.get());
+        assert_eq!(allocs, 0, "A5 {tag}: top_k_lsh_into alocou {allocs}");
     }
 
     // Negativo honesto: sem config aprovada, registra a de maior recall.
