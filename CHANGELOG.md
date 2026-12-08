@@ -5,6 +5,20 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.6.12] - 2026-12-07 (contrato de resposta L1 + gate OOD do self-model)
+
+### Adicionado
+
+- **`src/agent/answer_contract.rs` (L1)**: `Eps` tipado (`ValueKind::{Discrete,
+  Numeric, Phase}`), `AnswerContract { required, target }` e `reconstruct()`
+  → `ReconstructClaim::{Ok, Under, Over, Wrong}` com precedência documentada.
+  10 casos de teste (fase circular, numérico rel+abs, fronteira ausente,
+  vacuidade, contradição vencendo ausência).
+- **`tests/agent_self_model_ood_gate.rs`**: SelfField → `DegradationLatch` →
+  veredito. Controle negativo in-distribution; OOD 20/20 abstidos; latch travado
+  após 3 `HighSelfPredictionError`; **0 falsos `Act`** em 512 combinações
+  (autoridade 0..=255 × `Action`/`Query`).
+
 ## [0.6.11] - 2026-12-07 (M5 densa GO; CEGAR por relaxações NO-GO)
 
 ### Adicionado

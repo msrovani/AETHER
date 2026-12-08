@@ -487,12 +487,30 @@ impl<'a> Dpll<'a> {
 #[derive(Clone, Debug)]
 pub struct RelaxationGenerator {
     state: u64,
+    strategy: RelaxStrategy,
+}
+
+/// Política de escolha das relaxações.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RelaxStrategy {
+    /// Subconjunto aleatório de cláusulas.
+    Random,
+    /// Projeção: mantém cláusulas cujas variáveis caem num subconjunto sorteado.
+    VarSubset,
 }
 
 impl RelaxationGenerator {
-    /// Gerador com semente determinística.
+    /// Gerador aleatório com semente determinística.
     pub fn new(seed: u64) -> Self {
-        Self { state: seed | 1 }
+        Self::with_strategy(seed, RelaxStrategy::Random)
+    }
+
+    /// Gerador com política explícita.
+    pub fn with_strategy(seed: u64, strategy: RelaxStrategy) -> Self {
+        Self {
+            state: seed | 1,
+            strategy,
+        }
     }
 
     fn next(&mut self) -> u64 {
@@ -506,11 +524,20 @@ impl RelaxationGenerator {
 
     /// `k` relaxações de `q`: cada uma mantém um subconjunto das cláusulas.
     pub fn generate(&mut self, q: &[Clause3], k: usize) -> Vec<Abstraction> {
+        let n = n_vars_of(q, None);
         let mut out = Vec::with_capacity(k);
         for _ in 0..k {
+            let subset: Vec<bool> = (0..n).map(|_| self.next() & 1 == 1).collect();
             let mut clauses = Vec::with_capacity(q.len());
             for c in q {
-                if self.next() & 1 == 1 {
+                let keep = match self.strategy {
+                    RelaxStrategy::Random => self.next() & 1 == 1,
+                    RelaxStrategy::VarSubset => (0..c.len()).all(|idx| {
+                        let (v, _) = c.lit(idx);
+                        subset.get(v).copied().unwrap_or(true)
+                    }),
+                };
+                if keep {
                     clauses.push(*c);
                 }
             }
@@ -573,8 +600,20 @@ pub fn cegar_solve(
     node_cap: usize,
     seed: u64,
 ) -> CegarOutcome {
+    cegar_solve_with(q, k, max_rounds, node_cap, seed, RelaxStrategy::Random)
+}
+
+/// Como [`cegar_solve`], com política de relaxação explícita.
+pub fn cegar_solve_with(
+    q: &[Clause3],
+    k: usize,
+    max_rounds: usize,
+    node_cap: usize,
+    seed: u64,
+    strategy: RelaxStrategy,
+) -> CegarOutcome {
     let n = n_vars_of(q, None);
-    let mut gen = RelaxationGenerator::new(seed);
+    let mut gen = RelaxationGenerator::with_strategy(seed, strategy);
     let mut relax = conjoin(&gen.generate(q, k.max(1)), None);
     let mut nodes = 0usize;
     let mut remaining = node_cap;
@@ -699,7 +738,12 @@ mod tests {
 
     /// Compara DPLL direto × CEGAR no mesmo orçamento; devolve
     /// `(direto, cegar, nós_direto, nós_cegar)`. Sempre valida soundness.
-    fn compare_cegar(n: usize, cap: usize, seeds: u64) -> (usize, usize, usize, usize) {
+    fn compare_cegar(
+        n: usize,
+        cap: usize,
+        seeds: u64,
+        strategy: RelaxStrategy,
+    ) -> (usize, usize, usize, usize) {
         let m = (4.3 * n as f64).round() as usize;
         let (mut direct, mut cegar) = (0usize, 0usize);
         let (mut direct_nodes, mut cegar_nodes) = (0usize, 0usize);
@@ -712,7 +756,7 @@ mod tests {
                 direct += 1;
                 direct_nodes += dn;
             }
-            match cegar_solve(&q, 4, 8, cap, seed) {
+            match cegar_solve_with(&q, 4, 8, cap, seed, strategy) {
                 CegarOutcome::Sat { witness, nodes, .. } => {
                     assert!(satisfies(&q, &witness), "CEGAR devolveu testemunho falso");
                     cegar += 1;
@@ -732,18 +776,23 @@ mod tests {
     #[test]
     fn cegar_sound_e_compara_com_dpll_direto() {
         let cap = 2_000usize;
-        let (direct, cegar, dn, cn) = compare_cegar(16, cap, 30);
-        eprintln!("n=16 cap={cap}: direto={direct} cegar={cegar} nós direto={dn} cegar={cn}");
+        let (direct, cegar, dn, cn) = compare_cegar(16, cap, 30, RelaxStrategy::Random);
+        eprintln!("n=16 aleatório: direto={direct} cegar={cegar} nós direto={dn} cegar={cn}");
         assert!(
             cegar >= direct,
             "CEGAR pior que DPLL direto: {cegar} < {direct}"
         );
 
+        let (d2, c2, dn2, cn2) = compare_cegar(16, cap, 30, RelaxStrategy::VarSubset);
+        eprintln!("n=16 var-subset: direto={d2} cegar={c2} nós direto={dn2} cegar={cn2}");
+
         // Regime maior: onde o DPLL direto encosta no teto. Medido, não promovido.
-        let (direct32, cegar32, dn32, cn32) = compare_cegar(32, 20_000, 20);
+        let (direct32, cegar32, dn32, cn32) = compare_cegar(32, 20_000, 20, RelaxStrategy::Random);
         eprintln!(
-            "n=32 cap=20000: direto={direct32} cegar={cegar32} nós direto={dn32} cegar={cn32}"
+            "n=32 aleatório: direto={direct32} cegar={cegar32} nós direto={dn32} cegar={cn32}"
         );
+        let (d32, c32, dn32b, cn32b) = compare_cegar(32, 20_000, 20, RelaxStrategy::VarSubset);
+        eprintln!("n=32 var-subset: direto={d32} cegar={c32} nós direto={dn32b} cegar={cn32b}");
     }
 
     #[test]

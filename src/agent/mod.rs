@@ -37,6 +37,7 @@
 pub mod a8_v1;
 pub mod abd;
 pub mod abstract_backtrack;
+pub mod answer_contract;
 pub mod ar;
 pub mod backbone;
 pub mod backend;
@@ -120,6 +121,9 @@ pub use abd::{
 pub use abstract_backtrack::{
     Abstraction, JointOutcome, JointUnknown, Reconstruct, VerticalDecision, VerticalSession,
     JOINT_NODE_CAP, MAX_ABSTRACTIONS,
+};
+pub use answer_contract::{
+    reconstruct as reconstruct_claim, AnswerContract, Eps, ReconstructClaim, ValueKind,
 };
 pub use backbone::{probe_never_acts, CognitiveBackbone, Episode, MorphInput, T_MOE_EXPERTS_CAP};
 pub use bus::{promote_key_255, run_trio_turn, TrioOpts, TrioTurn, LEARN_AUTH_CAP};

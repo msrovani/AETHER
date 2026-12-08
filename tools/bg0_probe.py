@@ -90,6 +90,28 @@ def main() -> int:
         default=Path("data/emb/whitening.bin"),
         help="arquivo de whitening (formato do harvest)",
     )
+    ap.add_argument(
+        "--zca",
+        action="store_true",
+        help="ZCA completo ajustado no corpus de referência (em vez do diagonal)",
+    )
+    ap.add_argument(
+        "--ref-emb",
+        type=Path,
+        default=Path("data/emb/bank.f32"),
+        help="embeddings de referência para ajustar o ZCA",
+    )
+    ap.add_argument(
+        "--instruction",
+        default="",
+        help="prefixo de instrução aplicado SÓ às consultas (Qwen3 é instruction-aware)",
+    )
+    ap.add_argument(
+        "--pairs",
+        type=Path,
+        default=None,
+        help="TSV variante<TAB>base para calibrar margem/AUC/limiar",
+    )
     args = ap.parse_args()
     facts = [
         json.loads(line)
@@ -119,12 +141,32 @@ def main() -> int:
 
     model = SentenceTransformer(args.donor, truncate_dim=768)
     queries = ["gato", "gata", "felino doméstico", "gat"]
-    qv = model.encode(queries, normalize_embeddings=True)
+    q_texts = [
+        (f"{args.instruction} {q}".strip() if args.instruction else q) for q in queries
+    ]
+    qv = model.encode(q_texts, normalize_embeddings=True)
     if args.whiten:
         mu, W = load_whitening(args.whitening)
         X = [apply_whiten(row, mu, W) for row in X]
         qv = [apply_whiten(list(map(float, q)), mu, W) for q in qv]
         print(f"whitening aplicado: {args.whitening}")
+    if args.zca:
+        import numpy as np
+
+        ref = np.asarray(load_f32(args.ref_emb), dtype=np.float64)
+        mu = ref.mean(axis=0)
+        cov = np.cov((ref - mu).T) + 1e-3 * np.eye(ref.shape[1])
+        evals, evecs = np.linalg.eigh(cov)
+        W = evecs @ np.diag(1.0 / np.sqrt(np.maximum(evals, 1e-12))) @ evecs.T
+
+        def zca(row):
+            y = W @ (np.asarray(row, dtype=np.float64) - mu)
+            nrm = np.linalg.norm(y) or 1.0
+            return (y / nrm).tolist()
+
+        X = [zca(r) for r in X]
+        qv = [zca(q) for q in qv]
+        print(f"ZCA aplicado: ref={args.ref_emb} n={ref.shape[0]} d={ref.shape[1]}")
 
     def ranked(qi: int, k: int, skip: str | None = None) -> list[str]:
         scores = [dot(list(map(float, qv[qi])), row) for row in X]
@@ -185,6 +227,49 @@ def main() -> int:
         print(f"recall_at_10={recall:.3f}")
         if recall < 0.95:
             return 1
+    if args.pairs is not None:
+        pairs = [
+            tuple(line.split("\t", 1))
+            for line in args.pairs.read_text(encoding="utf-8-sig").splitlines()
+            if line.strip()
+        ]
+        bases: list[str] = []
+        for _, b in pairs:
+            if b not in bases:
+                bases.append(b)
+        variants = [v for v, _ in pairs]
+        v_texts = [
+            (f"{args.instruction} {v}".strip() if args.instruction else v) for v in variants
+        ]
+        all_vecs = model.encode(bases + v_texts, normalize_embeddings=True)
+        base_vec = {b: all_vecs[i] for i, b in enumerate(bases)}
+        pos: list[float] = []
+        neg: list[float] = []
+        margins: list[float] = []
+        for j, (_, b) in enumerate(pairs):
+            q = all_vecs[len(bases) + j]
+            sims = {bb: dot(list(map(float, q)), list(map(float, base_vec[bb]))) for bb in bases}
+            best_other = max(s for bb, s in sims.items() if bb != b)
+            margins.append(sims[b] - best_other)
+            pos.append(sims[b])
+            neg.extend(s for bb, s in sims.items() if bb != b)
+        auc = sum(1 for p in pos for n_ in neg if p > n_) / (len(pos) * len(neg))
+        margins_sorted = sorted(margins)
+        median_margin = margins_sorted[len(margins_sorted) // 2]
+        # Aceita se a margem (correta − melhor outra) >= tau.
+        # falso-aceite = aceito com margem < 0; falso-recusa = recusado com margem >= 0.
+        best = None
+        for tau in sorted(set(margins + [0.0])):
+            fa = sum(1 for m in margins if m >= tau and m < 0) / len(margins)
+            fr = sum(1 for m in margins if m >= 0 and m < tau) / len(margins)
+            if best is None or max(fa, fr) < max(best[1], best[2]):
+                best = (tau, fa, fr)
+        tau, fa, fr = best
+        print(
+            f"pares n={len(pairs)} bases={len(bases)} AUC={auc:.3f} "
+            f"margem_mediana={median_margin:+.4f}"
+        )
+        print(f"limiar_tau={tau:+.4f} falso_aceite={fa:.3f} falso_recusa={fr:.3f}")
     if not (gato_ok and gata_ok and para_ok and um_ok):
         return 1
     return 0

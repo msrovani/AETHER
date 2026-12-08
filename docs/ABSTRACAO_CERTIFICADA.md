@@ -170,7 +170,10 @@ incerta), 5 (decide se "testemunho único" é literal).
   maior). Medido em 30 instâncias 3-SAT (n=16, cap=2.000): **20 vs 20**
   resolvidas contra DPLL direto, mas **716 vs 248 nós** (2,9× mais caro).
   **NO-GO** para promoção: o kernel fica, a estratégia de abstração
-  (subconjuntos aleatórios) precisa mudar.
+  (subconjuntos aleatórios) precisa mudar. A alternativa estrutural
+  (`RelaxStrategy::VarSubset`, projeção por subconjunto de variáveis) foi pior:
+  n=16 20/20 com **2.642 nós**; n=32 **8/10** com **5.646 nós**. A linha CEGAR
+  fica em NO-GO até existir uma abstração que reduza busca de verdade.
 
 Limites declarados da v0: cláusulas só no espaço-base (sem auxiliares por
 abstração); ε discreto (sem tolerância numérica/fase); gerador de abstrações e

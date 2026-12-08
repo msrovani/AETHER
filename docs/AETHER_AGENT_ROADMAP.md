@@ -461,8 +461,27 @@ com o banco monolítico de 100k acima da capacidade E1B; a borda semântica aind
   de variantes `data/bg0_pairs.tsv`: **1/15 recall@1 (0,067)** vs **11/15
   (0,733)** do doador. O hash não tem vizinhança semântica; o doador tem, mas é
   **anisotrópico** (par não relacionado ~0,73) e falha em typos de 1 caractere
-  sem whitening/limiar calibrado. `EmbedEra::qwen3_embedding_768()` existe só
-  como **candidate** (cutover exige HITL); `T-EMB` segue off por default.
+  sem whitening/limiar calibrado. **ZCA completo** ajustado nos 205 fatos do
+  corpus de referência também não separa: margens gato +0,1365→+0,1372 ·
+  gata +0,1270→+0,1200 · felino +0,2227→+0,2126 · gat −0,0623→−0,0518. A
+  anisotropia não é o gargalo nessas margens. Com **pares de palavras puras**
+  (sem a tripla serializada) o doador separa bem: **AUC 0,937**, margem mediana
+  +0,121, limiar 0 com 0 falso-aceite e 0 falso-recusa. **Instrução de consulta
+  piora** (AUC 0,918, margem 0,069) → NO-GO. Lição: o problema era embedar a
+  tripla serializada, não o embedding.
+  **Binding de termos** (`tools/bg0_binding_probe.py`, 205 fatos, consulta
+  `(S,R) → O`): recall@1 **0,985** e @10 **1,000**, estável com **30%** dos bits
+  da consulta corrompidos (0,980/1,000); o baseline serializado (query `S|R`
+  contra átomos `S|R|O`) dá **0,000/0,093**. Conclusão: compor o HV por binding
+  de termos em vez de embedar a tripla. A capacidade do bundle por chave
+  (ruído 20%) satura rápido: B=1 **1,000/1,000** · B=3 0,225/0,850 ·
+  B=5 0,175/0,600 · B=9 0,150/0,425. A cobertura do conjunto (`recall@B`) também
+  cai — B=3 0,725 · B=5 0,525 · B=9 0,400 — então a maioria binária perde
+  informação **além** da ambiguidade inerente. Para vários fatos por chave:
+  guardar lista (shard por chave) e responder o **conjunto** (`Propose`), não um
+  único `act`; a memória densa não distingue objetos que a consulta não informa.
+  `EmbedEra::qwen3_embedding_768()` existe só como **candidate** (cutover exige
+  HITL); `T-EMB` segue off por default.
 
 **Não entra:** pesos/tokenizer do LLM no FHRR (anti-padrão do playbook).
 
