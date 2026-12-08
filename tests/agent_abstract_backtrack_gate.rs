@@ -14,8 +14,8 @@
 
 use aether_engine::agent::{
     majority_link, Abstraction, AnswerContract, Claim, DegradationMode, Eps, ExpertId,
-    JointOutcome, JointUnknown, Reconstruct, VariableKey, VerticalDecision, VerticalSession,
-    Witness, MAX_ABSTRACTIONS,
+    JointOutcome, JointUnknown, Reconstruct, ReconstructMode, VariableKey, VerticalDecision,
+    VerticalSession, Witness, MAX_ABSTRACTIONS,
 };
 use aether_engine::core::certificate::Provenance;
 use aether_engine::core::iso_transfer::{transfer, IsoOutcome, IsoReject, MacroSignature};
@@ -155,6 +155,28 @@ fn orcamento_e_latch() {
     assert_eq!(
         u.decide(&[], &[]),
         VerticalDecision::Abstain { reason: "unknown" }
+    );
+}
+
+#[test]
+fn decomposicao_nao_e_vacua_em_conjunto() {
+    // q = x ∨ y; A1 = x ∨ z; A2 = y ∨ ¬z. Juntas implicam q; nenhuma sozinha.
+    let q = vec![clause2(0, 1, 1, 1)];
+    let mut s = VerticalSession::new();
+    s.push(Abstraction::new(1, vec![clause2(0, 1, 2, 1)]))
+        .unwrap();
+    s.push(Abstraction::new(1, vec![clause2(1, 1, 2, -1)]))
+        .unwrap();
+    let w = match s.joint(&q) {
+        JointOutcome::Sat { witness, .. } => witness,
+        other => panic!("esperado Sat, veio {other:?}"),
+    };
+    // Relaxação: a união implica q -> vácua.
+    assert_eq!(s.reconstruct(&w, &q), Reconstruct::Vague);
+    // Decomposição: nenhuma parte isolada implica q -> não vácua.
+    assert_eq!(
+        s.reconstruct_in(&w, &q, ReconstructMode::Decomposition),
+        Reconstruct::Ok
     );
 }
 

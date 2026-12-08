@@ -140,12 +140,13 @@ fn norm(pair: &(String, String)) -> (String, String) {
 
 /// Reconstrói a pergunta: precedência `Over > Wrong > Under > Ok`.
 ///
-/// `Over` vem primeiro porque, se o alvo já está no testemunho, a abstração não
-/// discriminou nada; `Wrong` vence `Under` porque contradição é evidência mais
-/// forte que ausência.
+/// `Over` = o alvo aparece entre as **exigências**: o contrato pede a resposta
+/// como premissa e não discrimina nada. Decidir pelo testemunho seria sempre
+/// `Over`, porque um testemunho completo contém todas as variáveis.
+/// `Wrong` vence `Under` porque contradição é evidência mais forte que ausência.
 pub fn reconstruct(contract: &AnswerContract, witness: &[Claim], eps: &Eps) -> ReconstructClaim {
     let tgt = norm(&contract.target);
-    if witness.iter().any(|w| w.group() == tgt) {
+    if contract.required.iter().any(|r| r.group() == tgt) {
         return ReconstructClaim::Over;
     }
     let mut under = Vec::new();
@@ -209,12 +210,18 @@ mod tests {
 
     #[test]
     fn over_tem_precedencia() {
+        // Alvo entre as exigências: pedir a resposta como premissa é vacuidade.
         let c = AnswerContract::new(vec![claim("a", "b", "1")], ("a".into(), "b".into()));
-        let w = [claim("a", "b", "99")];
+        let w = [claim("a", "b", "1")];
         assert_eq!(
             reconstruct(&c, &w, &Eps::discrete()),
             ReconstructClaim::Over
         );
+
+        // Um testemunho completo contendo o alvo NÃO é vacuidade por si só.
+        let c = AnswerContract::new(vec![claim("x", "y", "2")], ("a".into(), "b".into()));
+        let w = [claim("a", "b", "99"), claim("x", "y", "2")];
+        assert_eq!(reconstruct(&c, &w, &Eps::discrete()), ReconstructClaim::Ok);
     }
 
     #[test]

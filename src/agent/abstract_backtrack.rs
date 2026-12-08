@@ -77,6 +77,15 @@ pub enum JointOutcome {
     Unknown(JointUnknown),
 }
 
+/// Modo do teste de não-trivialidade da reconstrução.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReconstructMode {
+    /// Abstração é relaxação: o conjunto não pode implicar `q`.
+    Relaxation,
+    /// Decomposição: o conjunto pode implicar `q`, mas nenhuma parte isolada pode.
+    Decomposition,
+}
+
 /// Resultado da descida `w → q`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reconstruct {
@@ -233,22 +242,33 @@ impl VerticalSession {
         core
     }
 
-    /// Mede se `w` instancia `q` sem perder informação discriminativa.
+    /// Mede se `w` instancia `q` sem perder informação discriminativa
+    /// (modo [`ReconstructMode::Relaxation`]).
     pub fn reconstruct(&self, w: &[i8], q: &[Clause3]) -> Reconstruct {
+        self.reconstruct_in(w, q, ReconstructMode::Relaxation)
+    }
+
+    /// Como [`Self::reconstruct`], com o modo explícito.
+    ///
+    /// * `Relaxation`: a união das abstrações não pode implicar `q`.
+    /// * `Decomposition`: a união pode implicar `q` (é o objetivo), mas
+    ///   **nenhuma abstração isolada** pode implicar `q`.
+    pub fn reconstruct_in(&self, w: &[i8], q: &[Clause3], mode: ReconstructMode) -> Reconstruct {
         if !satisfies(q, w) {
             return Reconstruct::Wrong;
         }
         let n = n_vars_of(q, Some(&self.abstractions));
-        // Não-trivialidade: se abstrações ∧ ¬q é UNSAT, q já está contido.
-        let mut check = conjoin(&self.abstractions, None);
-        for c in q {
-            for idx in 0..c.len() {
-                let (v, s) = c.lit(idx);
-                check.push(Clause3::new2(v, -s, v, -s));
+        let vague = match mode {
+            ReconstructMode::Relaxation => {
+                let check = negated_check(&self.abstractions, None, q);
+                Dpll::new(&check, n, self.node_cap).solve().0 == Search::Unsat
             }
-        }
-        let (search, _, _) = Dpll::new(&check, n, self.node_cap).solve();
-        if search == Search::Unsat {
+            ReconstructMode::Decomposition => (0..self.abstractions.len()).any(|i| {
+                let check = negated_check(&self.abstractions, Some(&[i]), q);
+                Dpll::new(&check, n, self.node_cap).solve().0 == Search::Unsat
+            }),
+        };
+        if vague {
             return Reconstruct::Vague;
         }
         // Fronteira: variáveis de q que nenhuma abstração tocou.
@@ -434,6 +454,18 @@ impl VariableKey {
             })
             .collect()
     }
+}
+
+/// `abstrações(keep) ∧ ¬q` em CNF (para o teste de implicação).
+fn negated_check(abs: &[Abstraction], keep: Option<&[usize]>, q: &[Clause3]) -> Vec<Clause3> {
+    let mut check = conjoin(abs, keep);
+    for c in q {
+        for idx in 0..c.len() {
+            let (v, s) = c.lit(idx);
+            check.push(Clause3::new2(v, -s, v, -s));
+        }
+    }
+    check
 }
 
 /// Concatena as cláusulas das abstrações (todas ou só o subconjunto `keep`).

@@ -121,7 +121,8 @@ pub use abd::{
 };
 pub use abstract_backtrack::{
     majority_link, Abstraction, InvState, JointOutcome, JointUnknown, LinearInvariant, Reconstruct,
-    VariableKey, VerticalDecision, VerticalSession, JOINT_NODE_CAP, MAX_ABSTRACTIONS,
+    ReconstructMode, VariableKey, VerticalDecision, VerticalSession, JOINT_NODE_CAP,
+    MAX_ABSTRACTIONS,
 };
 pub use answer_contract::{
     reconstruct as reconstruct_claim, AnswerContract, Eps, ReconstructClaim, ValueKind,

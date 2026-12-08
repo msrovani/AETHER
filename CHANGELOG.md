@@ -5,6 +5,31 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.6.16] - 2026-12-08 (contrato por implicação, sharding e L2 Wikidata)
+
+### Adicionado
+
+- **`ReconstructMode`** em `abstract_backtrack`: `Relaxation` (a união não
+  pode implicar `q`) e `Decomposition` (a união pode, mas nenhuma parte
+  isolada pode); helper `negated_check`.
+- **`tools/l2_wikidata.py`** e **`data/l2_wikidata.jsonl`**: L2 externo real do
+  Wikidata (CC0), 399 fatos / 398 perguntas de 2 saltos, com procedência
+  (endpoint, hash da consulta, data, licença).
+- Sharding por chave no `tools/bg0_binding_probe.py`.
+
+### Corrigido
+
+- **`AnswerContract`**: `Over` passa a significar "o alvo está entre as
+  exigências" em vez de "o testemunho contém o alvo" (um testemunho completo
+  sempre contém, tornando o teste inútil).
+
+### Medido
+
+- **L2 Wikidata** (ZCA + shard 16 + cleanup restrito ao tipo da relação):
+  hop1 **1,000** · hop2 **1,000**. Sem o cleanup tipado, hop2 = 0,0 (Egito e
+  África ficam próximos no embedding).
+- **Sharding FHRR**: 200 fatos 0,510 → **1,000**; 600 fatos 0,010 → **0,980**.
+
 ## [0.6.15] - 2026-12-08 (M5 honeycomb, multi-hop FHRR+ZCA e gate L2)
 
 ### Adicionado

@@ -125,7 +125,7 @@ dependencies = [
 
 [[package]]
 name = "aether_engine"
-version = "0.6.15"
+version = "0.6.16"
 dependencies = [
  "aether_decision",
  "arboard",

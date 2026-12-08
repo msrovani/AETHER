@@ -251,6 +251,81 @@ def multi_hop_fhrr(term_phases, rng, noise: float, n_chain: int = 100):
     return ok1 / n_chain, ok2 / n_chain
 
 
+def _fnv(s: str) -> int:
+    """Hash determinístico (o `hash()` do Python é salgado por processo)."""
+    h = 0xCBF29CE484222325
+    for b in s.encode("utf-8"):
+        h = ((h ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+def multi_hop_fhrr_sharded(
+    term_phases, rng, noise: float, n_chain: int, shard_size: int | None
+):
+    """2-hop FHRR com um bundle por shard de chave `(S,R)`.
+
+    `shard_size=None` = um único bundle (baseline plano). Consulta continua
+    ruidosa; o shard é escolhido pela chave verdadeira no 1º salto e pela
+    chave recuperada no 2º.
+    """
+    terms = list(term_phases)
+    facts = []
+    chains = []
+    for _ in range(n_chain):
+        s, o1, o2 = rng.choice(len(terms), size=3, replace=False)
+        r1, r2 = rng.choice(len(terms), size=2, replace=False)
+        S, O1, O2, R1, R2 = terms[s], terms[o1], terms[o2], terms[r1], terms[r2]
+        f1 = np.exp(
+            1j
+            * (
+                np.roll(term_phases[S], 0)
+                + np.roll(term_phases[R1], 1)
+                + np.roll(term_phases[O1], 2)
+            )
+        )
+        f2 = np.exp(
+            1j
+            * (
+                np.roll(term_phases[O1], 0)
+                + np.roll(term_phases[R2], 1)
+                + np.roll(term_phases[O2], 2)
+            )
+        )
+        facts.append(((S, R1), f1))
+        facts.append(((O1, R2), f2))
+        chains.append((S, R1, R2, O1, O2))
+    n_shards = (
+        1
+        if shard_size is None
+        else max(1, (len(facts) + shard_size - 1) // shard_size)
+    )
+    shards = [np.zeros(D_BITS, dtype=np.complex128) for _ in range(n_shards)]
+    for (s, r), f in facts:
+        shards[_fnv(f"{s}|{r}") % n_shards] += f
+    obj_code = np.stack([np.exp(1j * np.roll(term_phases[t], 2)) for t in terms])
+    conj_obj = np.conj(obj_code)
+
+    def cleanup(rec):
+        return terms[int(np.argmax((conj_obj @ rec).real / D_BITS))]
+
+    def noisy(phase):
+        if noise > 0:
+            idx = rng.choice(D_BITS, size=int(noise * D_BITS), replace=False)
+            phase = phase.copy()
+            phase[idx] += rng.uniform(-np.pi, np.pi, size=idx.size)
+        return np.exp(1j * phase)
+
+    ok1 = ok2 = 0
+    for S, R1, R2, O1, O2 in chains:
+        shard = shards[_fnv(f"{S}|{R1}") % n_shards]
+        o1h = cleanup(shard * np.conj(noisy(np.roll(term_phases[S], 0) + np.roll(term_phases[R1], 1))))
+        ok1 += o1h == O1
+        shard = shards[_fnv(f"{o1h}|{R2}") % n_shards]
+        o2h = cleanup(shard * np.conj(noisy(np.roll(term_phases[o1h], 0) + np.roll(term_phases[R2], 1))))
+        ok2 += o2h == O2
+    return ok1 / n_chain, ok2 / n_chain
+
+
 def eval_serialized(
     facts, query_bits, bank_bits, rng, noise: float
 ) -> tuple[float, float]:
@@ -366,6 +441,24 @@ def main() -> int:
         h1, h2 = multi_hop_fhrr(term_phases, rng, noise)
         fhrr_rows.append({"facts": 200, "noise": noise, "hop1": h1, "hop2": h2})
         print(f"  ruído {noise:.0%}: 1-hop {h1:.3}  2-hop {h2:.3}")
+
+    print()
+    print("sharding FHRR (ruído 0%, 2-hop):")
+    for n_chain in [100, 300]:
+        line = f"  {2 * n_chain:>4} fatos:"
+        for shard_size in [None, 16]:
+            h1, h2 = multi_hop_fhrr_sharded(term_phases, rng, 0.0, n_chain, shard_size)
+            tag = "plano" if shard_size is None else f"shard{shard_size}"
+            line += f"  {tag}={h2:.3f}"
+            fhrr_rows.append(
+                {
+                    "facts": 2 * n_chain,
+                    "shard": shard_size or 0,
+                    "hop1": h1,
+                    "hop2": h2,
+                }
+            )
+        print(line)
 
     print()
     print("multi-hop binário (referência, cleanup entre saltos, ruído 0%):")
