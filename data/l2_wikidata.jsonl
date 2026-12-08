@@ -1,798 +1,861 @@
-{"kind": "l2_wikidata", "license": "CC0", "endpoint": "https://query.wikidata.org/sparql", "query_sha256": "8749088b43c7b511d5548f032bc364916520b1ec3e4596a370c5432f34123d30", "fetched": "2026-12-08", "relations": ["pais_de_cidadania", "continente"]}
-{"kind": "fact", "subject": "A. I. Sabra", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abd Al-Halim Abu-Ghazala", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abd El Aziz Muhammad Hegazi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abd El Aziz Seif-Eldeen", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abd al Khaliq Hassunah", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdel Azim Ashry", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdel El-Saqua", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdel Hamid Badawi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdel Meguid Mahmoud", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdel Moneim Aboul Fotouh", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdel Moneim El-Guindi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdel Moneim Wahby", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdel Said", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdel-Rahim Shehata", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdelhalim Hafez", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdelrahman Kashkal", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdelrahman Ossama", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdul Basit 'Abd us-Samad", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdul Fatah Khalil Al-Sisi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdul Munim Riad", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abdullah El-Erian", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abu Ayyub al-Masri", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abu Bakr Khairat", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abu Hamza Rabia", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abu Hamza al-Masri", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abu Ubaidah al-Banshiri", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Abu al-Misk Kafur", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ad-Diba", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Adel Imam", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Adel Massaad", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Adel Zaky", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Adnan Waly", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Adão Negro", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmad Ahmad El-Amawy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmad El-Sayed", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmad Esmat Abd al Meguid", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmad Fathi Sorour", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmad Fuad Mohieddin", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmad Ismail Ali", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmad Maher", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmad Shedid Qinawi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Abdel Ghani", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Abou Moslem", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Aboul Gheit", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Adaweyah", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Adly", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Al-Muhammadi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Ali al-Mwawi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Badawi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Badrakhan", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Darwish", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed El Maghrabi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed El-Leithy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Ezz", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Hassan", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Helmy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Kamal", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Maher", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Nazif", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Rashad", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Salah Hosny", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Shafiq", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Shawqi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Shobair", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Subhy Mansour", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Zaki", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed Zewail", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ahmed el-Tayeb", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Aida Stucki", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Al-Sayed Hamdy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Alaa Abd El-Fattah", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Alaa El Aswany", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Alaaeldin Abouelkassem", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Alain Zaloum", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Albert Cossery", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ali El-Said", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ali Esmaeil", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ali Gomaa", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ali Hassan Kuban", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ali Sabri", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ali Sadiq Abu Haif", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ali Shafi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Alifa Rifaat", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Altinbugha al-Maridani", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Aly Maher Pasha", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amin Ahmed Mohamed Othman Abaza", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amin Howeidi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amina Hamza Mohamed El-Guindi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amr Diab", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amr Elnady", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amr Ezzat Salama", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amr Hamzawy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amr Ibrahim Mostafa Seoud", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amr Khaled", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amr Moussa", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amr Shabana", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amr Waked", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amr Zaki", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Amun", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Anas el-Fiqqi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Anba Gabriel", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Andrée Chedid", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Anen", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Antigone Costanda", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Antonios Aziz Mina", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Antonios I Naguib", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Anwar Al Sadat", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Anwar al-Balkimi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Apolo", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Arafa Mustafa", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Arto Tchakmaktchian", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Asaad Kelada", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Asmaa Mahfouz", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Atef Ebeid", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Atef Sedki", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ayman Nour", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ayman al-Zawahiri", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ayman el-Qaffas", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Aziz Sedki", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Aziz Suryal Atiya", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Bahaa Taher", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Bahaa el-Din Ahmed Hussein el-Akkad", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Bashir Abdel Samad", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Bassem Amin", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Bat Ye'or", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Bothaina Kamel", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Boutros Boutros-Ghali", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Cecil Purdy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Charles Issawi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Cirilo VI de Alexandria", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Dalida", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Dioscorus of Aphrodito", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Djefatnebti", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Dodi Al-Fayed", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Dusé Mohamed Ali", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Dídimo Calcenteros", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Edmond Jabès", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Edwar al-Kharrat", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Egito", "relation": "continente", "object": "África"}
-{"kind": "fact", "subject": "Ehsan Hatem", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "El Sheikh Emam", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Eli Cohen", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Emad Moteab", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Essam Abd El Fatah", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Essam El Gindy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Essam El-Hadary", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Essam Sharaf", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Fadi Chehadé", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Faiza Abou el-Naga", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Farouk Hosny", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Fathia Nkrumah", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Fawzia Fuad do Egito", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Feyrouz", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Fikrī Buṭrus", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Fouad Mohamed Abou Zikry", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Fouad el-Mohandes", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Franz Abromeit", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "François Eid", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Friedrich Warzok", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Fuad II do Egito", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Gamal Ghitany", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Gamal Hamza", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Gamal Mubarak", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Gamal al-Banna", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ghada Amer", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Gihan Ibrahim", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hadia Hosny", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Haim Saban", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hala El Badry", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hala Shiha", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hamed Abdel-Samad", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hamid El Shaeri", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hamza Alaa Eldin", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hans Eisele", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hany Azer", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hany Ramzy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hassan Fathy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hassan Moustafa", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hassan Mustafa Osama Nasr", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hassan Shehata", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hassan al-Hudaybi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hend Sabri", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hesham Mesbah", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hesham Qandil", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hesham Yakan", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hind Rostom", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hosni Mubarak", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hosny Abd Rabo", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hossam Ghaly", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hossam Hassan", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hossam el-Hamalawy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hovhannes Bedros XVIII Kasparian", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Hussein el-Shafei", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ibrahim Abouleish", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ibrahim El-Zayat", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ibrahim Moustafa", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ibrahim Paxá", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ibrahim Samak", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ibrahim Shams", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ihab Abdelrahman", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ihab Hassan", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ihab el-Sherif", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Imhotep", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Islam Ramadan", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ismail El Shafei", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ismail Rafaat", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ismail Serageldin", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ismail Youssef", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Israa Abdel Fattah", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Jaroslav Drobný", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Jehan Sadat", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Kamal Abbas", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Kamal Ganzouri", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Kamal Khalil", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Kamal Mohammed El-Shazli", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Kamal el-Fayoumi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Karam Gaber", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Karim Rashid", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Khadr Sayed El Touni", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Khairat El-Shater", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Khaled Ali", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Khaled El Nabawy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Khaled Mohamed Saeed", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Konstantínos Kaváfis", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Labib Habachi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Latifa al-Zayyat", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Leila Ahmed", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Magdi Allam", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Maggie Gobran", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mahmoud Abou El-Saoud", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mahmoud Fawzi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mahmoud Mekki", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mahmoud Mohieldin", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mahmoud Moustapha Kamel", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mahmoud Wagdy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mahmoud el-Meliguy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Maikel Nabil Sanad", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Maksymos I", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mansour el-Essawy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mansúra Izz ad-Dín", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Marcel Domergue", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Maria, a Judia", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Marwa El-Sherbini", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Marwan Mohsen", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Michel Bakhoum", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Midhat Mursi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mido", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mido Hamada", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohab Mamish", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Abdelwahab", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Al-Fayed", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Aly", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Atta", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Badawi Abdel Fattah", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed El Shorbagy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed ElBaradei", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Emara", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Hassanein Heikal", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Hussein Tantawi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Ibrahim", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Ibrahim Mostafa", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Kamel Amr", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Morsi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Mounir", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Nagy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Orabi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Othman", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Raafat Shehata", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Shawky Ali Sallam", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Sobhy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Soliman Homos", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohamed Zidan", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohammad Abdel Wahab", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohammed Hegazy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mohsen El Anany", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mona Baker", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mostafa El-Sayed", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mostafa Taha", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Moustafa Amar", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Muhammad Abu Zahra", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Muhammad Aladdin", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Muhammad Naguib", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Muhammad Said bajá", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Muhammad Sayyid Tantawy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Muhammad abd-al-Salam Faraj", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mustafa Abu al Yazid", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mustafa Khalil", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mustafa Mahmoud", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mustafa Mansour", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mustafà al-Nahhas bajá", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Máximo V Hakim", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Mīlād Ḥannā", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Nabil Elaraby", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Nabil Swelim", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Naguib Mahfouz", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Narriman Sadek", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Nasr Hamid Abu Zayd", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Nasser El Sonbaty", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Natacha Atlas", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Nawal al-Sa'dawi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Nawara Negm", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Neferkheperuhesekheper", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Neferneferure", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Nour El-Sherif", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Omar Ahmed El Ghazaly", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Omar Hanoune", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Omar Khairat", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Omar Sharif", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Omar Suleiman", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Onsi Sawiris", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Osama Oraby", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Out el-Kouloub", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Papa Teodoro I de Alexandria", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Paul Antaki", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Paulo de Tebas", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Pe-Hor", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Pedro III de Alexandria", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Pope Agatho of Alexandria", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Pope Demetrius II of Alexandria", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Pope John XIX of Alexandria", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Pope Macarius III of Alexandria", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Pope Matthew III of Alexandria", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Pope Michael II of Alexandria", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Qaitbay", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Rachid Mohamed Rachid", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Raffi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Rami Malek", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ramy Ashour", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Ramy Rabia", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Reda Caire", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Reda Mahmoud Hafez Mohamed", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Reham abd-el Ghafur", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Rekhmire", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Remon Sakr", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "René Guénon", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Riccardo Freda", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Rushdy Abaza", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Saad Eddin Ibrahim", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Saad El Shazly", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Saad Zaghloul", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Safwat Al-Shwadfy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Said Ramadan", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Saif al-Adel", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Salama Moussa", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Sallah", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Sameh Fahmi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Sameh Naguib", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Sami Hafez Anan", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Samih Sawiris", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Samir Amin", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Samir Kamouna", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Samir Khalil Samir", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Samira Saïd", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Santa Sara Kali", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Santo Onofre", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Sayed Abdel Hafeez", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Sayed Moawad", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Sayyid Badawi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Sayyid Qutb", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Shady Mohamed", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Shayban ibn Ahmad ibn Tulun", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Shenouda III de Alexandria", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Sherif Ashraf", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Sherif Ekramy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Shikabala", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Shukri Mustafa", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Stephan El Shaarawy", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Stéphanos II Ghattas", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Sufi Abu Taleb", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Suzanne Mubarak", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "São Serapião", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Taha Hussein", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Tahani al-Gebali", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Taher Elgamal", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Tamer Bayoumi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Tarek Soliman", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Tawadros II de Alexandria", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Teófilo I de Alexandria", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Tuiu", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Uenegue", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Wael Abbas", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Wael Ghonim", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Wael Gomaa", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Wael Khalil", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Wagih El-Kashef", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Warda Al-Jazairia", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "William Tucker", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Yahya Haqqi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Yasser Radwan", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Youssef Chahine", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Yusuf Al-Qaradawi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Yusuf Idris", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Zahi Hawass", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Zakaria Goneim", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Zakaria Mohieddin", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Zaki Badawi", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Zeki Kolaç", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Zizi Adel", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "fact", "subject": "Zuster Emmanuelle", "relation": "pais_de_cidadania", "object": "Egito"}
-{"kind": "question", "subject": "A. I. Sabra", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abd Al-Halim Abu-Ghazala", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abd El Aziz Muhammad Hegazi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abd El Aziz Seif-Eldeen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abd al Khaliq Hassunah", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdel Azim Ashry", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdel El-Saqua", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdel Hamid Badawi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdel Meguid Mahmoud", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdel Moneim Aboul Fotouh", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdel Moneim El-Guindi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdel Moneim Wahby", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdel Said", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdel-Rahim Shehata", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdelhalim Hafez", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdelrahman Kashkal", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdelrahman Ossama", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdul Basit 'Abd us-Samad", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdul Fatah Khalil Al-Sisi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdul Munim Riad", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abdullah El-Erian", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abu Ayyub al-Masri", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abu Bakr Khairat", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abu Hamza Rabia", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abu Hamza al-Masri", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abu Ubaidah al-Banshiri", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Abu al-Misk Kafur", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ad-Diba", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Adel Imam", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Adel Massaad", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Adel Zaky", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Adnan Waly", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Adão Negro", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmad Ahmad El-Amawy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmad El-Sayed", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmad Esmat Abd al Meguid", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmad Fathi Sorour", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmad Fuad Mohieddin", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmad Ismail Ali", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmad Maher", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmad Shedid Qinawi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Abdel Ghani", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Abou Moslem", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Aboul Gheit", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Adaweyah", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Adly", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Al-Muhammadi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Ali al-Mwawi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Badawi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Badrakhan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Darwish", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed El Maghrabi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed El-Leithy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Ezz", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Hassan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Helmy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Kamal", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Maher", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Nazif", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Rashad", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Salah Hosny", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Shafiq", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Shawqi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Shobair", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Subhy Mansour", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Zaki", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed Zewail", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ahmed el-Tayeb", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Aida Stucki", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Al-Sayed Hamdy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Alaa Abd El-Fattah", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Alaa El Aswany", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Alaaeldin Abouelkassem", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Alain Zaloum", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Albert Cossery", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ali El-Said", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ali Esmaeil", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ali Gomaa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ali Hassan Kuban", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ali Sabri", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ali Sadiq Abu Haif", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ali Shafi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Alifa Rifaat", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Altinbugha al-Maridani", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Aly Maher Pasha", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amin Ahmed Mohamed Othman Abaza", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amin Howeidi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amina Hamza Mohamed El-Guindi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amr Diab", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amr Elnady", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amr Ezzat Salama", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amr Hamzawy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amr Ibrahim Mostafa Seoud", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amr Khaled", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amr Moussa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amr Shabana", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amr Waked", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amr Zaki", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Amun", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Anas el-Fiqqi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Anba Gabriel", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Andrée Chedid", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Anen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Antigone Costanda", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Antonios Aziz Mina", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Antonios I Naguib", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Anwar Al Sadat", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Anwar al-Balkimi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Apolo", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Arafa Mustafa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Arto Tchakmaktchian", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Asaad Kelada", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Asmaa Mahfouz", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Atef Ebeid", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Atef Sedki", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ayman Nour", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ayman al-Zawahiri", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ayman el-Qaffas", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Aziz Sedki", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Aziz Suryal Atiya", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Bahaa Taher", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Bahaa el-Din Ahmed Hussein el-Akkad", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Bashir Abdel Samad", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Bassem Amin", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Bat Ye'or", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Bothaina Kamel", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Boutros Boutros-Ghali", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Cecil Purdy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Charles Issawi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Cirilo VI de Alexandria", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Dalida", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Dioscorus of Aphrodito", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Djefatnebti", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Dodi Al-Fayed", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Dusé Mohamed Ali", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Dídimo Calcenteros", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Edmond Jabès", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Edwar al-Kharrat", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ehsan Hatem", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "El Sheikh Emam", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Eli Cohen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Emad Moteab", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Essam Abd El Fatah", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Essam El Gindy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Essam El-Hadary", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Essam Sharaf", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Fadi Chehadé", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Faiza Abou el-Naga", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Farouk Hosny", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Fathia Nkrumah", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Fawzia Fuad do Egito", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Feyrouz", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Fikrī Buṭrus", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Fouad Mohamed Abou Zikry", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Fouad el-Mohandes", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Franz Abromeit", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "François Eid", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Friedrich Warzok", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Fuad II do Egito", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Gamal Ghitany", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Gamal Hamza", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Gamal Mubarak", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Gamal al-Banna", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ghada Amer", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Gihan Ibrahim", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hadia Hosny", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Haim Saban", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hala El Badry", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hala Shiha", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hamed Abdel-Samad", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hamid El Shaeri", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hamza Alaa Eldin", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hans Eisele", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hany Azer", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hany Ramzy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hassan Fathy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hassan Moustafa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hassan Mustafa Osama Nasr", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hassan Shehata", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hassan al-Hudaybi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hend Sabri", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hesham Mesbah", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hesham Qandil", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hesham Yakan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hind Rostom", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hosni Mubarak", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hosny Abd Rabo", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hossam Ghaly", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hossam Hassan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hossam el-Hamalawy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hovhannes Bedros XVIII Kasparian", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Hussein el-Shafei", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ibrahim Abouleish", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ibrahim El-Zayat", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ibrahim Moustafa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ibrahim Paxá", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ibrahim Samak", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ibrahim Shams", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ihab Abdelrahman", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ihab Hassan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ihab el-Sherif", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Imhotep", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Islam Ramadan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ismail El Shafei", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ismail Rafaat", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ismail Serageldin", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ismail Youssef", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Israa Abdel Fattah", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Jaroslav Drobný", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Jehan Sadat", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Kamal Abbas", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Kamal Ganzouri", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Kamal Khalil", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Kamal Mohammed El-Shazli", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Kamal el-Fayoumi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Karam Gaber", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Karim Rashid", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Khadr Sayed El Touni", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Khairat El-Shater", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Khaled Ali", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Khaled El Nabawy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Khaled Mohamed Saeed", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Konstantínos Kaváfis", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Labib Habachi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Latifa al-Zayyat", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Leila Ahmed", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Magdi Allam", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Maggie Gobran", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mahmoud Abou El-Saoud", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mahmoud Fawzi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mahmoud Mekki", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mahmoud Mohieldin", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mahmoud Moustapha Kamel", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mahmoud Wagdy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mahmoud el-Meliguy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Maikel Nabil Sanad", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Maksymos I", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mansour el-Essawy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mansúra Izz ad-Dín", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Marcel Domergue", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Maria, a Judia", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Marwa El-Sherbini", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Marwan Mohsen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Michel Bakhoum", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Midhat Mursi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mido", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mido Hamada", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohab Mamish", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Abdelwahab", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Al-Fayed", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Aly", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Atta", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Badawi Abdel Fattah", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed El Shorbagy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed ElBaradei", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Emara", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Hassanein Heikal", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Hussein Tantawi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Ibrahim", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Ibrahim Mostafa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Kamel Amr", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Morsi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Mounir", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Nagy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Orabi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Othman", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Raafat Shehata", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Shawky Ali Sallam", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Sobhy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Soliman Homos", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohamed Zidan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohammad Abdel Wahab", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohammed Hegazy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mohsen El Anany", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mona Baker", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mostafa El-Sayed", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mostafa Taha", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Moustafa Amar", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Muhammad Abu Zahra", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Muhammad Aladdin", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Muhammad Naguib", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Muhammad Said bajá", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Muhammad Sayyid Tantawy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Muhammad abd-al-Salam Faraj", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mustafa Abu al Yazid", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mustafa Khalil", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mustafa Mahmoud", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mustafa Mansour", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mustafà al-Nahhas bajá", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Máximo V Hakim", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Mīlād Ḥannā", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Nabil Elaraby", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Nabil Swelim", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Naguib Mahfouz", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Narriman Sadek", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Nasr Hamid Abu Zayd", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Nasser El Sonbaty", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Natacha Atlas", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Nawal al-Sa'dawi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Nawara Negm", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Neferkheperuhesekheper", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Neferneferure", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Nour El-Sherif", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Omar Ahmed El Ghazaly", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Omar Hanoune", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Omar Khairat", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Omar Sharif", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Omar Suleiman", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Onsi Sawiris", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Osama Oraby", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Out el-Kouloub", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Papa Teodoro I de Alexandria", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Paul Antaki", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Paulo de Tebas", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Pe-Hor", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Pedro III de Alexandria", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Pope Agatho of Alexandria", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Pope Demetrius II of Alexandria", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Pope John XIX of Alexandria", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Pope Macarius III of Alexandria", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Pope Matthew III of Alexandria", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Pope Michael II of Alexandria", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Qaitbay", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Rachid Mohamed Rachid", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Raffi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Rami Malek", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ramy Ashour", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Ramy Rabia", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Reda Caire", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Reda Mahmoud Hafez Mohamed", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Reham abd-el Ghafur", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Rekhmire", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Remon Sakr", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "René Guénon", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Riccardo Freda", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Rushdy Abaza", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Saad Eddin Ibrahim", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Saad El Shazly", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Saad Zaghloul", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Safwat Al-Shwadfy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Said Ramadan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Saif al-Adel", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Salama Moussa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Sallah", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Sameh Fahmi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Sameh Naguib", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Sami Hafez Anan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Samih Sawiris", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Samir Amin", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Samir Kamouna", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Samir Khalil Samir", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Samira Saïd", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Santa Sara Kali", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Santo Onofre", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Sayed Abdel Hafeez", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Sayed Moawad", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Sayyid Badawi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Sayyid Qutb", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Shady Mohamed", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Shayban ibn Ahmad ibn Tulun", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Shenouda III de Alexandria", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Sherif Ashraf", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Sherif Ekramy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Shikabala", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Shukri Mustafa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Stephan El Shaarawy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Stéphanos II Ghattas", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Sufi Abu Taleb", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Suzanne Mubarak", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "São Serapião", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Taha Hussein", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Tahani al-Gebali", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Taher Elgamal", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Tamer Bayoumi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Tarek Soliman", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Tawadros II de Alexandria", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Teófilo I de Alexandria", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Tuiu", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Uenegue", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Wael Abbas", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Wael Ghonim", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Wael Gomaa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Wael Khalil", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Wagih El-Kashef", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Warda Al-Jazairia", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "William Tucker", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Yahya Haqqi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Yasser Radwan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Youssef Chahine", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Yusuf Al-Qaradawi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Yusuf Idris", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Zahi Hawass", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Zakaria Goneim", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Zakaria Mohieddin", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Zaki Badawi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Zeki Kolaç", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Zizi Adel", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
-{"kind": "question", "subject": "Zuster Emmanuelle", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "África"}
+{"kind": "l2_wikidata", "license": "CC0", "endpoint": "https://qlever.cs.uni-freiburg.de/api/wikidata", "query_sha256": "a0d43503ef8ccf7c56af38099a6ddd1fcc4bcb19073479feaf0a0a1b8b8af7a6", "fetched": "2026-12-08", "relations": ["pais_de_cidadania", "continente"]}
+{"kind": "fact", "subject": "Abdulkadir Sünger", "relation": "pais_de_cidadania", "object": "Turkey"}
+{"kind": "fact", "subject": "Abdulkadir Tasdan", "relation": "pais_de_cidadania", "object": "Turkey"}
+{"kind": "fact", "subject": "Ablay Shugaipov", "relation": "pais_de_cidadania", "object": "Kazakhstan"}
+{"kind": "fact", "subject": "Abubakar  Ahmed", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Abubakari Ibrahim", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Adem Metin Türk", "relation": "pais_de_cidadania", "object": "Turkey"}
+{"kind": "fact", "subject": "Adriana Astorquiza", "relation": "pais_de_cidadania", "object": "Colombia"}
+{"kind": "fact", "subject": "Afranio Parra", "relation": "pais_de_cidadania", "object": "Colombia"}
+{"kind": "fact", "subject": "Agnes Reeves Taylor", "relation": "pais_de_cidadania", "object": "Liberia"}
+{"kind": "fact", "subject": "Ahmad ibn Habib al-Dandan", "relation": "pais_de_cidadania", "object": "Ottoman Empire"}
+{"kind": "fact", "subject": "Ahmad ibn Habib al-Dandan", "relation": "pais_de_cidadania", "object": "Second Saudi State"}
+{"kind": "fact", "subject": "Ahmed El Madani Diallo", "relation": "pais_de_cidadania", "object": "Mali"}
+{"kind": "fact", "subject": "Ahmed Gomaa Ahmed Radwan", "relation": "pais_de_cidadania", "object": "Egypt"}
+{"kind": "fact", "subject": "Ahmed Nuhu Bamalli", "relation": "pais_de_cidadania", "object": "Nigeria"}
+{"kind": "fact", "subject": "Aladin Reyhan", "relation": "pais_de_cidadania", "object": "Sudan"}
+{"kind": "fact", "subject": "Alberto Marsal", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Alcira Figueroa", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Alda Pereira da Fonseca", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Alexandre Fressange", "relation": "pais_de_cidadania", "object": "Cameroon"}
+{"kind": "fact", "subject": "Alexandre Ribeiro", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Alfred Ter-Mkrtychyan", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Algeria", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Ali Hadi", "relation": "pais_de_cidadania", "object": "Egypt"}
+{"kind": "fact", "subject": "Ali Hadi Hameed Al-Bayati", "relation": "pais_de_cidadania", "object": "Iraq"}
+{"kind": "fact", "subject": "Alice Afra de Carvalho", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Amadou Traoré", "relation": "pais_de_cidadania", "object": "France"}
+{"kind": "fact", "subject": "Amadou Traoré", "relation": "pais_de_cidadania", "object": "Guinea"}
+{"kind": "fact", "subject": "Andrea Noemí González", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Anushavan Hunanyan", "relation": "pais_de_cidadania", "object": "Soviet Union"}
+{"kind": "fact", "subject": "Argentina", "relation": "continente", "object": "South America"}
+{"kind": "fact", "subject": "Ariane Astrid Atodji", "relation": "pais_de_cidadania", "object": "Cameroon"}
+{"kind": "fact", "subject": "Armando Cardoso", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Arnaldo Leite Pereira", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Aruna Kapur", "relation": "pais_de_cidadania", "object": "India"}
+{"kind": "fact", "subject": "Ashley Akers", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Austria", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Ayman al-Rubo", "relation": "pais_de_cidadania", "object": "Sudan"}
+{"kind": "fact", "subject": "Bangladesh", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Belgium", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Benin", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Betty Maina", "relation": "pais_de_cidadania", "object": "Kenya"}
+{"kind": "fact", "subject": "Bharati Harish Dangre", "relation": "pais_de_cidadania", "object": "India"}
+{"kind": "fact", "subject": "Bolivia", "relation": "continente", "object": "South America"}
+{"kind": "fact", "subject": "Botswana", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Bourama Fomba", "relation": "pais_de_cidadania", "object": "Mali"}
+{"kind": "fact", "subject": "Brazil", "relation": "continente", "object": "South America"}
+{"kind": "fact", "subject": "Brian Musonda", "relation": "pais_de_cidadania", "object": "Zambia"}
+{"kind": "fact", "subject": "British Raj", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Bucky Pizzarelli", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Bud Collins", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Bud Cullen", "relation": "pais_de_cidadania", "object": "Canada"}
+{"kind": "fact", "subject": "Bud Fisher", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Bud Greenspan", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Bud Gulka", "relation": "pais_de_cidadania", "object": "Canada"}
+{"kind": "fact", "subject": "Bud Holloway", "relation": "pais_de_cidadania", "object": "Canada"}
+{"kind": "fact", "subject": "Bud Lee", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Bud Olson", "relation": "pais_de_cidadania", "object": "Canada"}
+{"kind": "fact", "subject": "Bud Poile", "relation": "pais_de_cidadania", "object": "Canada"}
+{"kind": "fact", "subject": "Bud Scott", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Bud Thackery", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Budd Porter", "relation": "pais_de_cidadania", "object": "Canada"}
+{"kind": "fact", "subject": "Buddhadeb Bhattacharjee", "relation": "pais_de_cidadania", "object": "British Raj"}
+{"kind": "fact", "subject": "Buddhadeb Bhattacharjee", "relation": "pais_de_cidadania", "object": "Dominion of India"}
+{"kind": "fact", "subject": "Buddhadeb Bhattacharjee", "relation": "pais_de_cidadania", "object": "India"}
+{"kind": "fact", "subject": "Buddie Petit", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Baker", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Banks", "relation": "pais_de_cidadania", "object": "Canada"}
+{"kind": "fact", "subject": "Buddy Banks", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Boy Hawkins", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Bregman", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Cage", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Catlett", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Childers", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Clark", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Deppenschmidt", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Ebsen", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Edelen", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Emmons", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Giovinazzo", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Greco", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Horne", "relation": "pais_de_cidadania", "object": "Canada"}
+{"kind": "fact", "subject": "Buddy Jones", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Knox", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Leach", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Lester", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy McGirt", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Moreno", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Morrow", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Parker", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Ratner", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Buddy Richard", "relation": "pais_de_cidadania", "object": "Chile"}
+{"kind": "fact", "subject": "Budi Santoso", "relation": "pais_de_cidadania", "object": "Indonesia"}
+{"kind": "fact", "subject": "Burkina Faso", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Bâ Odette Yattara", "relation": "pais_de_cidadania", "object": "Mali"}
+{"kind": "fact", "subject": "Cameroon", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Canada", "relation": "continente", "object": "North America"}
+{"kind": "fact", "subject": "Cape Verde", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Carlos Angulo Valdés", "relation": "pais_de_cidadania", "object": "Colombia"}
+{"kind": "fact", "subject": "Carlos González", "relation": "pais_de_cidadania", "object": "Chile"}
+{"kind": "fact", "subject": "Carlos Hobert", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Carlos León Alvarado", "relation": "pais_de_cidadania", "object": "Chile"}
+{"kind": "fact", "subject": "Carmen Román", "relation": "pais_de_cidadania", "object": "Peru"}
+{"kind": "fact", "subject": "Characene", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Charles Joseph Vanhove", "relation": "pais_de_cidadania", "object": "France"}
+{"kind": "fact", "subject": "Charles Lauritsen", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Charles Muntanga", "relation": "pais_de_cidadania", "object": "Zambia"}
+{"kind": "fact", "subject": "Chiharu Matsuyama", "relation": "pais_de_cidadania", "object": "Japan"}
+{"kind": "fact", "subject": "Chile", "relation": "continente", "object": "South America"}
+{"kind": "fact", "subject": "Chocolate da Bahia", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Christoph Behr", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Clara Benson", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Claude Haffner", "relation": "pais_de_cidadania", "object": "Democratic Republic of the Congo"}
+{"kind": "fact", "subject": "Claus Hammel", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Clemens Ostermann", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Colombia", "relation": "continente", "object": "South America"}
+{"kind": "fact", "subject": "Conrad Keller", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Cristina Canoura", "relation": "pais_de_cidadania", "object": "Uruguay"}
+{"kind": "fact", "subject": "Cynthia Culig-Guico", "relation": "pais_de_cidadania", "object": "Philippines"}
+{"kind": "fact", "subject": "Cynthia Patag", "relation": "pais_de_cidadania", "object": "Philippines"}
+{"kind": "fact", "subject": "Czech Republic", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Czechoslovakia", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "César Gentille", "relation": "pais_de_cidadania", "object": "Peru"}
+{"kind": "fact", "subject": "Dalia Ziada", "relation": "pais_de_cidadania", "object": "Egypt"}
+{"kind": "fact", "subject": "Dalmo Pessoa", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Damian Duffy", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Daniel R. Bès", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Daniele D’Agaro", "relation": "pais_de_cidadania", "object": "Italy"}
+{"kind": "fact", "subject": "Dante Fiorenza", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Davi Machado dos Santos Araújo", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Democratic Republic of the Congo", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Diego Cor", "relation": "pais_de_cidadania", "object": "Uruguay"}
+{"kind": "fact", "subject": "Dietmar Thieser", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Dimitar Sekulov", "relation": "pais_de_cidadania", "object": "Ottoman Empire"}
+{"kind": "fact", "subject": "Diva Goulart", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Djibouti", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Djiboutians", "relation": "pais_de_cidadania", "object": "Djibouti"}
+{"kind": "fact", "subject": "Domingo Salvador Castagna", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Dominion of India", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Dylan Tavares", "relation": "pais_de_cidadania", "object": "Cape Verde"}
+{"kind": "fact", "subject": "E. John Robinson", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "East Germany", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Ecuador", "relation": "continente", "object": "South America"}
+{"kind": "fact", "subject": "Ed Meador", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Edgar-Yves", "relation": "pais_de_cidadania", "object": "Benin"}
+{"kind": "fact", "subject": "Eduardo Morelenbaum", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Egypt", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Eileen Reeves", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Elisabeth Lange", "relation": "pais_de_cidadania", "object": "German Reich"}
+{"kind": "fact", "subject": "Eliška Hladilová", "relation": "pais_de_cidadania", "object": "Czech Republic"}
+{"kind": "fact", "subject": "Erani Muller", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Erasmus Osei Owusu", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Erik Vliegen", "relation": "pais_de_cidadania", "object": "Belgium"}
+{"kind": "fact", "subject": "Esther Morales", "relation": "pais_de_cidadania", "object": "Bolivia"}
+{"kind": "fact", "subject": "Esther Ruth Mbabazi", "relation": "pais_de_cidadania", "object": "Uganda"}
+{"kind": "fact", "subject": "Ethiopia", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Etna Velarde", "relation": "pais_de_cidadania", "object": "Peru"}
+{"kind": "fact", "subject": "Eugen Karl Brammertz", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Eugenio Chemp", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Eugenio Torriani", "relation": "pais_de_cidadania", "object": "Kingdom of Italy"}
+{"kind": "fact", "subject": "Fader Andres Ardila Cano", "relation": "pais_de_cidadania", "object": "Colombia"}
+{"kind": "fact", "subject": "Fadoul", "relation": "pais_de_cidadania", "object": "Morocco"}
+{"kind": "fact", "subject": "Farouk Salomão", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Fatou Haidara", "relation": "pais_de_cidadania", "object": "Mali"}
+{"kind": "fact", "subject": "Felipe Martinez Carbonell", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Ferdinand Krish", "relation": "pais_de_cidadania", "object": "Russian Empire"}
+{"kind": "fact", "subject": "Ferdinand Krish", "relation": "pais_de_cidadania", "object": "Soviet Union"}
+{"kind": "fact", "subject": "Ferdinand Oyono", "relation": "pais_de_cidadania", "object": "Cameroon"}
+{"kind": "fact", "subject": "Fernando Carrillo", "relation": "pais_de_cidadania", "object": "Venezuela"}
+{"kind": "fact", "subject": "Fernando G. Alvarez", "relation": "pais_de_cidadania", "object": "Philippines"}
+{"kind": "fact", "subject": "Fernando Tamayo", "relation": "pais_de_cidadania", "object": "Ecuador"}
+{"kind": "fact", "subject": "Fierro Chávez", "relation": "pais_de_cidadania", "object": "Ecuador"}
+{"kind": "fact", "subject": "Finland", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Florian Eichinger", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Florian Jahr", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Florina Gillnik", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Flávio da Silva Pim", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "France", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Francis Barfour Awuah", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Francis Kwasi Buor", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Franco Florio", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Frank Lienert-Mondanelli", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Frank P. Coburn", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Franz Zimmermann", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Fred Carreiro", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Fülöp Figyelmessy", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Gabon", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Gabriel Conte", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Geoff Kinrade", "relation": "pais_de_cidadania", "object": "Canada"}
+{"kind": "fact", "subject": "German Empire", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "German Reich", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Germany", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Germán Vargas Espinosa", "relation": "pais_de_cidadania", "object": "Colombia"}
+{"kind": "fact", "subject": "Ghana", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Gilbert Kennedy Asmah", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Glen Lovert", "relation": "pais_de_cidadania", "object": "Colombia"}
+{"kind": "fact", "subject": "Gloria Gómez", "relation": "pais_de_cidadania", "object": "Colombia"}
+{"kind": "fact", "subject": "Godai Tomoatsu", "relation": "pais_de_cidadania", "object": "Japan"}
+{"kind": "fact", "subject": "Godairone Modingwane", "relation": "pais_de_cidadania", "object": "Botswana"}
+{"kind": "fact", "subject": "Gottfried von Spitzenberg", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Greece", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Guido Coppa", "relation": "pais_de_cidadania", "object": "Chile"}
+{"kind": "fact", "subject": "Guillermina Grant", "relation": "pais_de_cidadania", "object": "Uruguay"}
+{"kind": "fact", "subject": "Guillermo Castrillón", "relation": "pais_de_cidadania", "object": "Peru"}
+{"kind": "fact", "subject": "Guinea", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Halvor Næs", "relation": "pais_de_cidadania", "object": "Norway"}
+{"kind": "fact", "subject": "Hamid Saïdji", "relation": "pais_de_cidadania", "object": "Algeria"}
+{"kind": "fact", "subject": "Hans Beletz", "relation": "pais_de_cidadania", "object": "Austria"}
+{"kind": "fact", "subject": "Hans Elsässer", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Haruki Noguchi", "relation": "pais_de_cidadania", "object": "Japan"}
+{"kind": "fact", "subject": "Harutyun Kirakosyan", "relation": "pais_de_cidadania", "object": "Soviet Union"}
+{"kind": "fact", "subject": "Heinrich von Leiningen", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Heinz Dieter Heidemann", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Henk Rigters", "relation": "pais_de_cidadania", "object": "Kingdom of the Netherlands"}
+{"kind": "fact", "subject": "Henri-Joseph Koumba Bididi", "relation": "pais_de_cidadania", "object": "Gabon"}
+{"kind": "fact", "subject": "Herbert Greenfield", "relation": "pais_de_cidadania", "object": "Canada"}
+{"kind": "fact", "subject": "Hiroshi Yanaka", "relation": "pais_de_cidadania", "object": "Japan"}
+{"kind": "fact", "subject": "Hiroyuki Matsumoto", "relation": "pais_de_cidadania", "object": "Japan"}
+{"kind": "fact", "subject": "Holly Brooks", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Hu Xingyu", "relation": "pais_de_cidadania", "object": "People's Republic of China"}
+{"kind": "fact", "subject": "Hugh Meade Alcorn, Jr.", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Hussein al-Dandan", "relation": "pais_de_cidadania", "object": "Kingdom of Nejd and Hejaz"}
+{"kind": "fact", "subject": "Hussein al-Dandan", "relation": "pais_de_cidadania", "object": "Ottoman Empire"}
+{"kind": "fact", "subject": "Hussein al-Dandan", "relation": "pais_de_cidadania", "object": "Saudi Arabia"}
+{"kind": "fact", "subject": "Ibtihaj Al-Yawar", "relation": "pais_de_cidadania", "object": "Iraq"}
+{"kind": "fact", "subject": "India", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Indonesia", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Iraq", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Ireland", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Isa Chiroma", "relation": "pais_de_cidadania", "object": "Nigeria"}
+{"kind": "fact", "subject": "Isabella Kossina", "relation": "pais_de_cidadania", "object": "Austria"}
+{"kind": "fact", "subject": "Ismaël Sow", "relation": "pais_de_cidadania", "object": "France"}
+{"kind": "fact", "subject": "Israel", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Israel Cohen", "relation": "pais_de_cidadania", "object": "Israel"}
+{"kind": "fact", "subject": "Issa N'Diaye", "relation": "pais_de_cidadania", "object": "Mali"}
+{"kind": "fact", "subject": "Italy", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Ivory Coast", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Jackson Rodríguez Perlaza", "relation": "pais_de_cidadania", "object": "Ecuador"}
+{"kind": "fact", "subject": "Jakub Scherz", "relation": "pais_de_cidadania", "object": "Margraviate of Moravia"}
+{"kind": "fact", "subject": "James Baker", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "James Gordon Kelly", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "James Johnson", "relation": "pais_de_cidadania", "object": "Nigeria"}
+{"kind": "fact", "subject": "James P. Latta", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Japan", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Jean-Claude Kassi Brou", "relation": "pais_de_cidadania", "object": "Ivory Coast"}
+{"kind": "fact", "subject": "Jessie Diggins", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Jiajing Emperor of Ming", "relation": "pais_de_cidadania", "object": "Ming dynasty"}
+{"kind": "fact", "subject": "Jodie Starling", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Joe El", "relation": "pais_de_cidadania", "object": "Nigeria"}
+{"kind": "fact", "subject": "John Jenkins", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Jonathan Mendelsohn", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Joonas Naava", "relation": "pais_de_cidadania", "object": "Finland"}
+{"kind": "fact", "subject": "Joseph C. O'Mahoney", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Joseph Dienger", "relation": "pais_de_cidadania", "object": "German Empire"}
+{"kind": "fact", "subject": "José Sabóia", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Juan Ricardo Rozo Obregón", "relation": "pais_de_cidadania", "object": "Colombia"}
+{"kind": "fact", "subject": "Jörg Hube", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Kaan Mert Nasircilar", "relation": "pais_de_cidadania", "object": "Turkey"}
+{"kind": "fact", "subject": "Kanti Biswas", "relation": "pais_de_cidadania", "object": "India"}
+{"kind": "fact", "subject": "Karel Himer", "relation": "pais_de_cidadania", "object": "Czechoslovakia"}
+{"kind": "fact", "subject": "Karel Matěj Čapek-Chod", "relation": "pais_de_cidadania", "object": "Czechoslovakia"}
+{"kind": "fact", "subject": "Karl-Heinz Singer", "relation": "pais_de_cidadania", "object": "East Germany"}
+{"kind": "fact", "subject": "Karl-Heinz Singer", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Kaspar von Stieler", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Katung Aduwak", "relation": "pais_de_cidadania", "object": "Nigeria"}
+{"kind": "fact", "subject": "Kazakhstan", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Kenya", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Kerim Çalhanoğlu", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Kerim Çalhanoğlu", "relation": "pais_de_cidadania", "object": "Turkey"}
+{"kind": "fact", "subject": "Khalifah ibn Ali al-Ahsa'i", "relation": "pais_de_cidadania", "object": "Ottoman Empire"}
+{"kind": "fact", "subject": "KhamPheng Saysompheng", "relation": "pais_de_cidadania", "object": "Laos"}
+{"kind": "fact", "subject": "Khumoetsile Kufigwa", "relation": "pais_de_cidadania", "object": "Botswana"}
+{"kind": "fact", "subject": "Kikkan Randall", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Kingdom of Denmark", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Kingdom of Italy", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Kingdom of Nejd and Hejaz", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Kingdom of the Netherlands", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Klaus Wagner", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Klaus Wagner", "relation": "pais_de_cidadania", "object": "West Germany"}
+{"kind": "fact", "subject": "Kurt Kreuger", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Kwabena Mustapha Emmanuel", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Kévin Boma", "relation": "pais_de_cidadania", "object": "France"}
+{"kind": "fact", "subject": "Kévin Boma", "relation": "pais_de_cidadania", "object": "Togo"}
+{"kind": "fact", "subject": "Laos", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Larry Augustin", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Latifa Benhalima", "relation": "pais_de_cidadania", "object": "Morocco"}
+{"kind": "fact", "subject": "Lawrence Nduga", "relation": "pais_de_cidadania", "object": "Uganda"}
+{"kind": "fact", "subject": "Lean Nielsen", "relation": "pais_de_cidadania", "object": "Kingdom of Denmark"}
+{"kind": "fact", "subject": "Lebanon", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Li Fei", "relation": "pais_de_cidadania", "object": "People's Republic of China"}
+{"kind": "fact", "subject": "Liberia", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Libya", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Lindy García", "relation": "pais_de_cidadania", "object": "Bolivia"}
+{"kind": "fact", "subject": "Liz Stephen", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Logan Delaurier-Chaubet", "relation": "pais_de_cidadania", "object": "France"}
+{"kind": "fact", "subject": "Louis Rühl", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Lucia Morelenbaum", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Luis Felipe Sánchez Aponte", "relation": "pais_de_cidadania", "object": "Colombia"}
+{"kind": "fact", "subject": "Luis Ponce Arenas", "relation": "pais_de_cidadania", "object": "Peru"}
+{"kind": "fact", "subject": "Mahamadou Diarra", "relation": "pais_de_cidadania", "object": "Mali"}
+{"kind": "fact", "subject": "Mahatma Gandhi", "relation": "pais_de_cidadania", "object": "India"}
+{"kind": "fact", "subject": "Mali", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Mamadou Sarr", "relation": "pais_de_cidadania", "object": "Senegal"}
+{"kind": "fact", "subject": "Manouchka Kelly Labouba", "relation": "pais_de_cidadania", "object": "Gabon"}
+{"kind": "fact", "subject": "Marcelo Garcés", "relation": "pais_de_cidadania", "object": "Peru"}
+{"kind": "fact", "subject": "Marco Schiavon", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Margraviate of Moravia", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Mariana Armentano", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Marina Calabró", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Mariusz Ziółko", "relation": "pais_de_cidadania", "object": "Poland"}
+{"kind": "fact", "subject": "Mars Mikhailov", "relation": "pais_de_cidadania", "object": "Russia"}
+{"kind": "fact", "subject": "Mars Mikhailov", "relation": "pais_de_cidadania", "object": "Soviet Union"}
+{"kind": "fact", "subject": "Martin Bärenz", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Martin Rodrigo Gill", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Mathews Kunnepurayidom Francis", "relation": "pais_de_cidadania", "object": "India"}
+{"kind": "fact", "subject": "Maximilian Holst", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Mayk Bullerjahn", "relation": "pais_de_cidadania", "object": "East Germany"}
+{"kind": "fact", "subject": "Mayk Bullerjahn", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Micah Schaffer", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Miguel Molina", "relation": "pais_de_cidadania", "object": "Philippines"}
+{"kind": "fact", "subject": "Mikhail Chernikov", "relation": "pais_de_cidadania", "object": "Russia"}
+{"kind": "fact", "subject": "Mikhail Ioffe", "relation": "pais_de_cidadania", "object": "Russia"}
+{"kind": "fact", "subject": "Mikhail Ioffe", "relation": "pais_de_cidadania", "object": "Soviet Union"}
+{"kind": "fact", "subject": "Miki Redelinghuys", "relation": "pais_de_cidadania", "object": "South Africa"}
+{"kind": "fact", "subject": "Mikitko syn Alexeev", "relation": "pais_de_cidadania", "object": "Russia"}
+{"kind": "fact", "subject": "Ming dynasty", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Mohamed Aissa Meddeb", "relation": "pais_de_cidadania", "object": "Tunisia"}
+{"kind": "fact", "subject": "Mohammad Ali al-Haddad", "relation": "pais_de_cidadania", "object": "Libya"}
+{"kind": "fact", "subject": "Mohammed Baasiri", "relation": "pais_de_cidadania", "object": "Lebanon"}
+{"kind": "fact", "subject": "Mohammed Louz", "relation": "pais_de_cidadania", "object": "Morocco"}
+{"kind": "fact", "subject": "Morocco", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Musa Abu Khamsin", "relation": "pais_de_cidadania", "object": "Ottoman Empire"}
+{"kind": "fact", "subject": "Myron V. George", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Nabil Bechaouch", "relation": "pais_de_cidadania", "object": "Tunisia"}
+{"kind": "fact", "subject": "Nadia Al Najjar", "relation": "pais_de_cidadania", "object": "United Arab Emirates"}
+{"kind": "fact", "subject": "Nadia Boule", "relation": "pais_de_cidadania", "object": "Greece"}
+{"kind": "fact", "subject": "Nadia Sasso", "relation": "pais_de_cidadania", "object": "Sierra Leone"}
+{"kind": "fact", "subject": "Nadia Sasso", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Naser al-Ahsa'i", "relation": "pais_de_cidadania", "object": "Ottoman Empire"}
+{"kind": "fact", "subject": "Natanael Guzmán", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Nathalia Batista", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Neelu Kapur", "relation": "pais_de_cidadania", "object": "India"}
+{"kind": "fact", "subject": "Nicolas Jackson", "relation": "pais_de_cidadania", "object": "Senegal"}
+{"kind": "fact", "subject": "Nicolás Quagliata", "relation": "pais_de_cidadania", "object": "Uruguay"}
+{"kind": "fact", "subject": "Nigeria", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Nikolai Yuryev", "relation": "pais_de_cidadania", "object": "Russia"}
+{"kind": "fact", "subject": "Noah Fatar", "relation": "pais_de_cidadania", "object": "France"}
+{"kind": "fact", "subject": "Noah Fatar", "relation": "pais_de_cidadania", "object": "Morocco"}
+{"kind": "fact", "subject": "Norway", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Nova Scott-James", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Olatunde Ojo", "relation": "pais_de_cidadania", "object": "Nigeria"}
+{"kind": "fact", "subject": "Omar El Kurdi", "relation": "pais_de_cidadania", "object": "Lebanon"}
+{"kind": "fact", "subject": "Otto Arndt Liebisch", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Otto Hermann von Vietinghoff", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Otto Hermann von Vietinghoff", "relation": "pais_de_cidadania", "object": "Russian Empire"}
+{"kind": "fact", "subject": "Ottoman Empire", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Ottoman Empire", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Ottoman Empire", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Ottone Schanzer", "relation": "pais_de_cidadania", "object": "Austria"}
+{"kind": "fact", "subject": "Panos Manjian", "relation": "pais_de_cidadania", "object": "Lebanon"}
+{"kind": "fact", "subject": "Patience Kumi", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Peddibhotla Lakshminarasimham", "relation": "pais_de_cidadania", "object": "India"}
+{"kind": "fact", "subject": "People's Republic of China", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Peru", "relation": "continente", "object": "South America"}
+{"kind": "fact", "subject": "Peter Sedufia", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Philippines", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Pierre Sandwidi", "relation": "pais_de_cidadania", "object": "Burkina Faso"}
+{"kind": "fact", "subject": "Pietro Clausetti", "relation": "pais_de_cidadania", "object": "Italy"}
+{"kind": "fact", "subject": "Poland", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Pyotr Buslov", "relation": "pais_de_cidadania", "object": "Russia"}
+{"kind": "fact", "subject": "Qian Xijun", "relation": "pais_de_cidadania", "object": "People's Republic of China"}
+{"kind": "fact", "subject": "Qiu Yihan", "relation": "pais_de_cidadania", "object": "People's Republic of China"}
+{"kind": "fact", "subject": "Rafael Vásquez", "relation": "pais_de_cidadania", "object": "Venezuela"}
+{"kind": "fact", "subject": "Raizō Kanda", "relation": "pais_de_cidadania", "object": "Japan"}
+{"kind": "fact", "subject": "Randy McKay", "relation": "pais_de_cidadania", "object": "Canada"}
+{"kind": "fact", "subject": "Rasamay Laha", "relation": "pais_de_cidadania", "object": "British Raj"}
+{"kind": "fact", "subject": "Raymond Danowski", "relation": "pais_de_cidadania", "object": "South Africa"}
+{"kind": "fact", "subject": "Raúl Yager", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Reichskommissariat Ostland", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Renee Goddard", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Renée E. Rosen", "relation": "pais_de_cidadania", "object": "South Africa"}
+{"kind": "fact", "subject": "Reuben Ogbonnaya", "relation": "pais_de_cidadania", "object": "Nigeria"}
+{"kind": "fact", "subject": "Richard De Medeiros", "relation": "pais_de_cidadania", "object": "Benin"}
+{"kind": "fact", "subject": "Richard Ellerkmann", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Richard Mademann", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Robert Mallet-Stevens", "relation": "pais_de_cidadania", "object": "France"}
+{"kind": "fact", "subject": "Rodrigo Mena", "relation": "pais_de_cidadania", "object": "Ecuador"}
+{"kind": "fact", "subject": "Rulia Sultana", "relation": "pais_de_cidadania", "object": "Bangladesh"}
+{"kind": "fact", "subject": "Ruslan Galitsky", "relation": "pais_de_cidadania", "object": "Russia"}
+{"kind": "fact", "subject": "Ruslan Galitsky", "relation": "pais_de_cidadania", "object": "Soviet Union"}
+{"kind": "fact", "subject": "Russia", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Russia", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Russian Empire", "relation": "continente", "object": "North America"}
+{"kind": "fact", "subject": "Saaka Sulley", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Sai Na", "relation": "pais_de_cidadania", "object": "People's Republic of China"}
+{"kind": "fact", "subject": "Santos Soriano", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Sarah Morelenbaum", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Saudi Arabia", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Second Saudi State", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Senegal", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Sergey Dikovsky", "relation": "pais_de_cidadania", "object": "Russian Empire"}
+{"kind": "fact", "subject": "Sergey Dikovsky", "relation": "pais_de_cidadania", "object": "Soviet Union"}
+{"kind": "fact", "subject": "Sergey Strunnikov", "relation": "pais_de_cidadania", "object": "Russian Empire"}
+{"kind": "fact", "subject": "Sergey Strunnikov", "relation": "pais_de_cidadania", "object": "Soviet Union"}
+{"kind": "fact", "subject": "Serhii Harmash", "relation": "pais_de_cidadania", "object": "Soviet Union"}
+{"kind": "fact", "subject": "Shibaprasanna Bhattacharya", "relation": "pais_de_cidadania", "object": "British Raj"}
+{"kind": "fact", "subject": "Sierra Leone", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Sileshi Gudeta Weldesemayat", "relation": "pais_de_cidadania", "object": "Ethiopia"}
+{"kind": "fact", "subject": "Silvana Segura", "relation": "pais_de_cidadania", "object": "Peru"}
+{"kind": "fact", "subject": "Simon Chelugui", "relation": "pais_de_cidadania", "object": "Kenya"}
+{"kind": "fact", "subject": "Souren Hovakimyan", "relation": "pais_de_cidadania", "object": "Soviet Union"}
+{"kind": "fact", "subject": "South Africa", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "South Korea", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Soviet Union", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Soviet Union", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Stephanie Summerow Dumas", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Stephen A. Northway", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Steve Asare Hackman", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Stuart Samuels", "relation": "pais_de_cidadania", "object": "Canada"}
+{"kind": "fact", "subject": "Sudan", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Sudipto Balav", "relation": "pais_de_cidadania", "object": "India"}
+{"kind": "fact", "subject": "Sukri Bommagowda", "relation": "pais_de_cidadania", "object": "India"}
+{"kind": "fact", "subject": "Sulemana Abdulai", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Susana Kasakoff", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Sylvia Bayr-Klimpfinger", "relation": "pais_de_cidadania", "object": "Austria"}
+{"kind": "fact", "subject": "Sylvia de Leon Chalreo", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Tadeusz Borowski", "relation": "pais_de_cidadania", "object": "Poland"}
+{"kind": "fact", "subject": "Taft Green", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Tahir Mamman", "relation": "pais_de_cidadania", "object": "Nigeria"}
+{"kind": "fact", "subject": "Tatyana Kolotilshchikova", "relation": "pais_de_cidadania", "object": "Russia"}
+{"kind": "fact", "subject": "Tatyana Kolotilshchikova", "relation": "pais_de_cidadania", "object": "Soviet Union"}
+{"kind": "fact", "subject": "Tay Money", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Thilo Koch", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Thomas A. Szlezák", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Thomas Baker", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Tiraios I", "relation": "pais_de_cidadania", "object": "Characene"}
+{"kind": "fact", "subject": "Togo", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Tom O'Donnell", "relation": "pais_de_cidadania", "object": "Ireland"}
+{"kind": "fact", "subject": "Toshio Miyauchi", "relation": "pais_de_cidadania", "object": "Japan"}
+{"kind": "fact", "subject": "Tracey Boakye", "relation": "pais_de_cidadania", "object": "Ghana"}
+{"kind": "fact", "subject": "Tracy Adams", "relation": "pais_de_cidadania", "object": "United States"}
+{"kind": "fact", "subject": "Tunisia", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Turkey", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "Turkey", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Uganda", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Ukraine", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Uladzimir Dudzitsky", "relation": "pais_de_cidadania", "object": "Reichskommissariat Ostland"}
+{"kind": "fact", "subject": "Uladzimir Dudzitsky", "relation": "pais_de_cidadania", "object": "Russian Empire"}
+{"kind": "fact", "subject": "Uladzimir Dudzitsky", "relation": "pais_de_cidadania", "object": "Soviet Union"}
+{"kind": "fact", "subject": "Uladzimir Dudzitsky", "relation": "pais_de_cidadania", "object": "Venezuela"}
+{"kind": "fact", "subject": "Ulrike Scheel", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "United Arab Emirates", "relation": "continente", "object": "Asia"}
+{"kind": "fact", "subject": "United States", "relation": "continente", "object": "North America"}
+{"kind": "fact", "subject": "Uruguay", "relation": "continente", "object": "South America"}
+{"kind": "fact", "subject": "Valentyn Symonenko", "relation": "pais_de_cidadania", "object": "Ukraine"}
+{"kind": "fact", "subject": "Vasily Nebenzya", "relation": "pais_de_cidadania", "object": "Russia"}
+{"kind": "fact", "subject": "Venezuela", "relation": "continente", "object": "South America"}
+{"kind": "fact", "subject": "Victor Daniel Camacaro Cordero", "relation": "pais_de_cidadania", "object": "Venezuela"}
+{"kind": "fact", "subject": "Vinicius Zanocelo", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Vânia de Marchi", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Walter Ivan de Azevedo", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "West Germany", "relation": "continente", "object": "Europe"}
+{"kind": "fact", "subject": "Wilhelm Rohwedder", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Willis Furtado", "relation": "pais_de_cidadania", "object": "Cape Verde"}
+{"kind": "fact", "subject": "Wiltraut Rupp-von Brünneck", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Wolfgang Poppelbaum", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Wulf-Dietrich Kavasch", "relation": "pais_de_cidadania", "object": "Germany"}
+{"kind": "fact", "subject": "Yeom Seungsuk", "relation": "pais_de_cidadania", "object": "South Korea"}
+{"kind": "fact", "subject": "Yevgeny Chernyaev", "relation": "pais_de_cidadania", "object": "Russia"}
+{"kind": "fact", "subject": "Yevgeny Chernyaev", "relation": "pais_de_cidadania", "object": "Soviet Union"}
+{"kind": "fact", "subject": "Yordan Yanchev", "relation": "pais_de_cidadania", "object": "Argentina"}
+{"kind": "fact", "subject": "Youssef Aboul-Kheir", "relation": "pais_de_cidadania", "object": "Egypt"}
+{"kind": "fact", "subject": "Yusuf Mukisa", "relation": "pais_de_cidadania", "object": "Uganda"}
+{"kind": "fact", "subject": "Zambia", "relation": "continente", "object": "Africa"}
+{"kind": "fact", "subject": "Zhengde Emperor", "relation": "pais_de_cidadania", "object": "Ming dynasty"}
+{"kind": "fact", "subject": "Ziyoung Park", "relation": "pais_de_cidadania", "object": "South Korea"}
+{"kind": "fact", "subject": "Ángeles Lasso", "relation": "pais_de_cidadania", "object": "Chile"}
+{"kind": "fact", "subject": "Ângela Águida Portella", "relation": "pais_de_cidadania", "object": "Brazil"}
+{"kind": "fact", "subject": "Óscar Barrós", "relation": "pais_de_cidadania", "object": "Peru"}
+{"kind": "question", "subject": "Abdulkadir Sünger", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Abdulkadir Tasdan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Ablay Shugaipov", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Abubakar  Ahmed", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Abubakari Ibrahim", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Adem Metin Türk", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Adriana Astorquiza", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Afranio Parra", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Agnes Reeves Taylor", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Ahmad ibn Habib al-Dandan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Ahmad ibn Habib al-Dandan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Ahmed El Madani Diallo", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Ahmed Gomaa Ahmed Radwan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Ahmed Nuhu Bamalli", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Aladin Reyhan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Alberto Marsal", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Alcira Figueroa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Alda Pereira da Fonseca", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Alexandre Fressange", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Alexandre Ribeiro", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Alfred Ter-Mkrtychyan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Ali Hadi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Ali Hadi Hameed Al-Bayati", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Alice Afra de Carvalho", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Amadou Traoré", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Amadou Traoré", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Andrea Noemí González", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Anushavan Hunanyan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Ariane Astrid Atodji", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Armando Cardoso", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Arnaldo Leite Pereira", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Aruna Kapur", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Ashley Akers", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Ayman al-Rubo", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Betty Maina", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Bharati Harish Dangre", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Bourama Fomba", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Brian Musonda", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Bucky Pizzarelli", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Bud Collins", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Bud Cullen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Bud Fisher", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Bud Greenspan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Bud Gulka", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Bud Holloway", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Bud Lee", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Bud Olson", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Bud Poile", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Bud Scott", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Bud Thackery", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Budd Porter", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddhadeb Bhattacharjee", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Buddie Petit", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Baker", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Banks", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Boy Hawkins", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Bregman", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Cage", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Catlett", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Childers", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Clark", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Deppenschmidt", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Ebsen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Edelen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Emmons", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Giovinazzo", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Greco", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Horne", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Jones", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Knox", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Leach", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Lester", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy McGirt", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Moreno", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Morrow", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Parker", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Ratner", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Buddy Richard", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Budi Santoso", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Bâ Odette Yattara", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Carlos Angulo Valdés", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Carlos González", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Carlos Hobert", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Carlos León Alvarado", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Carmen Román", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Charles Joseph Vanhove", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Charles Lauritsen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Charles Muntanga", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Chiharu Matsuyama", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Chocolate da Bahia", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Christoph Behr", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Clara Benson", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Claude Haffner", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Claus Hammel", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Clemens Ostermann", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Conrad Keller", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Cristina Canoura", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Cynthia Culig-Guico", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Cynthia Patag", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "César Gentille", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Dalia Ziada", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Dalmo Pessoa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Damian Duffy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Daniel R. Bès", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Daniele D’Agaro", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Dante Fiorenza", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Davi Machado dos Santos Araújo", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Diego Cor", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Dietmar Thieser", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Dimitar Sekulov", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Diva Goulart", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Djiboutians", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Domingo Salvador Castagna", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Dylan Tavares", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "E. John Robinson", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Ed Meador", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Edgar-Yves", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Eduardo Morelenbaum", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Eileen Reeves", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Elisabeth Lange", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Eliška Hladilová", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Erani Muller", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Erasmus Osei Owusu", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Erik Vliegen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Esther Morales", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Esther Ruth Mbabazi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Etna Velarde", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Eugen Karl Brammertz", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Eugenio Chemp", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Eugenio Torriani", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Fader Andres Ardila Cano", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Fadoul", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Farouk Salomão", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Fatou Haidara", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Felipe Martinez Carbonell", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Ferdinand Krish", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Ferdinand Krish", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Ferdinand Oyono", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Fernando Carrillo", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Fernando G. Alvarez", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Fernando Tamayo", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Fierro Chávez", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Florian Eichinger", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Florian Jahr", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Florina Gillnik", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Flávio da Silva Pim", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Francis Barfour Awuah", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Francis Kwasi Buor", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Franco Florio", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Frank Lienert-Mondanelli", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Frank P. Coburn", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Franz Zimmermann", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Fred Carreiro", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Fülöp Figyelmessy", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Gabriel Conte", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Geoff Kinrade", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Germán Vargas Espinosa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Gilbert Kennedy Asmah", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Glen Lovert", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Gloria Gómez", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Godai Tomoatsu", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Godairone Modingwane", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Gottfried von Spitzenberg", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Guido Coppa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Guillermina Grant", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Guillermo Castrillón", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Halvor Næs", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Hamid Saïdji", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Hans Beletz", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Hans Elsässer", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Haruki Noguchi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Harutyun Kirakosyan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Heinrich von Leiningen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Heinz Dieter Heidemann", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Henk Rigters", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Henri-Joseph Koumba Bididi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Herbert Greenfield", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Hiroshi Yanaka", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Hiroyuki Matsumoto", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Holly Brooks", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Hu Xingyu", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Hugh Meade Alcorn, Jr.", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Hussein al-Dandan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Hussein al-Dandan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Hussein al-Dandan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Ibtihaj Al-Yawar", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Isa Chiroma", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Isabella Kossina", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Ismaël Sow", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Israel Cohen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Issa N'Diaye", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Jackson Rodríguez Perlaza", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Jakub Scherz", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "James Baker", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "James Gordon Kelly", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "James Johnson", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "James P. Latta", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Jean-Claude Kassi Brou", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Jessie Diggins", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Jiajing Emperor of Ming", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Jodie Starling", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Joe El", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "John Jenkins", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Jonathan Mendelsohn", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Joonas Naava", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Joseph C. O'Mahoney", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Joseph Dienger", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "José Sabóia", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Juan Ricardo Rozo Obregón", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Jörg Hube", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Kaan Mert Nasircilar", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Kanti Biswas", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Karel Himer", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Karel Matěj Čapek-Chod", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Karl-Heinz Singer", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Kaspar von Stieler", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Katung Aduwak", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Kerim Çalhanoğlu", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Kerim Çalhanoğlu", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Khalifah ibn Ali al-Ahsa'i", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Khalifah ibn Ali al-Ahsa'i", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "KhamPheng Saysompheng", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Khumoetsile Kufigwa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Kikkan Randall", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Klaus Wagner", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Kurt Kreuger", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Kwabena Mustapha Emmanuel", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Kévin Boma", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Kévin Boma", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Larry Augustin", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Latifa Benhalima", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Lawrence Nduga", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Lean Nielsen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Li Fei", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Lindy García", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Liz Stephen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Logan Delaurier-Chaubet", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Louis Rühl", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Lucia Morelenbaum", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Luis Felipe Sánchez Aponte", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Luis Ponce Arenas", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Mahamadou Diarra", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Mahatma Gandhi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Mamadou Sarr", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Manouchka Kelly Labouba", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Marcelo Garcés", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Marco Schiavon", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Mariana Armentano", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Marina Calabró", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Mariusz Ziółko", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Mars Mikhailov", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Martin Bärenz", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Martin Rodrigo Gill", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Mathews Kunnepurayidom Francis", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Maximilian Holst", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Mayk Bullerjahn", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Micah Schaffer", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Miguel Molina", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Mikhail Chernikov", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Mikhail Chernikov", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Mikhail Ioffe", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Mikhail Ioffe", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Miki Redelinghuys", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Mikitko syn Alexeev", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Mohamed Aissa Meddeb", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Mohammad Ali al-Haddad", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Mohammed Baasiri", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Mohammed Louz", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Musa Abu Khamsin", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Myron V. George", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Nabil Bechaouch", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Nadia Al Najjar", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Nadia Boule", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Nadia Sasso", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Nadia Sasso", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Naser al-Ahsa'i", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Natanael Guzmán", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Nathalia Batista", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Neelu Kapur", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Nicolas Jackson", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Nicolás Quagliata", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Nikolai Yuryev", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Nikolai Yuryev", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Noah Fatar", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Noah Fatar", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Nova Scott-James", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Olatunde Ojo", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Omar El Kurdi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Otto Arndt Liebisch", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Otto Hermann von Vietinghoff", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Otto Hermann von Vietinghoff", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Ottone Schanzer", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Panos Manjian", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Patience Kumi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Peddibhotla Lakshminarasimham", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Peter Sedufia", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Pierre Sandwidi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Pietro Clausetti", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Pyotr Buslov", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Qian Xijun", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Qiu Yihan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Rafael Vásquez", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Raizō Kanda", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Randy McKay", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Rasamay Laha", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Raymond Danowski", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Raúl Yager", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Renee Goddard", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Renée E. Rosen", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Reuben Ogbonnaya", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Richard De Medeiros", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Richard Ellerkmann", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Richard Mademann", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Robert Mallet-Stevens", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Rodrigo Mena", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Rulia Sultana", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Ruslan Galitsky", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Saaka Sulley", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Sai Na", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Santos Soriano", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Sarah Morelenbaum", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Sergey Dikovsky", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Sergey Dikovsky", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Sergey Strunnikov", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Sergey Strunnikov", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Serhii Harmash", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Shibaprasanna Bhattacharya", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Sileshi Gudeta Weldesemayat", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Silvana Segura", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Simon Chelugui", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Souren Hovakimyan", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Stephanie Summerow Dumas", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Stephen A. Northway", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Steve Asare Hackman", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Stuart Samuels", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Sudipto Balav", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Sukri Bommagowda", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Sulemana Abdulai", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Susana Kasakoff", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Sylvia Bayr-Klimpfinger", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Sylvia de Leon Chalreo", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Tadeusz Borowski", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Taft Green", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Tahir Mamman", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Tatyana Kolotilshchikova", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Tatyana Kolotilshchikova", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Tay Money", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Thilo Koch", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Thomas A. Szlezák", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Thomas Baker", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Tiraios I", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Tom O'Donnell", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Toshio Miyauchi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Tracey Boakye", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Tracy Adams", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Uladzimir Dudzitsky", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Uladzimir Dudzitsky", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Uladzimir Dudzitsky", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "North America"}
+{"kind": "question", "subject": "Uladzimir Dudzitsky", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Ulrike Scheel", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Valentyn Symonenko", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Vasily Nebenzya", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Vasily Nebenzya", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Victor Daniel Camacaro Cordero", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Vinicius Zanocelo", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Vânia de Marchi", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Walter Ivan de Azevedo", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Wilhelm Rohwedder", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Willis Furtado", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Wiltraut Rupp-von Brünneck", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Wolfgang Poppelbaum", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Wulf-Dietrich Kavasch", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Europe"}
+{"kind": "question", "subject": "Yeom Seungsuk", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Yevgeny Chernyaev", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Yordan Yanchev", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Youssef Aboul-Kheir", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Yusuf Mukisa", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Africa"}
+{"kind": "question", "subject": "Zhengde Emperor", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Ziyoung Park", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "Asia"}
+{"kind": "question", "subject": "Ángeles Lasso", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Ângela Águida Portella", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}
+{"kind": "question", "subject": "Óscar Barrós", "relation1": "pais_de_cidadania", "relation2": "continente", "answer": "South America"}

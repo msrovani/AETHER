@@ -758,7 +758,13 @@ pub enum RelaxStrategy {
     Random,
     /// Projeção: mantém cláusulas cujas variáveis caem num subconjunto sorteado.
     VarSubset,
+    /// Janela local: mantém cláusulas cujas variáveis cabem numa janela de `W`
+    /// variáveis consecutivas (estrutura de cadeia/bloco).
+    VarWindow,
 }
+
+/// Largura da janela em [`RelaxStrategy::VarWindow`].
+pub const VAR_WINDOW: usize = 4;
 
 impl RelaxationGenerator {
     /// Gerador aleatório com semente determinística.
@@ -789,6 +795,11 @@ impl RelaxationGenerator {
         let mut out = Vec::with_capacity(k);
         for _ in 0..k {
             let subset: Vec<bool> = (0..n).map(|_| self.next() & 1 == 1).collect();
+            let win_start = if self.strategy == RelaxStrategy::VarWindow {
+                (self.next() as usize) % n.max(1)
+            } else {
+                0
+            };
             let mut clauses = Vec::with_capacity(q.len());
             for c in q {
                 let keep = match self.strategy {
@@ -796,6 +807,10 @@ impl RelaxationGenerator {
                     RelaxStrategy::VarSubset => (0..c.len()).all(|idx| {
                         let (v, _) = c.lit(idx);
                         subset.get(v).copied().unwrap_or(true)
+                    }),
+                    RelaxStrategy::VarWindow => (0..c.len()).all(|idx| {
+                        let (v, _) = c.lit(idx);
+                        v >= win_start && v < win_start + VAR_WINDOW
                     }),
                 };
                 if keep {
@@ -1046,6 +1061,8 @@ mod tests {
 
         let (d2, c2, dn2, cn2) = compare_cegar(16, cap, 30, RelaxStrategy::VarSubset);
         eprintln!("n=16 var-subset: direto={d2} cegar={c2} nós direto={dn2} cegar={cn2}");
+        let (d3, c3, dn3, cn3) = compare_cegar(16, cap, 30, RelaxStrategy::VarWindow);
+        eprintln!("n=16 var-window: direto={d3} cegar={c3} nós direto={dn3} cegar={cn3}");
 
         // Regime maior: onde o DPLL direto encosta no teto. Medido, não promovido.
         let (direct32, cegar32, dn32, cn32) = compare_cegar(32, 20_000, 20, RelaxStrategy::Random);

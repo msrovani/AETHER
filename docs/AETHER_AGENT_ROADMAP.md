@@ -483,11 +483,12 @@ com o banco monolítico de 100k acima da capacidade E1B; a borda semântica aind
   único `act`; a memória densa não distingue objetos que a consulta não informa.
   **Com sharding por chave o 2-hop volta**: 200 fatos 0,510 → **1,000**;
   600 fatos 0,010 → **0,980** (shard de 16).
-  **L2 externo real** (`data/l2_wikidata.jsonl`, Wikidata CC0, 399 fatos /
-  398 perguntas `?s P27 ?m . ?m P30 ?o`, procedência com endpoint e hash da
-  consulta; probe `tools/l2_wikidata.py`): binding 2-hop **hop1 1,000 ·
-  hop2 1,000** com ZCA + shard 16 + cleanup **restrito ao tipo da relação**
-  (sem o tipo, hop2 = 0,0: Egito e África ficam perto demais no embedding).
+  **L2 externo real** (`data/l2_wikidata.jsonl`, Wikidata CC0 via QLever, 478
+  fatos / 382 perguntas, 86 países e 5 continentes; probe
+  `tools/l2_wikidata.py`): binding 2-hop **hop1 0,963 · hop2 0,908** com ZCA +
+  shard 4 + cleanup **restrito ao tipo da relação**. Shard 8: 0,898/0,859;
+  shard 16: 0,607/0,518. O valor anterior de 1,000 foi **retratado**: a coleta
+  original trazia um único continente (todas as respostas "África").
   `EmbedEra::qwen3_embedding_768()` existe só como **candidate** (cutover exige
   HITL); `T-EMB` segue off por default.
 

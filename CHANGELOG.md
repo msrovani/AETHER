@@ -5,6 +5,28 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.6.17] - 2026-12-08 (DBL A0: cota dual exposta)
+
+### Adicionado
+
+- **`QuboPresolve::dual_bound`**: cota inferior sound do ótimo, preenchida por
+  `RoofDualWorkspace::bound_into` no problema **original** (sem somar
+  contribuições de variáveis fixadas, que seria dupla contagem).
+  `roof_dual_qumo` e `roof_dual_strong_qumo` a preenchem; persistência pura
+  devolve `−∞` (explícito) e `n = 0` devolve `0`.
+- Gate `qubo_presolve_expoe_cota_sound` em `tests/e2c3_bound_gate.rs`.
+
+### Medido
+
+- 90 casos (30 instâncias × `plant` 0/0,25/0,45 → `h = 0` frustrado e `h ≠ 0`):
+  `dual_bound ≤ ótimo` por força bruta em todos. O gate antigo do bound segue
+  verde (300 casos; gap médio **153,27**, máximo **266** — preço do LP).
+
+### Nota
+
+- A cota já existia em `bound_into` e já era gated; a A0 foi **exposição**, não
+  matemática nova.
+
 ## [0.6.16] - 2026-12-08 (contrato por implicação, sharding e L2 Wikidata)
 
 ### Adicionado

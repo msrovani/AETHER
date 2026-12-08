@@ -9,7 +9,9 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use aether_engine::core::certificate::energy;
-use aether_engine::core::presolve::{RoofDualWorkspace, ROOF_MAX_N};
+use aether_engine::core::presolve::{
+    persistency_qumo, roof_dual_qumo, RoofDualWorkspace, ROOF_MAX_N,
+};
 
 const N: usize = 14;
 const DELTA: f64 = 0.6;
@@ -76,6 +78,29 @@ fn bound_bate_nos_casos_analiticos() {
     let h = [1.0, 0.0];
     let b = ws.bound_into(2, &j, &h, &mut fixed[..2]);
     assert!((b + 1.0).abs() < 1e-9, "n=2 linear: bound={b}");
+}
+
+#[test]
+fn qubo_presolve_expoe_cota_sound() {
+    let mut cases = 0usize;
+    for plant in [0.0f64, 0.25, 0.45] {
+        let k = (plant * N as f64).round() as usize;
+        for inst in 0..30u64 {
+            let (j, h) = make_instance(N, k, DELTA, SEED0.wrapping_add(inst));
+            let out = roof_dual_qumo(N, &j, &h);
+            let opt = brute_force(N, &j, &h);
+            assert!(
+                out.dual_bound.is_finite() && out.dual_bound <= opt + 1e-9,
+                "dual_bound={} > ótimo={opt} (plant={plant} inst={inst})",
+                out.dual_bound
+            );
+            cases += 1;
+        }
+    }
+    // Persistência pura não inventa cota.
+    let p = persistency_qumo(2, &[0.0, 1.0, 1.0, 0.0], &[0.0, 0.0]);
+    assert!(!p.dual_bound.is_finite());
+    println!("[E2c3] dual_bound sound em {cases} casos (h!=0 e h=0)");
 }
 
 #[test]

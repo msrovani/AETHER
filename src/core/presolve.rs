@@ -274,6 +274,9 @@ pub struct QuboPresolve {
     pub h_eff: Vec<f64>,
     /// Rodadas até o fixpoint.
     pub rounds: usize,
+    /// Cota inferior **sound** do ótimo (`RoofDualWorkspace::bound_into` no
+    /// problema original). `−∞` quando não calculada (ex.: persistência pura).
+    pub dual_bound: f64,
 }
 
 impl QuboPresolve {
@@ -320,6 +323,8 @@ pub fn persistency_qumo(n: usize, j: &[f64], h: &[f64]) -> QuboPresolve {
         residual,
         h_eff,
         rounds,
+        // Persistência pura não calcula cota: explícito, nunca um 0 falso.
+        dual_bound: f64::NEG_INFINITY,
     }
 }
 
@@ -1254,6 +1259,7 @@ pub fn roof_dual_strong_qumo(n: usize, j: &[f64], h: &[f64]) -> QuboPresolve {
             residual: Vec::new(),
             h_eff: Vec::new(),
             rounds: 0,
+            dual_bound: 0.0,
         };
     }
 
@@ -1305,11 +1311,14 @@ pub fn roof_dual_strong_qumo(n: usize, j: &[f64], h: &[f64]) -> QuboPresolve {
     }
 
     let residual: Vec<usize> = (0..n).filter(|&i| fixed[i].is_none()).collect();
+    let mut bound_fixed = vec![None::<i8>; n];
+    let dual_bound = RoofDualWorkspace::new().bound_into(n, j, h, &mut bound_fixed);
     QuboPresolve {
         fixed,
         residual,
         h_eff: h_final,
         rounds: 1 + dom.rounds,
+        dual_bound,
     }
 }
 
@@ -1320,6 +1329,7 @@ fn roof_dual_qumo_impl(n: usize, j: &[f64], h: &[f64], z2: bool) -> QuboPresolve
             residual: Vec::new(),
             h_eff: Vec::new(),
             rounds: 0,
+            dual_bound: 0.0,
         };
     }
 
@@ -1388,10 +1398,15 @@ fn roof_dual_qumo_impl(n: usize, j: &[f64], h: &[f64], z2: bool) -> QuboPresolve
     }
 
     let residual: Vec<usize> = (0..n).filter(|&i| fixed[i].is_none()).collect();
+    // Cota no problema ORIGINAL: uma passada de bound_into evita somar
+    // contribuições de fixadas (o erro clássico de dupla contagem).
+    let mut bound_fixed = vec![None::<i8>; n];
+    let dual_bound = RoofDualWorkspace::new().bound_into(n, j, h, &mut bound_fixed);
     QuboPresolve {
         fixed,
         residual,
         h_eff: h_final,
         rounds: 1 + dom.rounds,
+        dual_bound,
     }
 }
