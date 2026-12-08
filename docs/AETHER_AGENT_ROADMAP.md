@@ -773,4 +773,33 @@ Cada commit passa `cargo test --lib agent::` e `cargo test --test agent_tools_ga
 | 2.0 | 2026-11-17 | autoescolha EFE+UCB; tools/planner/self-model; trilhas B/C/D; gates G-A/B/C/D |
 | 1.0 | 2026-11-17 | plano inicial P0–P5 (autonomia), avaliação e riscos |
 
+## 17. Portfólio paralelo, GPU/VRAM e técnicas de capacidade (2026-12-08)
 
+> Marcadores: **T** = teste, **B** = bench, **P** = qualidade de produto entregável.
+> Regra: redução determinística (por contrato, nunca por ordem de chegada) e `k`
+> fixo por configuração (não por número de núcleos), para reprodutibilidade.
+
+| ID | Tipo | Item | Gate | Estado |
+|---|---|---|---|---|
+| PORT-1 | T+B | best-of-k determinístico (reinícios do BSB e estratégias de abstração) | estado idêntico ao sequencial bit-a-bit; wall time ≥2× com k=4; p99 do T0 inalterado | proposto |
+| PORT-2 | B+P | orçamento e contenção de memória do portfólio | memória total declarada; vazão por núcleo ≥0,6× | proposto |
+| GPU-HV | B+P | top-k Hamming em GPU para 100k/1M HV (100k = 128 MB; 1M = 1,28 GB, cabe em 6 GB) | recall igual à CPU; speedup ≥10×; fallback CPU | proposto |
+| GPU-JL | B | projeção JL em GPU no harvest | saída bit-a-bit idêntica à CPU; tempo medido | proposto |
+| GPU-BSB | B | réplicas do BSB / parallel tempering na GPU | mesmo melhor estado do best-of-k; speedup | proposto |
+| VRAM-1 | P | orçamento de VRAM: doador 1,2 GB + 1M HV 1,3 GB + réplicas 0,2 GB | cabe em 6 GB com folga; fallback CPU | proposto |
+| MEM-VFT | T | memória espacialmente indexada em vez de bundle plano (arXiv:2611.24962) | multi-hop acima do bundle plano com o mesmo D | proposto |
+| MEM-FHRR | T | multi-hop em FHRR contínuo (não binário) | recall > binário nas mesmas P e ruído | proposto |
+| MEM-DAM | T | modo denso opt-in (medido ≥1.024 padrões vs 8) | integração T2 com orçamento; default off | medido no probe |
+| HDC-PARA | B | operações HDC em lote (binding/similaridade) em GPU | speedup em lote; resultado idêntico | proposto |
+| PROD-1 | P | critério de produto para qualquer melhoria | p99, memória, determinismo, fallback e doc em artefato | proposto |
+
+**Qualidade de produto entregável (P):** uma melhoria só é "produto" se tiver
+(a) número em artefato, (b) fallback CPU, (c) orçamento de memória declarado,
+(d) nenhuma regressão de p99 no T0 e (e) documentação atualizada.
+
+**Fontes GPU/HDC:** ParaHDC (GLSVLSI 2025), OpenHD, BANG (arXiv:2401.11324),
+IVF-RaBitQ (VLDB), GPU Ising/parallel tempering (arXiv:2505.22631, 2512.03825).
+
+**Técnicas de capacidade (as perdas medidas):** memória indexada espacialmente
+(arXiv:2611.24962), FHRR contínuo (lei E1B `0,4·D`), DenseAM de alta ordem
+(`docs/M5_CAPACIDADE_DENSA.md`), sharding por chave e fatoração por ressonador.

@@ -5,6 +5,48 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.6.14] - 2026-12-08 (GPU-HV fundido; invariantes, currículo e M5 densa)
+
+### Adicionado
+
+- **`src/core/gpu/hv_scan.rs` + `hv_scan.wgsl`** (feature `gpu`, T2): varredura
+  Hamming exata fundida. Banco transposto *word-major* na subida (leitura
+  coalescida), cada thread trata um átomo e acumula até 16 consultas em
+  registradores, top-k determinístico na CPU.
+- `docs/GPU_HV_GATE.md` (spec, orçamento de VRAM e resultados) e
+  `tools/gpu_hv_probe.py` (probe torch que diagnosticou o gargalo).
+- **Abstração:** `VerticalSession::joint_with_base` (macro e micro no mesmo
+  testemunho), `majority_link` (lift RG `macro ↔ maioria`), `LinearInvariant`/
+  `InvState` e propagação de intervalo no DPLL.
+- **`law_pruning`:** descoberta/verificação de invariantes e
+  `CurriculumReport`/`measure_curriculum`.
+- **`phase_memory::dense_recall`** (opt-in T2): cleanup denso de alta ordem.
+- **Roadmap §17:** portfólio paralelo, GPU/VRAM e técnicas de capacidade.
+
+### Medido
+
+- **GPU-HV** (RTX 3050 6GB): 100k **177–210 µs/consulta**; 1M **1,33–1,50 ms**;
+  speedup contra CPU exata **39,4×**; correção exata e determinismo.
+- **Currículo** com biblioteca de leis: cauda **8,1 vs 15,5 nós (−48%)**.
+- **Invariante linear:** sound, **sem ganho** no caso booleano "exatamente um"
+  (34 → 34 nós).
+- **M5 densa:** ≥ 1.024 padrões vs 8 (probe); `dense_recall` recupera 64
+  padrões com 25% oculto (teste).
+
+### Decidido
+
+- **G3b rebaixado a métrica de laboratório** (FAIL 1,55× aceito; é T2, fora do
+  T0 de 60 Hz).
+- **MIH semântico NO-GO**; com GPU, a varredura exata torna o índice
+  desnecessário no T2.
+
+### Corrigido
+
+- Device pede ao adapter os limites suportados: o default de 128 MiB de storage
+  binding não comportava banco HV de 1M átomos (1,28 GB).
+- Lição WGSL: índice dinâmico em `array` força memória local; laço de limite
+  constante com guarda desenrola para registradores (4,1×).
+
 ## [0.6.13] - 2026-12-08 (lei que poda a busca: restrição implicada)
 
 ### Adicionado

@@ -153,6 +153,52 @@ def capacity_sweep(term_bits, objects, rng, noise=0.2, trials=40):
     return rows
 
 
+def multi_hop(term_bits, rng, noise: float, n_chain: int = 100):
+    """1-hop e 2-hop sobre 2*n_chain fatos superpostos num único bundle.
+
+    2-hop usa cleanup entre os saltos (O1 recuperado vira sujeito do 2º).
+    Devolve (recall1_hop, recall2_hop).
+    """
+    terms = list(term_bits)
+    facts = []
+    chains = []
+    for _ in range(n_chain):
+        s, o1, o2 = rng.choice(len(terms), size=3, replace=False)
+        r1, r2 = rng.choice(len(terms), size=2, replace=False)
+        S, O1, O2, R1, R2 = terms[s], terms[o1], terms[o2], terms[r1], terms[r2]
+        f1 = np.logical_xor(
+            np.logical_xor(np.roll(term_bits[S], 0), np.roll(term_bits[R1], 1)),
+            np.roll(term_bits[O1], 2),
+        )
+        f2 = np.logical_xor(
+            np.logical_xor(np.roll(term_bits[O1], 0), np.roll(term_bits[R2], 1)),
+            np.roll(term_bits[O2], 2),
+        )
+        facts.extend([f1, f2])
+        chains.append((S, R1, R2, O1, O2))
+    stacked = np.stack(facts).astype(np.int8)
+    bundle = stacked.sum(axis=0) > len(facts) / 2
+    obj_code = [np.roll(term_bits[t], 2) for t in terms]
+
+    ok1 = ok2 = 0
+    for S, R1, R2, O1, O2 in chains:
+        cue1 = flip(
+            np.logical_xor(np.roll(term_bits[S], 0), np.roll(term_bits[R1], 1)),
+            noise,
+            rng,
+        )
+        o1h = terms[cleanup(np.logical_xor(bundle, cue1), obj_code, 1)[0]]
+        ok1 += o1h == O1
+        cue2 = flip(
+            np.logical_xor(np.roll(term_bits[o1h], 0), np.roll(term_bits[R2], 1)),
+            noise,
+            rng,
+        )
+        o2h = terms[cleanup(np.logical_xor(bundle, cue2), obj_code, 1)[0]]
+        ok2 += o2h == O2
+    return ok1 / n_chain, ok2 / n_chain
+
+
 def eval_serialized(
     facts, query_bits, bank_bits, rng, noise: float
 ) -> tuple[float, float]:
@@ -231,6 +277,19 @@ def main() -> int:
     for b, h1, hb, h10 in cap_rows:
         print(f"  B={b:<3} recall@1={h1:.3f} recall@B={hb:.3f} recall@10={h10:.3f}")
 
+    print()
+    print("multi-hop sobre bundle (cleanup entre saltos, ruído 0%):")
+    hop_rows = []
+    for total in [20, 50, 200]:
+        h1, h2 = multi_hop(term_bits, rng, 0.0, total // 2)
+        hop_rows.append({"facts": total, "hop1": h1, "hop2": h2})
+        print(f"  {total:>3} fatos: 1-hop {h1:.3f}  2-hop {h2:.3f}")
+    print("multi-hop com 200 fatos e ruído:")
+    for noise in [0.10, 0.20]:
+        h1, h2 = multi_hop(term_bits, rng, noise)
+        hop_rows.append({"facts": 200, "noise": noise, "hop1": h1, "hop2": h2})
+        print(f"  ruído {noise:.0%}: 1-hop {h1:.3f}  2-hop {h2:.3f}")
+
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
         json.dumps(
@@ -240,6 +299,7 @@ def main() -> int:
                     {"bundle": b, "recall1": h1, "recallB": hb, "recall10": h10}
                     for b, h1, hb, h10 in cap_rows
                 ],
+                "multi_hop": hop_rows,
             },
             indent=2,
         )

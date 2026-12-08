@@ -8,7 +8,7 @@
 //! Descoberta: *failed literal probing* (o mesmo mecanismo do presolve) agrega
 //! literais forçados entre instâncias de uma família. Nada de gradiente.
 
-use crate::agent::abstract_backtrack::{satisfies, Dpll, Search};
+use crate::agent::abstract_backtrack::{satisfies, Dpll, LinearInvariant, Search};
 use crate::core::law_acceptance::LawCandidate;
 use crate::core::logic_pipeline::Clause3;
 
@@ -131,6 +131,216 @@ impl LawLibrary {
         }
         out
     }
+}
+
+/// Próxima combinação lexicográfica de `idx` (tamanho fixo) sobre `0..n`.
+fn next_combo(idx: &mut [usize], n: usize) -> bool {
+    let k = idx.len();
+    for i in (0..k).rev() {
+        if idx[i] + 1 < n - (k - 1 - i) {
+            idx[i] += 1;
+            for j in (i + 1)..k {
+                idx[j] = idx[j - 1] + 1;
+            }
+            return true;
+        }
+    }
+    false
+}
+
+/// Descobre invariantes de **soma** (`Σ x_i = rhs`, coeficientes +1) que valem
+/// em todos os testemunhos. É evidência, não prova: [`invariant_verified_on`]
+/// decide antes de podar.
+pub fn discover_invariants(witnesses: &[Vec<i8>], max_terms: usize) -> Vec<LinearInvariant> {
+    let mut out: Vec<LinearInvariant> = Vec::new();
+    let Some(first) = witnesses.first() else {
+        return out;
+    };
+    let n = witnesses.iter().map(|w| w.len()).max().unwrap_or(0);
+    let bit = |w: &[i8], v: usize| i64::from(w.get(v).copied().unwrap_or(1) > 0);
+    for k in 2..=max_terms.max(2) {
+        if k > n {
+            break;
+        }
+        let mut idx: Vec<usize> = (0..k).collect();
+        loop {
+            let rhs: i64 = idx.iter().map(|&v| bit(first, v)).sum();
+            if witnesses
+                .iter()
+                .all(|w| idx.iter().map(|&v| bit(w, v)).sum::<i64>() == rhs)
+            {
+                let inv = LinearInvariant {
+                    terms: idx.iter().map(|&v| (v, 1)).collect(),
+                    rhs,
+                };
+                if !out.contains(&inv) {
+                    out.push(inv);
+                }
+            }
+            if !next_combo(&mut idx, n) {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Prova que `F ⇒ inv` enumerando as atribuições das variáveis do invariante
+/// que o violam e exigindo `F ∧ atribuição` UNSAT para cada uma.
+pub fn invariant_verified_on(
+    inv: &LinearInvariant,
+    clauses: &[Clause3],
+    n: usize,
+    node_cap: usize,
+) -> bool {
+    let k = inv.terms.len();
+    for bits in 0..(1u32 << k) {
+        let mut val = 0i64;
+        for (j, &(_, c)) in inv.terms.iter().enumerate() {
+            if bits >> j & 1 == 1 {
+                val += c;
+            }
+        }
+        if val == inv.rhs {
+            continue;
+        }
+        let mut probe = clauses.to_vec();
+        for (j, &(v, _)) in inv.terms.iter().enumerate() {
+            let s = if bits >> j & 1 == 1 { 1 } else { -1 };
+            probe.push(unit(v, s));
+        }
+        let (r, _, _) = Dpll::new(&probe, n, node_cap).solve();
+        if r != Search::Unsat {
+            return false;
+        }
+    }
+    true
+}
+
+/// Ganho de poda por invariantes lineares.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct InvariantReport {
+    /// Resolvidas sem invariantes.
+    pub solved_before: usize,
+    /// Resolvidas com invariantes verificados.
+    pub solved_after: usize,
+    /// Nós sem invariantes.
+    pub nodes_before: usize,
+    /// Nós com invariantes.
+    pub nodes_after: usize,
+    /// Invariantes descobertos nos testemunhos.
+    pub discovered: usize,
+    /// Aplicações verificadas no total.
+    pub verified: usize,
+    /// Respostas inconsistentes (tem de ser 0).
+    pub unsound: usize,
+}
+
+/// Aprende invariantes em `train` instâncias e mede nas demais.
+pub fn measure_invariants(
+    instances: &[Vec<Clause3>],
+    n: usize,
+    train: usize,
+    node_cap: usize,
+    max_terms: usize,
+) -> InvariantReport {
+    assert!(train < instances.len(), "precisa de treino e held-out");
+    let mut witnesses = Vec::new();
+    for q in &instances[..train] {
+        let (r, w, _) = Dpll::new(q, n, node_cap).solve();
+        if r == Search::Sat {
+            witnesses.push(w);
+        }
+    }
+    let discovered = discover_invariants(&witnesses, max_terms);
+    let mut rep = InvariantReport {
+        discovered: discovered.len(),
+        ..Default::default()
+    };
+    for q in &instances[train..] {
+        let (r0, _, n0) = Dpll::new(q, n, node_cap).solve();
+        rep.nodes_before += n0;
+        rep.solved_before += usize::from(r0 == Search::Sat);
+
+        let verified: Vec<LinearInvariant> = discovered
+            .iter()
+            .filter(|inv| invariant_verified_on(inv, q, n, node_cap))
+            .cloned()
+            .collect();
+        rep.verified += verified.len();
+        let (r1, w1, n1) = Dpll::new(q, n, node_cap).with_invariants(&verified).solve();
+        rep.nodes_after += n1;
+        rep.solved_after += usize::from(r1 == Search::Sat);
+
+        if r1 == Search::Sat && !satisfies(q, &w1) {
+            rep.unsound += 1;
+        }
+        if (r0 == Search::Sat && r1 == Search::Unsat) || (r0 == Search::Unsat && r1 == Search::Sat)
+        {
+            rep.unsound += 1;
+        }
+    }
+    rep
+}
+
+/// Nós por instância ao longo de um currículo (biblioteca acumulada × ablação).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CurriculumReport {
+    /// Nós com a biblioteca acumulada dos episódios anteriores.
+    pub with_library: Vec<usize>,
+    /// Nós sem biblioteca (ablação), na mesma ordem.
+    pub without_library: Vec<usize>,
+    /// Leis na biblioteca ao final.
+    pub laws_after: usize,
+}
+
+impl CurriculumReport {
+    /// Média de nós na segunda metade (regime).
+    pub fn tail_means(&self) -> (f64, f64) {
+        let half = self.with_library.len() / 2;
+        let mean = |v: &[usize]| {
+            let s = &v[half..];
+            if s.is_empty() {
+                0.0
+            } else {
+                s.iter().sum::<usize>() as f64 / s.len() as f64
+            }
+        };
+        (mean(&self.with_library), mean(&self.without_library))
+    }
+}
+
+/// Mede a compressão de busca ao longo de um currículo.
+///
+/// As primeiras `warmup` instâncias só alimentam a biblioteca; depois, cada
+/// instância é resolvida com as leis verificadas dos episódios anteriores e a
+/// biblioteca é atualizada com ela. A ablação é o DPLL direto na mesma
+/// instância. GO: `tail_means().0 ≤ 0,7 × tail_means().1`.
+pub fn measure_curriculum(
+    instances: &[Vec<Clause3>],
+    n: usize,
+    warmup: usize,
+    node_cap: usize,
+) -> CurriculumReport {
+    let mut lib = LawLibrary::new();
+    let mut rep = CurriculumReport::default();
+    for (i, q) in instances.iter().enumerate() {
+        let (_, _, n0) = Dpll::new(q, n, node_cap).solve();
+        rep.without_library.push(n0);
+        let nodes = if i < warmup {
+            n0
+        } else {
+            let pruned = lib.verified_on(q, n, node_cap);
+            let mut q2 = q.clone();
+            q2.extend_from_slice(&pruned);
+            let (_, _, n1) = Dpll::new(&q2, n, node_cap).solve();
+            n1
+        };
+        rep.with_library.push(nodes);
+        lib.observe(q, n, node_cap);
+    }
+    rep.laws_after = lib.len();
+    rep
 }
 
 /// Medida do ganho de poda numa família.

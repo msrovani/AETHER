@@ -120,8 +120,8 @@ pub use abd::{
     AbdDecision, AbdReason, AbdSession, ProbeRequest, ABD_MAX_PROBES_PER_TURN, ABD_PROBE_AUTH_CAP,
 };
 pub use abstract_backtrack::{
-    Abstraction, JointOutcome, JointUnknown, Reconstruct, VariableKey, VerticalDecision,
-    VerticalSession, JOINT_NODE_CAP, MAX_ABSTRACTIONS,
+    majority_link, Abstraction, InvState, JointOutcome, JointUnknown, LinearInvariant, Reconstruct,
+    VariableKey, VerticalDecision, VerticalSession, JOINT_NODE_CAP, MAX_ABSTRACTIONS,
 };
 pub use answer_contract::{
     reconstruct as reconstruct_claim, AnswerContract, Eps, ReconstructClaim, ValueKind,
@@ -163,7 +163,9 @@ pub use language::{
     ParserPort, Style, Style as LanguageStyle,
 };
 pub use law_pruning::{
-    measure_family, LawLibrary, LawStat, PruneReport, LAW_NODE_CAP, LAW_SUPPORT_MIN,
+    discover_invariants, invariant_verified_on, measure_curriculum, measure_family,
+    measure_invariants, CurriculumReport, InvariantReport, LawLibrary, LawStat, PruneReport,
+    LAW_NODE_CAP, LAW_SUPPORT_MIN,
 };
 pub use learner::{EpisodeRecord, Learner};
 pub use linucb::{goal_features, linucb_enabled, ContextualTools, LinUcb, LINUCB_DIM};

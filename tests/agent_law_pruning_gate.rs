@@ -10,7 +10,7 @@
 
 #![cfg(feature = "agent")]
 
-use aether_engine::agent::{measure_family, LAW_NODE_CAP};
+use aether_engine::agent::{measure_curriculum, measure_family, measure_invariants, LAW_NODE_CAP};
 use aether_engine::core::logic_pipeline::Clause3;
 
 /// Instâncias de 3-SAT todas satisfeitas por `star` (nenhuma unidade dele).
@@ -49,6 +49,92 @@ fn family(n: usize, m: usize, star: &[i8], count: usize) -> Vec<Vec<Clause3>> {
         out.push(q);
     }
     out
+}
+
+/// Família com grupos "exatamente um de três" (codificação explícita) + ruído:
+/// o invariante `x+y+z=1` é implicado e deve ser descoberto dos testemunhos.
+fn exactly_one_family(groups: usize, extra: usize, count: usize) -> Vec<Vec<Clause3>> {
+    let n = groups * 3;
+    let mut x = 0x1234_5678_9ABCu64;
+    let mut next = move || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x
+    };
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mut q = Vec::new();
+        let mut star = vec![-1i8; n];
+        for g in 0..groups {
+            let (a, b, c) = (3 * g, 3 * g + 1, 3 * g + 2);
+            let pick = (next() as usize) % 3;
+            star[a + pick] = 1;
+            q.push(Clause3::new3(a, 1, b, 1, c, 1));
+            q.push(Clause3::new2(a, -1, b, -1));
+            q.push(Clause3::new2(a, -1, c, -1));
+            q.push(Clause3::new2(b, -1, c, -1));
+        }
+        let target = q.len() + extra;
+        while q.len() < target {
+            let a = (next() as usize) % n;
+            let mut b = (next() as usize) % n;
+            let mut c = (next() as usize) % n;
+            if a == b {
+                b = (b + 1) % n;
+            }
+            if c == a || c == b {
+                c = (c + 1) % n;
+                if c == a || c == b {
+                    c = (c + 1) % n;
+                }
+            }
+            let sa = if next() & 1 == 1 { 1 } else { -1 };
+            let sb = if next() & 1 == 1 { 1 } else { -1 };
+            let sc = if next() & 1 == 1 { 1 } else { -1 };
+            let clause = Clause3::new3(a, sa, b, sb, c, sc);
+            if clause.satisfied(&star) {
+                q.push(clause);
+            }
+        }
+        out.push(q);
+    }
+    out
+}
+
+#[test]
+fn biblioteca_comprime_a_busca_ao_longo_do_curriculo() {
+    let n = 20usize;
+    let star: Vec<i8> = vec![-1; n];
+    let instances = family(n, 200, &star, 20);
+    let rep = measure_curriculum(&instances, n, 5, LAW_NODE_CAP);
+    let (with_lib, without_lib) = rep.tail_means();
+    println!(
+        "curriculo: cauda com={with_lib:.1} sem={without_lib:.1} leis={} \
+         primeiros={:?}",
+        rep.laws_after,
+        &rep.with_library[..10.min(rep.with_library.len())]
+    );
+    assert!(
+        with_lib <= 0.7 * without_lib,
+        "sem compressão: {with_lib:.1} vs {without_lib:.1}"
+    );
+}
+
+#[test]
+fn invariante_linear_poda_sem_mudar_resposta() {
+    let groups = 7usize;
+    let n = groups * 3;
+    let instances = exactly_one_family(groups, 20, 10);
+    let rep = measure_invariants(&instances, n, 5, LAW_NODE_CAP, 4);
+    println!("{rep:?}");
+    assert_eq!(rep.unsound, 0, "invariante alterou a resposta");
+    assert!(rep.nodes_after <= rep.nodes_before);
+    assert!(
+        rep.discovered >= groups,
+        "não descobriu os grupos: {}",
+        rep.discovered
+    );
 }
 
 #[test]

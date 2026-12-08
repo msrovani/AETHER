@@ -13,8 +13,9 @@
 #![cfg(feature = "agent")]
 
 use aether_engine::agent::{
-    Abstraction, AnswerContract, Claim, DegradationMode, Eps, ExpertId, JointOutcome, JointUnknown,
-    Reconstruct, VariableKey, VerticalDecision, VerticalSession, Witness, MAX_ABSTRACTIONS,
+    majority_link, Abstraction, AnswerContract, Claim, DegradationMode, Eps, ExpertId,
+    JointOutcome, JointUnknown, Reconstruct, VariableKey, VerticalDecision, VerticalSession,
+    Witness, MAX_ABSTRACTIONS,
 };
 use aether_engine::core::certificate::Provenance;
 use aether_engine::core::iso_transfer::{transfer, IsoOutcome, IsoReject, MacroSignature};
@@ -171,6 +172,44 @@ fn determinismo_bit_a_bit() {
         if let JointOutcome::Sat { digest: db, .. } = b {
             assert_eq!(da, db);
         }
+    }
+}
+
+#[test]
+fn lift_rg_compartilha_o_testemunho() {
+    // macro M=3 é a maioria de (0,1,2); a pergunta exige M=1 e a=0.
+    let link = majority_link(3, &[0, 1, 2]);
+    // Exaustivo: as 6 cláusulas valem sse M == maioria(a,b,c).
+    for bits in 0..16u8 {
+        let w = [
+            if bits & 1 != 0 { 1i8 } else { -1 },
+            if bits & 2 != 0 { 1 } else { -1 },
+            if bits & 4 != 0 { 1 } else { -1 },
+            if bits & 8 != 0 { 1 } else { -1 },
+        ];
+        let maj = i8::from(w[0] + w[1] + w[2] > 0) * 2 - 1;
+        let expected = w[3] == maj;
+        let got = link.iter().all(|c| {
+            (0..c.len()).any(|idx| {
+                let (v, s) = c.lit(idx);
+                w[v] == s
+            })
+        });
+        assert_eq!(got, expected, "bits={bits:04b} w={w:?}");
+    }
+
+    // No laço: macro e micro no MESMO espaço de testemunho.
+    let q = vec![unit(3, 1), unit(0, -1)];
+    let mut s = VerticalSession::new();
+    s.push(Abstraction::new(1, link)).unwrap();
+    match s.joint_with_base(&q) {
+        JointOutcome::Sat { witness, .. } => {
+            assert_eq!(witness[3], 1, "M");
+            assert_eq!(witness[0], -1, "a");
+            assert_eq!(witness[1], 1, "b");
+            assert_eq!(witness[2], 1, "c");
+        }
+        other => panic!("esperado Sat, veio {other:?}"),
     }
 }
 

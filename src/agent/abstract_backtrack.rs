@@ -177,12 +177,30 @@ impl VerticalSession {
     }
 
     /// Resolve a conjunção `q1 ∧ … ∧ qk` com um único testemunho.
+    ///
+    /// `q` entra só como delimitador de variáveis (a semântica CEGAR é
+    /// abstrações-primeiro; a pergunta é checada na reconstrução). Para exigir
+    /// as restrições da pergunta **junto** do testemunho, use
+    /// [`Self::joint_with_base`].
     pub fn joint(&self, q: &[Clause3]) -> JointOutcome {
+        self.solve_joint(q, &[])
+    }
+
+    /// Resolve `base ∧ q1 ∧ … ∧ qk` num único testemunho.
+    ///
+    /// É o modo do *lift* RG: a relação macro↔micro e as restrições da pergunta
+    /// compartilham o mesmo espaço de atribuição.
+    pub fn joint_with_base(&self, base: &[Clause3]) -> JointOutcome {
+        self.solve_joint(&[], base)
+    }
+
+    fn solve_joint(&self, q: &[Clause3], base: &[Clause3]) -> JointOutcome {
         if self.abstractions.is_empty() {
             return JointOutcome::Unknown(JointUnknown::NoAbstractions);
         }
-        let n = n_vars_of(q, Some(&self.abstractions));
-        let clauses = conjoin(&self.abstractions, None);
+        let n = n_vars_of(q, Some(&self.abstractions)).max(n_vars_of(base, None));
+        let mut clauses = base.to_vec();
+        clauses.extend(conjoin(&self.abstractions, None));
         let (search, witness, _) = Dpll::new(&clauses, n, self.node_cap).solve();
         match search {
             Search::Sat => {
@@ -351,6 +369,24 @@ impl VerticalSession {
     }
 }
 
+/// Cláusulas que impõem `macro ↔ maioria(a, b, c)`.
+///
+/// É o tijolo do *lift* RG: a variável macro é **definida** por uma função das
+/// micro, então o testemunho micro projeta no macro sem abrir um segundo espaço
+/// de busca. Seis cláusulas: `M → ≥2` e `¬M → ≥2 falsos`.
+pub fn majority_link(macro_var: usize, micro: &[usize; 3]) -> Vec<Clause3> {
+    let m = macro_var;
+    let [a, b, c] = *micro;
+    vec![
+        Clause3::new3(m, -1, a, 1, b, 1),
+        Clause3::new3(m, -1, a, 1, c, 1),
+        Clause3::new3(m, -1, b, 1, c, 1),
+        Clause3::new3(m, 1, a, -1, b, -1),
+        Clause3::new3(m, 1, a, -1, c, -1),
+        Clause3::new3(m, 1, b, -1, c, -1),
+    ]
+}
+
 /// Mapeia cada variável-base a `(sujeito, relação)` e ao texto de verdade.
 ///
 /// É o adaptador mínimo entre o testemunho do solver (`[i8]`) e as claims do
@@ -461,6 +497,69 @@ fn digest_of(w: &[i8], k: usize) -> [u8; 32] {
     h.digest()
 }
 
+/// Invariante linear sobre variáveis booleanas (`x ∈ {0,1}`): `Σ c_i x_i = rhs`.
+///
+/// Coeficientes e `rhs` são inteiros: a propagação de intervalo é exata, sem
+/// erro de ponto flutuante. A soundness depende de o invariante ser **implicado
+/// pela fórmula** (o chamador verifica antes de usar).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinearInvariant {
+    /// `(variável, coeficiente)` sem variável repetida.
+    pub terms: Vec<(usize, i64)>,
+    /// Lado direito da igualdade.
+    pub rhs: i64,
+}
+
+/// Efeito de um invariante sobre a atribuição parcial.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InvState {
+    /// Nenhuma atribuição completa satisfaz o invariante.
+    Conflict,
+    /// A variável só pode ter este valor (`1` = verdadeira, `-1` = falsa).
+    Forced(usize, i8),
+    /// Ainda não decide.
+    Undecided,
+}
+
+/// Propaga um invariante linear: `min/max` exatos sobre as variáveis livres.
+pub(crate) fn inv_propagate(inv: &LinearInvariant, assign: &[i8]) -> InvState {
+    let (mut min, mut max) = (0i64, 0i64);
+    let mut free: Vec<(usize, i64)> = Vec::new();
+    for &(v, c) in &inv.terms {
+        match assign.get(v).copied().unwrap_or(0) {
+            1 => {
+                min += c;
+                max += c;
+            }
+            -1 => {}
+            _ => {
+                free.push((v, c));
+                if c >= 0 {
+                    max += c;
+                } else {
+                    min += c;
+                }
+            }
+        }
+    }
+    if inv.rhs < min || inv.rhs > max {
+        return InvState::Conflict;
+    }
+    for (v, c) in free {
+        let (lo0, hi0) = (min - c.min(0), max - c.max(0));
+        let can0 = inv.rhs >= lo0 && inv.rhs <= hi0;
+        let (lo1, hi1) = (min - c.min(0) + c, max - c.max(0) + c);
+        let can1 = inv.rhs >= lo1 && inv.rhs <= hi1;
+        match (can0, can1) {
+            (false, true) => return InvState::Forced(v, 1),
+            (true, false) => return InvState::Forced(v, -1),
+            (false, false) => return InvState::Conflict,
+            _ => {}
+        }
+    }
+    InvState::Undecided
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Search {
     Sat,
@@ -478,6 +577,7 @@ pub(crate) struct Dpll<'a> {
     trail: Vec<usize>,
     nodes: usize,
     node_cap: usize,
+    invariants: Vec<LinearInvariant>,
 }
 
 impl<'a> Dpll<'a> {
@@ -488,7 +588,14 @@ impl<'a> Dpll<'a> {
             trail: Vec::new(),
             nodes: 0,
             node_cap: node_cap.max(1),
+            invariants: Vec::new(),
         }
+    }
+
+    /// Anexa invariantes lineares (já provados implicados) à busca.
+    pub(crate) fn with_invariants(mut self, invariants: &[LinearInvariant]) -> Self {
+        self.invariants = invariants.to_vec();
+        self
     }
 
     /// Propaga unidades até o fixpoint. `true` = conflito.
@@ -526,6 +633,23 @@ impl<'a> Dpll<'a> {
                         self.trail.push(v);
                         changed = true;
                     }
+                }
+            }
+            // Invariantes lineares: mesma disciplina de fixpoint das unidades.
+            for ii in 0..self.invariants.len() {
+                match inv_propagate(&self.invariants[ii], &self.assign) {
+                    InvState::Conflict => return true,
+                    InvState::Forced(v, s) => {
+                        if self.assign[v] == -s {
+                            return true;
+                        }
+                        if self.assign[v] == 0 {
+                            self.assign[v] = s;
+                            self.trail.push(v);
+                            changed = true;
+                        }
+                    }
+                    InvState::Undecided => {}
                 }
             }
             if !changed {

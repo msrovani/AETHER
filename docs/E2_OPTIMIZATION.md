@@ -154,6 +154,24 @@ seguros (mesmo resultado) e somam ~1,5–2× adicionais.
 | — | fusão dos passes residual+PoB em um só | ✅ **mantido**: setup **1,8 → 1,6 µs** (11% do estágio, digest `0x6a49e419d006125d` idêntico) |
 | 1 | laço de fuga com poda por `bound` (H só decresce) | ❌ **rejeitado por medição**: criterion `b1_n64` 220,4 → 218,0 µs (p=0,79, sem mudança); o braço E2 ficou dentro do ruído. Poda exata preserva o resultado, mas não paga a complexidade |
 
+## Decisão G3b (2026-12-08)
+
+**G3b deixa de ser gate bloqueante e passa a métrica de laboratório
+registrada.** Envelope medido: **6,2–6,4 µs** (min por instância; mediana 7–8)
+contra **4,07 µs** → **1,5–1,6×**.
+
+Tentativas esgotadas sem ganho: bitset no presolve (2× pior), fusão
+residual+PoB (setup 1,8→1,6 µs), poda do laço de fuga (p=0,79),
+`probes ∝ m` (rejeitado no lote B) e `gather_component` (já feito em 0.0.139).
+
+Justificativa: o estágio é do caminho **T2** do agente, fora do T0 de 60 Hz; o
+orçamento de 5% do `ARCHITECTURE` foi escrito para o organismo. Nenhuma decisão
+de produto depende dele.
+
+**Reabre se:** (a) um requisito de produto exigir ≤ 4,07 µs; (b) surgir novo
+algoritmo simbólico com ganho ≥ 35% medido e soundness preservada; (c) o estágio
+entrar no T0.
+
 ## Orçamento G3b
 
 O gate pede simbólico ≤ 5% de 81,3 µs = **4,07 µs**. Estado após o lote D +

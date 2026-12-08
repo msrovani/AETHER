@@ -1206,3 +1206,127 @@ impl ComplexPhaseMemory {
         self.pruned.fill(false);
     }
 }
+
+/// Cleanup **denso** (Modern Hopfield / DenseAM) sobre padrões de fase.
+///
+/// `cue[j] = Some(θ)` grampeia a fase visível; `None` deixa o campo decidir.
+/// A cada iteração `sim_μ = Re⟨ξ_μ, x⟩ / D`,
+/// `x ← Σ_μ softmax(λ·sim)_μ ξ_μ`, com as posições grampeadas reaplicadas.
+///
+/// É a alternativa de **alta ordem** ao acoplamento de 2 corpos: a capacidade
+/// cresce exponencialmente em D (probe medido: ≥ 1.024 padrões em D=160 contra
+/// 8 do Hebbiano, `docs/M5_CAPACIDADE_DENSA.md`), ao custo `O(P·D)` por
+/// iteração. Opt-in: o M5 existente não muda.
+pub fn dense_recall(
+    patterns: &[Vec<f32>],
+    cue: &[Option<f32>],
+    lambda: f32,
+    iters: usize,
+) -> Vec<f32> {
+    let d = patterns.first().map_or(cue.len(), |p| p.len());
+    let mut re = vec![0.0f32; d];
+    let mut im = vec![0.0f32; d];
+    for j in 0..d {
+        match cue.get(j).copied().flatten() {
+            Some(p) => {
+                re[j] = p.cos();
+                im[j] = p.sin();
+            }
+            None => {
+                // init neutro: bundle uniforme das fases na posição j
+                let mut sr = 0.0f32;
+                let mut si = 0.0f32;
+                for pat in patterns {
+                    sr += pat[j].cos();
+                    si += pat[j].sin();
+                }
+                let m = (sr * sr + si * si).sqrt();
+                if m > 1e-9 {
+                    re[j] = sr / m;
+                    im[j] = si / m;
+                } else {
+                    re[j] = 1.0;
+                }
+            }
+        }
+    }
+    let mut w = vec![0.0f32; patterns.len()];
+    let mut nre = vec![0.0f32; d];
+    let mut nim = vec![0.0f32; d];
+    for _ in 0..iters {
+        for (mu, pat) in patterns.iter().enumerate() {
+            let mut acc = 0.0f32;
+            for j in 0..d {
+                acc += pat[j].cos() * re[j] + pat[j].sin() * im[j];
+            }
+            w[mu] = acc / d as f32;
+        }
+        let mx = w.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let mut sum = 0.0f32;
+        for v in w.iter_mut() {
+            *v = ((*v - mx) * lambda).exp();
+            sum += *v;
+        }
+        for v in w.iter_mut() {
+            *v /= sum;
+        }
+        nre.fill(0.0);
+        nim.fill(0.0);
+        for (mu, pat) in patterns.iter().enumerate() {
+            let a = w[mu];
+            for j in 0..d {
+                nre[j] += a * pat[j].cos();
+                nim[j] += a * pat[j].sin();
+            }
+        }
+        for j in 0..d {
+            if let Some(p) = cue.get(j).copied().flatten() {
+                re[j] = p.cos();
+                im[j] = p.sin();
+            } else {
+                let m = (nre[j] * nre[j] + nim[j] * nim[j]).sqrt().max(1e-12);
+                re[j] = nre[j] / m;
+                im[j] = nim[j] / m;
+            }
+        }
+    }
+    (0..d).map(|j| im[j].atan2(re[j])).collect()
+}
+
+#[cfg(test)]
+mod dense_tests {
+    use super::*;
+
+    fn next(seed: &mut u64) -> f32 {
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 7;
+        *seed ^= *seed << 17;
+        (*seed >> 40) as f32 / (1u64 << 24) as f32
+    }
+
+    #[test]
+    fn dense_recall_supera_oito_padroes() {
+        let mut seed = 0x5EEDu64;
+        let pats: Vec<Vec<f32>> = (0..64)
+            .map(|_| (0..160).map(|_| next(&mut seed) * TAU).collect())
+            .collect();
+        let target = 7usize;
+        let cue: Vec<Option<f32>> = pats[target]
+            .iter()
+            .enumerate()
+            .map(|(j, &p)| if j % 4 == 0 { None } else { Some(p) })
+            .collect();
+        let got = dense_recall(&pats, &cue, 32.0, 40);
+        let mut err = 0.0f32;
+        let mut n = 0usize;
+        for j in 0..160 {
+            if cue[j].is_none() {
+                let d = (got[j] - pats[target][j]).rem_euclid(TAU);
+                err += d.min(TAU - d);
+                n += 1;
+            }
+        }
+        let mean = err / n as f32;
+        assert!(mean < 0.15, "erro angular médio {mean} rad com 64 padrões");
+    }
+}

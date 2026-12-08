@@ -19,6 +19,8 @@
 #![allow(unsafe_code)]
 
 pub mod fft;
+#[cfg(feature = "gpu")]
+pub mod hv_scan;
 pub mod ising;
 pub mod jl;
 pub mod jl_tiled;
@@ -147,9 +149,13 @@ mod backend {
             return Err(GpuOff::NoAdapter);
         };
         let info = adapter.get_info();
+        // Pede os limites que o adapter declara suportar (o default de 128 MiB
+        // de binding de storage não comporta bancos HV grandes, ex. 1M átomos).
+        let required_limits = adapter.limits();
         let device = block_on(adapter.request_device(
             &wgpu::DeviceDescriptor {
                 label: Some("aether-gpu"),
+                required_limits,
                 ..Default::default()
             },
             None,
