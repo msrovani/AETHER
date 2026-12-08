@@ -5,6 +5,26 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.6.11] - 2026-12-07 (M5 densa GO; CEGAR por relaxações NO-GO)
+
+### Adicionado
+
+- **CEGAR por relaxações** em `abstract_backtrack`: `RelaxationGenerator`
+  (subconjunto de cláusulas de `q`, garantindo `q ⇒ q_i`), `cegar_solve` com
+  orçamento **total** de nós e refinamento pelas cláusulas violadas; contagem
+  de nós exposta pelo DPLL.
+- **`examples/oscillator_capacity_probe.rs`** e **`docs/M5_CAPACIDADE_DENSA.md`**:
+  capacidade do M5 de 2 corpos × memória densa (DenseAM).
+
+### Medido
+
+- **CEGAR NO-GO**: n=16 20 vs 20 resolvidas (CEGAR vs DPLL direto) com **712 vs
+  248 nós**; n=32 10 vs 10 com **3.312 vs 692 nós**. Sound, mas 3–5× mais caro;
+  a abstração aleatória precisa ser estrutural.
+- **M5 densa GO**: D=160, 25% oculto, erro < 0,15 rad → **8 padrões** (2 corpos)
+  vs **≥ 1.024** (densa, λ=32). Custo `O(P·D)` por recall: 104 µs (P=8),
+  ~1,0 ms (P=128), ~4,2 ms (P=512) → mecanismo `T2`, não `T0`.
+
 ## [0.6.10] - 2026-12-07 (G-ABD vertical v0: abstração certificada)
 
 ### Adicionado

@@ -180,7 +180,7 @@ impl VerticalSession {
         }
         let n = n_vars_of(q, Some(&self.abstractions));
         let clauses = conjoin(&self.abstractions, None);
-        let (search, witness) = Dpll::new(&clauses, n, self.node_cap).solve();
+        let (search, witness, _) = Dpll::new(&clauses, n, self.node_cap).solve();
         match search {
             Search::Sat => {
                 let digest = digest_of(&witness, self.abstractions.len());
@@ -202,7 +202,7 @@ impl VerticalSession {
             let mut trial = core.clone();
             trial.remove(i);
             let clauses = conjoin(&self.abstractions, Some(&trial));
-            let (search, _) = Dpll::new(&clauses, n, self.node_cap).solve();
+            let (search, _, _) = Dpll::new(&clauses, n, self.node_cap).solve();
             if search == Search::Unsat {
                 core = trial;
             } else {
@@ -226,7 +226,7 @@ impl VerticalSession {
                 check.push(Clause3::new2(v, -s, v, -s));
             }
         }
-        let (search, _) = Dpll::new(&check, n, self.node_cap).solve();
+        let (search, _, _) = Dpll::new(&check, n, self.node_cap).solve();
         if search == Search::Unsat {
             return Reconstruct::Vague;
         }
@@ -467,9 +467,171 @@ impl<'a> Dpll<'a> {
         Search::Unsat
     }
 
-    fn solve(mut self) -> (Search, Vec<i8>) {
+    fn solve(mut self) -> (Search, Vec<i8>, usize) {
         let r = self.search();
-        (r, self.assign)
+        let nodes = self.nodes;
+        (r, self.assign, nodes)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// CEGAR com relaxações (L3/L4 do plano "quase QI")
+// ---------------------------------------------------------------------------
+
+/// Gerador determinístico de abstrações por **relaxação**.
+///
+/// Cada abstração mantém um subconjunto das cláusulas de `q`: a conjunção fica
+/// mais fraca, logo `q ⇒ q_i` (condição necessária). Se a conjunção das
+/// relaxações é UNSAT, `q` é UNSAT; se é SAT, o testemunho ainda precisa ser
+/// checado em `q`.
+#[derive(Clone, Debug)]
+pub struct RelaxationGenerator {
+    state: u64,
+}
+
+impl RelaxationGenerator {
+    /// Gerador com semente determinística.
+    pub fn new(seed: u64) -> Self {
+        Self { state: seed | 1 }
+    }
+
+    fn next(&mut self) -> u64 {
+        let mut x = self.state;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.state = x;
+        x
+    }
+
+    /// `k` relaxações de `q`: cada uma mantém um subconjunto das cláusulas.
+    pub fn generate(&mut self, q: &[Clause3], k: usize) -> Vec<Abstraction> {
+        let mut out = Vec::with_capacity(k);
+        for _ in 0..k {
+            let mut clauses = Vec::with_capacity(q.len());
+            for c in q {
+                if self.next() & 1 == 1 {
+                    clauses.push(*c);
+                }
+            }
+            if clauses.is_empty() && !q.is_empty() {
+                clauses.push(q[(self.next() as usize) % q.len()]);
+            }
+            out.push(Abstraction::new(1, clauses));
+        }
+        out
+    }
+}
+
+/// Resultado do laço CEGAR.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CegarOutcome {
+    /// Testemunho que satisfaz `q`.
+    Sat {
+        /// Atribuição.
+        witness: Vec<i8>,
+        /// Rodadas até achar.
+        rounds: usize,
+        /// Nós de DPLL gastos.
+        nodes: usize,
+    },
+    /// `q` provado insatisfatível (as relaxações eram UNSAT e `q ⇒ relax`).
+    Unsat {
+        /// Rodadas.
+        rounds: usize,
+        /// Nós.
+        nodes: usize,
+    },
+    /// Orçamento esgotado.
+    Unknown {
+        /// Rodadas.
+        rounds: usize,
+        /// Nós.
+        nodes: usize,
+    },
+}
+
+/// Primeira cláusula de `q` violada por `w`.
+fn first_violated(q: &[Clause3], w: &[i8]) -> Option<Clause3> {
+    q.iter().copied().find(|c| {
+        !(0..c.len()).any(|idx| {
+            let (v, s) = c.lit(idx);
+            w.get(v).copied().unwrap_or(1) == s
+        })
+    })
+}
+
+/// CEGAR sobre relaxações de `q`, com orçamento **total** de nós.
+///
+/// Cada rodada resolve a conjunção corrente; um testemunho que viola `q` é
+/// eliminado acrescentando a cláusula violada (que `q` já implica). `Unsat` só
+/// é declarado quando o DPLL fecha a árvore dentro do orçamento.
+pub fn cegar_solve(
+    q: &[Clause3],
+    k: usize,
+    max_rounds: usize,
+    node_cap: usize,
+    seed: u64,
+) -> CegarOutcome {
+    let n = n_vars_of(q, None);
+    let mut gen = RelaxationGenerator::new(seed);
+    let mut relax = conjoin(&gen.generate(q, k.max(1)), None);
+    let mut nodes = 0usize;
+    let mut remaining = node_cap;
+    for round in 1..=max_rounds {
+        if remaining == 0 {
+            return CegarOutcome::Unknown {
+                rounds: round - 1,
+                nodes,
+            };
+        }
+        let (search, witness, used) = Dpll::new(&relax, n, remaining).solve();
+        nodes += used;
+        remaining = remaining.saturating_sub(used);
+        match search {
+            Search::Sat => {
+                if satisfies(q, &witness) {
+                    return CegarOutcome::Sat {
+                        witness,
+                        rounds: round,
+                        nodes,
+                    };
+                }
+                // Refinamento em bloco: todas as cláusulas de q violadas pelo
+                // testemunho entram de uma vez (cada uma era necessária e
+                // elimina esta testemunha). Menos rodadas que uma por vez.
+                let mut added = 0usize;
+                for c in q {
+                    if first_violated(std::slice::from_ref(c), &witness).is_some() {
+                        relax.push(*c);
+                        added += 1;
+                    }
+                }
+                if added == 0 {
+                    return CegarOutcome::Sat {
+                        witness,
+                        rounds: round,
+                        nodes,
+                    };
+                }
+            }
+            Search::Unsat => {
+                return CegarOutcome::Unsat {
+                    rounds: round,
+                    nodes,
+                }
+            }
+            Search::Unknown => {
+                return CegarOutcome::Unknown {
+                    rounds: round,
+                    nodes,
+                }
+            }
+        }
+    }
+    CegarOutcome::Unknown {
+        rounds: max_rounds,
+        nodes,
     }
 }
 
@@ -490,18 +652,120 @@ mod tests {
             Clause3::new2(0, -1, 1, 1),
             Clause3::new2(0, -1, 1, -1),
         ];
-        let (r, _) = Dpll::new(&clauses, 2, 10_000).solve();
+        let (r, _, _) = Dpll::new(&clauses, 2, 10_000).solve();
         assert_eq!(r, Search::Unsat);
         // Com teto mínimo, a mesma instância não pode ser declarada UNSAT.
-        let (r, _) = Dpll::new(&clauses, 2, 1).solve();
+        let (r, _, _) = Dpll::new(&clauses, 2, 1).solve();
         assert_ne!(r, Search::Unsat);
     }
 
     #[test]
     fn dpll_encontra_testemunho() {
         let clauses = [Clause3::new2(0, 1, 1, 1), unit(0, -1)];
-        let (r, w) = Dpll::new(&clauses, 2, 10_000).solve();
+        let (r, w, _) = Dpll::new(&clauses, 2, 10_000).solve();
         assert_eq!(r, Search::Sat);
         assert!(satisfies(&clauses, &w));
+    }
+
+    fn random_3sat(n: usize, m: usize, seed: u64) -> Vec<Clause3> {
+        let mut x = seed | 1;
+        let mut next = || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        let mut out = Vec::with_capacity(m);
+        while out.len() < m {
+            let a = (next() as usize) % n;
+            let mut b = (next() as usize) % n;
+            let mut c = (next() as usize) % n;
+            if a == b {
+                b = (b + 1) % n;
+            }
+            if c == a || c == b {
+                c = (c + 1) % n;
+                if c == a || c == b {
+                    c = (c + 1) % n;
+                }
+            }
+            let sa = if next() & 1 == 1 { 1 } else { -1 };
+            let sb = if next() & 1 == 1 { 1 } else { -1 };
+            let sc = if next() & 1 == 1 { 1 } else { -1 };
+            out.push(Clause3::new3(a, sa, b, sb, c, sc));
+        }
+        out
+    }
+
+    /// Compara DPLL direto × CEGAR no mesmo orçamento; devolve
+    /// `(direto, cegar, nós_direto, nós_cegar)`. Sempre valida soundness.
+    fn compare_cegar(n: usize, cap: usize, seeds: u64) -> (usize, usize, usize, usize) {
+        let m = (4.3 * n as f64).round() as usize;
+        let (mut direct, mut cegar) = (0usize, 0usize);
+        let (mut direct_nodes, mut cegar_nodes) = (0usize, 0usize);
+        for seed in 0..seeds {
+            let q = random_3sat(n, m, 0xCE00 + seed);
+            let nv = n_vars_of(&q, None);
+            let (ds, dw, dn) = Dpll::new(&q, nv, cap).solve();
+            if ds == Search::Sat {
+                assert!(satisfies(&q, &dw));
+                direct += 1;
+                direct_nodes += dn;
+            }
+            match cegar_solve(&q, 4, 8, cap, seed) {
+                CegarOutcome::Sat { witness, nodes, .. } => {
+                    assert!(satisfies(&q, &witness), "CEGAR devolveu testemunho falso");
+                    cegar += 1;
+                    cegar_nodes += nodes;
+                }
+                CegarOutcome::Unsat { nodes, .. } => {
+                    let (big, _, _) = Dpll::new(&q, nv, 10_000_000).solve();
+                    assert_eq!(big, Search::Unsat, "CEGAR declarou UNSAT falso");
+                    cegar_nodes += nodes;
+                }
+                CegarOutcome::Unknown { .. } => {}
+            }
+        }
+        (direct, cegar, direct_nodes, cegar_nodes)
+    }
+
+    #[test]
+    fn cegar_sound_e_compara_com_dpll_direto() {
+        let cap = 2_000usize;
+        let (direct, cegar, dn, cn) = compare_cegar(16, cap, 30);
+        eprintln!("n=16 cap={cap}: direto={direct} cegar={cegar} nós direto={dn} cegar={cn}");
+        assert!(
+            cegar >= direct,
+            "CEGAR pior que DPLL direto: {cegar} < {direct}"
+        );
+
+        // Regime maior: onde o DPLL direto encosta no teto. Medido, não promovido.
+        let (direct32, cegar32, dn32, cn32) = compare_cegar(32, 20_000, 20);
+        eprintln!(
+            "n=32 cap=20000: direto={direct32} cegar={cegar32} nós direto={dn32} cegar={cn32}"
+        );
+    }
+
+    #[test]
+    fn relaxacoes_sao_necessarias() {
+        // q ⇒ relaxação: toda atribuição que satisfaz q satisfaz cada qi.
+        let q = [
+            Clause3::new2(0, 1, 1, 1),
+            Clause3::new2(0, -1, 1, -1),
+            Clause3::new2(1, 1, 2, -1),
+        ];
+        let mut gen = RelaxationGenerator::new(7);
+        for a in gen.generate(&q, 4) {
+            for x in [1i8, -1] {
+                for y in [1i8, -1] {
+                    for z in [1i8, -1] {
+                        let w = [x, y, z];
+                        if satisfies(&q, &w) {
+                            assert!(satisfies(&a.clauses, &w), "relaxação não é necessária");
+                        }
+                    }
+                }
+            }
+        }
     }
 }

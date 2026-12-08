@@ -165,6 +165,13 @@ incerta), 5 (decide se "testemunho único" é literal).
 - Gancho G-LAW coberto pelo gate: `LawCandidate::accept` (held-out < 0,04 + MDL)
   e `iso_transfer::transfer` (autoridade ≤ 120).
 
+- **CEGAR por relaxações** (`RelaxationGenerator`, `cegar_solve`): sound
+  (testemunho sempre rechecado em `q`; `Unsat` validado por DPLL com orçamento
+  maior). Medido em 30 instâncias 3-SAT (n=16, cap=2.000): **20 vs 20**
+  resolvidas contra DPLL direto, mas **716 vs 248 nós** (2,9× mais caro).
+  **NO-GO** para promoção: o kernel fica, a estratégia de abstração
+  (subconjuntos aleatórios) precisa mudar.
+
 Limites declarados da v0: cláusulas só no espaço-base (sem auxiliares por
 abstração); ε discreto (sem tolerância numérica/fase); gerador de abstrações e
 métrica de compressão de currículo ainda não implementados.
