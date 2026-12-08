@@ -5,6 +5,43 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.6.10] - 2026-12-07 (G-ABD vertical v0: abstração certificada)
+
+### Adicionado
+
+- **`src/agent/abstract_backtrack.rs`** (T2, sem `unsafe`): `VerticalSession`
+  (`MAX_ABSTRACTIONS = 4`), `Abstraction`, `JointOutcome`, `JointUnknown`,
+  `Reconstruct` e `VerticalDecision`.
+  - `joint()` resolve `q1 ∧ … ∧ qk` sob **um único testemunho**.
+  - DPLL exaustivo com `JOINT_NODE_CAP`: estouro devolve `Unknown`, **nunca**
+    `Unsat`.
+  - núcleo minimal por exclusão (≤ 15 checagens com k = 4).
+  - `reconstruct()`: não-trivialidade provada por `(abstrações ∧ ¬q)` UNSAT;
+    fronteira ausente vira `Missing`.
+  - `decide()`: `Certified | Propose | Vacuous | Refine | Abstain`, autoridade
+    `96/120/128` via `provenance::corroborate` (nunca 255) e
+    `DegradationLatch` acoplado.
+- `docs/ABSTRACAO_CERTIFICADA.md` (desenho, soluções dos dois pontos duros,
+  lacunas e v0 implementada).
+- `tests/agent_abstract_backtrack_gate.rs` (8 gates).
+
+### Medido
+
+- abstrações contraditórias → `Unsat` com núcleo `[0,1]`; cada uma sozinha `Sat`.
+- teto de nós → `Unknown`, jamais `Unsat`; com orçamento → `Unsat` provado.
+- abstração vácua → `Vague`; fronteira ausente → `Propose` de `v1`.
+- autoridade **96** (sem testemunha) / **120** (1 cadeia) / **128** (2 cadeias
+  disjuntas); nunca 255.
+- `k` excedido → `BudgetExhausted`; 3 contradições → latch `Degraded`.
+- determinismo bit-a-bit; lei com held-out 0,03 aceita e transplantada ≤ 120;
+  held-out 0,05 recusada; assinatura distante → `DomainTooFar`.
+
+### Limites da v0
+
+Cláusulas só no espaço-base (sem auxiliares por abstração), `ε` discreto (sem
+tolerância numérica/fase), sem gerador real de abstrações e sem métrica de
+compressão de currículo. O gancho G-LAW é coberto pelo gate.
+
 ## [0.6.9] - 2026-12-07 (LSH zero-alloc, B2 100k e B-G0 com doador real)
 
 ### Adicionado

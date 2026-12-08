@@ -259,7 +259,7 @@ cargo test --features api --test api_agent
 |---|---|
 | Entender linguagem natural | adaptador de borda (texto → `Task`), fora do núcleo; o motor não tokeniza — ver Trilha C |
 | Transdutor semântico real (E3) | hoje a borda é hash; “gato/gata”/paráfrase → abstenção — Trilha B0 |
-| Escala de memória | 205 átomos hoje; 10k/100k/1M exigem LSH/shard/SGDB — Trilha B |
+| Escala de memória | 10k (B1) e 100k (B2 local) medidos; o monolito de 100k excede a capacidade E1B e 1M segue exigindo SGDB — Trilha B |
 | Benchmark externo (MMLU/GSM8K) | N/A enquanto não houver gerador; só Tier 3 |
 | Ferramentas externas | `Tool` trait com efeitos (HTTP, arquivo, SGDB) e sandbox |
 | Planejamento multi-passo | busca em árvore sobre `Task` + custo do certificado — ver `docs/AETHER_AGENT_ROADMAP.md` |
@@ -273,4 +273,5 @@ O agente é **completo no ciclo** (percebe–infere–coere–age–aprende) e
 memória, roteamento e abstenção. O que ele promete, ele mede.
 
 Documentos irmãos: `docs/AETHER_AGENT_ROADMAP.md` (plano), `docs/ADR_AGENT.md`
-(decisões) e `docs/LESSONS_AETHER_AGENT.md` (lições/receitas).
+(decisões), `docs/LESSONS_AETHER_AGENT.md` (lições/receitas) e
+`docs/ABSTRACAO_CERTIFICADA.md` (escalada vertical do G-ABD; desenho com gates).

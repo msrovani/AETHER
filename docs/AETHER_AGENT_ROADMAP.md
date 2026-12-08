@@ -24,7 +24,7 @@ O veredito está correto e precisa entrar no plano:
 | **ACQ 100 é 100% da suíte própria** (12 dimensões, 50 fatos) | Não é comparável a benchmark externo; nunca apresentar como “empata com GPT” |
 | **Transplante compra conhecimento, similaridade e recall** | Não compra linguagem, raciocínio geral nem geração |
 | **Laço correto é híbrido** | `LanguagePort` (parser/template/concept/small LM/remote LLM) → AETHER (memória/solver/abstenção) → act/cite/propose/abstain |
-| **Escala atual é de demonstração** (205 átomos, 43 KB de fatos) | O gargalo é memória + transdutor semântico, não “mais um prompt” |
+| **Escala medida:** B1 10k (recall 1,000 · 0 alloc) e B2 100k local (recall 1,000 · p99 481 µs); o banco monolítico de 100k excede a capacidade E1B | O gargalo restante é transdutor semântico + federação/SGDB, não “mais um prompt” |
 | **Borda atual é hash** (“gato”/“gata” sem relação; paráfrase→abstenção) | E3/transdutor real é pré-requisito de generalização semântica |
 | **Transplantado é evidência, não instrução** | Fato de LLM entra em quarentena (autoridade 96–120), nunca 255 |
 
@@ -416,8 +416,8 @@ obedecê-la.
 Pack MoE via ETL Python (doação → facts → EXP3): **`docs/MOE_ETL_PACK.md`**.
 
 O gargalo não é “mais fatos no mock”; é **transdutor semântico + memória em
-escala + governança**. O estado atual: 205 átomos, 43 KB de fatos, 1,28 KB/átomo,
-borda por hash.
+escala + governança**. Estado medido: 10k em B1 e 100k em B2 local (1,28 KB/átomo),
+com o banco monolítico de 100k acima da capacidade E1B; a borda semântica ainda é hash.
 
 | Fase | Entrega | Esforço | Gate |
 |---|---|---|---|

@@ -36,6 +36,7 @@
 
 pub mod a8_v1;
 pub mod abd;
+pub mod abstract_backtrack;
 pub mod ar;
 pub mod backbone;
 pub mod backend;
@@ -115,6 +116,10 @@ pub use a8_v1::{
 pub use abd::{
     ladder_is_consistent, observed_claim, probe_action, probe_certificate, sanitize_probe_claim,
     AbdDecision, AbdReason, AbdSession, ProbeRequest, ABD_MAX_PROBES_PER_TURN, ABD_PROBE_AUTH_CAP,
+};
+pub use abstract_backtrack::{
+    Abstraction, JointOutcome, JointUnknown, Reconstruct, VerticalDecision, VerticalSession,
+    JOINT_NODE_CAP, MAX_ABSTRACTIONS,
 };
 pub use backbone::{probe_never_acts, CognitiveBackbone, Episode, MorphInput, T_MOE_EXPERTS_CAP};
 pub use bus::{promote_key_255, run_trio_turn, TrioOpts, TrioTurn, LEARN_AUTH_CAP};

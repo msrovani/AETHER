@@ -4,6 +4,8 @@ Versão crate: ver `Cargo.toml` e `CHANGELOG.md` (freeze `v0.1.0` = tag
 `v0.1.0` · MSG 0666 / `c8621d2` — planos: `docs/V01_DELIVERY_PLAN.md` ·
 `docs/CYCLE_CLOSE_V01_FREEZE.md`).
 Suite cognitiva: `docs/COGNITIVE_AUDIT_RUN_2026-11-17.md` (ACQ 100 · 12/12).
+Memória HV em escala: B1 10k e B2 100k verdes em `tests/b1_10k_gate.rs` /
+`tests/b2_100k_gate.rs` (números em `docs/AETHER_AGENT_ROADMAP.md`).
 
 Protótipo experimental de computação baseada em física contínua: **zero tokens,
 zero transformers, zero protocolos semânticos de rede, zero backpropagation**.
@@ -87,7 +89,7 @@ API: [docs/EXTERNAL_API.md](docs/EXTERNAL_API.md). O hub **observa** (ACQ); a IA
 ## Build
 
 ```bash
-cargo test --release          # 44 alvos / 269 testes: fase 1 + fase 2 + E1-E8 + F1-F3
+cargo test --release          # suíte completa: fase 1 + fase 2 + gates E/F/M + invariantes
 cargo clippy --all-targets -- -D warnings
 cargo run --release --bin aether-organism   # Fase 1: painel em tempo real
 cargo run --release --bin aether-daemon     # Fase 2: organismo encarnado
@@ -208,8 +210,16 @@ frames rasgados sem lock. O mesmo frame é validado pelo teste
 7. **Engenharia** — `relax_into`/`forward_into` com zero alocação, codec de
    40 bytes com round-trip e rejeição de tamanho, determinismo bit-a-bit.
 
-## Status (2026-11-15)
+## Status (2026-12-07)
 
-- Versão do crate: ver `Cargo.toml` (lab cognitivo: **ACQ 100 · 12/12 MEASURED · 0 B** hot-path).
-- Superfície de usuário: ainda **demo/lab** (`aether-organism`, `aether-daemon`) — plano em [`docs/USER_DELIVERY_PLAN.md`](docs/USER_DELIVERY_PLAN.md).
+- Versão do crate: **0.6.9** (lab cognitivo: **ACQ 100 · 12/12 MEASURED · 0 B** hot-path; organismo a ~81 µs/quadro).
+- **Verde e medido:** invariantes do núcleo; B1 10k (recall@10 1,000 · 0 alocações/consulta · RSS 18,8 MB);
+  B2 FULL 100k em banco local (recall@10 1,000 · p99 481 µs · RSS 137 MB, banco acima da capacidade E1B);
+  probe B-G0 com doador real (gato/gata, paráfrase, 1 caractere).
+- **Aberto, com número:** G3b (simbólico ~6,3 µs contra orçamento de 4,07 µs → FAIL ~1,55×);
+  capacidade do M5 (~4–8 padrões em D=160); borda semântica ainda hash (só melhora com doador,
+  cuja era não está sancionada); o 100k monolítico fica acima da capacidade E1B, então o piso
+  de recall 0,90 **não** vale nele.
+- Superfície de usuário: ainda **demo/lab** (`aether-organism`, `aether-daemon`, `aether-dashboard`) — plano em [`docs/USER_DELIVERY_PLAN.md`](docs/USER_DELIVERY_PLAN.md).
+- Regra que vale repetir: **certificado é de factibilidade, não de verdade**; ACQ 100 é a suíte própria, não QI.
 - Detalhes de hardening/arquitetura: `docs/HARDENING_REPORT.md`, `ARCHITECTURE_PHASE2.md` §6, `docs/COGNITIVE_AUDIT_REPORT.md`.
