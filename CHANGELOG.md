@@ -5,6 +5,35 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.6.15] - 2026-12-08 (M5 honeycomb, multi-hop FHRR+ZCA e gate L2)
+
+### Adicionado
+
+- **`HoneycombMemory`** (opt-in) em `src/phase_memory.rs`: topologia honeycomb
+  1D do arXiv:2504.03102, capacidade `(2⌈nc/4⌉−1)^m`, mapeamento one-hot
+  binário ↔ enrolamento, recall por máscara de nós, energia e fração de bacia.
+- **`examples/honeycomb_probe.rs`**: reprodução em Rust com custo por passo.
+- **`tests/agent_multihop_l2_gate.rs`** (L2): cadeia multi-hop declarada,
+  `Certified` 120/128, `Propose` de intermediário ausente, `Abstain` de valor
+  errado e núcleo UNSAT minimal.
+- `tools/bg0_binding_probe.py --zca` (ZCA referenciado antes do FHRR).
+
+### Medido
+
+- Honeycomb: 81 padrões (n=17) e 6.561 (n=33); equilíbrio exato; **0,189 µs/
+  passo** em Rust (n=41). Bacia de alvo arbitrário: 6/20 com 25% oculto (limite
+  em aberto do paper).
+- Multi-hop FHRR+ZCA: 50 fatos 1-hop/2-hop **0,96/0,96** (binário 0,52/0,36);
+  200 fatos **0,54/0,44** (binário 0,03/0,00).
+- ZCA com referência de 100k nas margens do B-G0: gato **+0,2275**, gata
+  **+0,2425**, felino **+0,4365** (antes +0,1365/+0,1270/+0,2227).
+
+### Limites
+
+- Bacia de atração de alvos arbitrários no honeycomb segue aberta.
+- `AnswerContract` decide `Over` pelo testemunho conter o alvo; um testemunho
+  completo sempre contém — corrigir por implicação.
+
 ## [0.6.14] - 2026-12-08 (GPU-HV fundido; invariantes, currículo e M5 densa)
 
 ### Adicionado

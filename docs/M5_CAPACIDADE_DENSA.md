@@ -52,7 +52,29 @@ Custo por recall (40 iterações, µs):
 - Capacidade é a maior **testada** que passa; o limite real pode ser maior.
 - O custo medido é de um laço escalar em Rust; não foi otimizado.
 
-## 6. Próximos passos
+## 6. Honeycomb 1D (arXiv:2504.03102) — medido 2026-12-08
+
+A capacidade exponencial do paper **não vem de ordem superior**: vem da topologia
+honeycomb (cadeia de ciclos que compartilham um vértice) e do número de
+enrolamento por ciclo. `N_eq = (2⌈nc/4⌉−1)^m`, sem memórias espúrias, custo
+esparso `O(arestas)`.
+
+Implementado como modo opt-in `HoneycombMemory` em `src/phase_memory.rs`:
+
+| Medida | Resultado |
+|---|---|
+| capacidade `m=4,nc=5` (n=17) | 81 |
+| capacidade `m=8,nc=5` (n=33) | 6.561 |
+| equilíbrio exato | gradiente < 1e-9 |
+| roundtrip binário ↔ enrolamento | 27/27 (`m=3`) |
+| recall com 25% dos nós ocultos (alvo não-trivial) | 6/20 — bacia pequena |
+| custo Rust (n=41) | **0,189 µs/passo** (~19 µs p/ 100 passos) |
+
+A **bacia de atração de alvos arbitrários** é o problema em aberto do próprio
+paper; reinícios por mínima energia não ajudam (o estado sincronizado tem
+energia menor). O modo não altera o default do M5.
+
+## 7. Próximos passos
 
 1. Medir o joelho de `λ` e de iterações (capacidade × custo).
 2. Testar padrões estruturados/harmônicos e oclusão de 40%.

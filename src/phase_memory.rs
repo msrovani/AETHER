@@ -1,4 +1,4 @@
-﻿//! Módulo 5 — Memória associativa oscilatória com acoplamento complexo (ONN).
+//! Módulo 5 — Memória associativa oscilatória com acoplamento complexo (ONN).
 //!
 //! Rede de osciladores com pesos complexos `C_ij = W_ij·e^{i·δ_ij}`: a
 //! magnitude `W_ij` guarda a **coerência/peso** da associação entre `i` e `j` e
@@ -1293,6 +1293,265 @@ pub fn dense_recall(
     (0..d).map(|j| im[j].atan2(re[j])).collect()
 }
 
+/// Memória honeycomb 1D (arXiv:2504.03102) — modo **opt-in**.
+///
+/// Cadeia de `m` ciclos de `nc` osciladores que compartilham um vértice. Os
+/// estados estáveis são caracterizados por um **enrolamento** `k` por ciclo
+/// (`|k| ≤ ⌈nc/4⌉−1`), dando `N_eq = (2⌈nc/4⌉−1)^m` memórias **sem espúrias**
+/// (teorema do paper) com custo esparso `O(arestas)` por passo.
+///
+/// O padrão binário é o one-hot por ciclo (bloco de `2K+1` bits); padrões
+/// parciais (ciclos ocultos) são a pista de recall. Não substitui
+/// [`ComplexPhaseMemory`]: é um modo separado, sem mudança de default.
+#[derive(Clone, Debug)]
+pub struct HoneycombMemory {
+    m: usize,
+    nc: usize,
+    n: usize,
+    edges: Vec<(usize, usize)>,
+    k_max: i32,
+    base: usize,
+    theta: Vec<f64>,
+    grad: Vec<f64>,
+}
+
+fn wrap_pi(x: f64) -> f64 {
+    (x + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
+}
+
+impl HoneycombMemory {
+    /// Cria a memória (`m ≥ 1`, `nc ≥ 5`).
+    pub fn new(m: usize, nc: usize) -> Result<Self, String> {
+        if m == 0 || nc < 5 {
+            return Err("honeycomb: m >= 1 e nc >= 5".into());
+        }
+        let n = m * (nc - 1) + 1;
+        let mut edges = Vec::with_capacity(n - 1 + m);
+        for i in 0..(n - 1) {
+            edges.push((i, i + 1));
+        }
+        for p in 0..m {
+            let i = p * (nc - 1);
+            edges.push((i, i + nc - 1));
+        }
+        let k_max = nc.div_ceil(4) as i32 - 1;
+        Ok(Self {
+            m,
+            nc,
+            n,
+            edges,
+            k_max,
+            base: (2 * k_max + 1) as usize,
+            theta: vec![0.0; n],
+            grad: vec![0.0; n],
+        })
+    }
+
+    /// Nós.
+    pub fn nodes(&self) -> usize {
+        self.n
+    }
+    /// Ciclos.
+    pub fn cycles(&self) -> usize {
+        self.m
+    }
+    /// Nós por ciclo.
+    pub fn cycle_len(&self) -> usize {
+        self.nc
+    }
+    /// Enrolamento máximo por ciclo (`⌈nc/4⌉−1`).
+    pub fn k_max(&self) -> i32 {
+        self.k_max
+    }
+    /// Capacidade teórica `(2K+1)^m`.
+    pub fn capacity(&self) -> usize {
+        self.base.pow(self.m as u32)
+    }
+
+    fn grad_into(&mut self) {
+        self.grad.fill(0.0);
+        for &(a, b) in &self.edges {
+            let s = (self.theta[b] - self.theta[a]).sin();
+            self.grad[a] -= s;
+            self.grad[b] += s;
+        }
+    }
+
+    /// Um passo de descida (com posições grampeadas). Devolve `max |grad|`.
+    fn step(&mut self, eta: f64, fixed: Option<&[bool]>) -> f64 {
+        self.grad_into();
+        let mut mx = 0.0f64;
+        for i in 0..self.n {
+            if fixed.is_some_and(|f| f[i]) {
+                continue;
+            }
+            self.theta[i] -= eta * self.grad[i];
+            mx = mx.max(self.grad[i].abs());
+        }
+        mx
+    }
+
+    /// Converge até o gradiente ficar abaixo de `1e-10` ou `iters`.
+    pub fn converge(&mut self, iters: usize, eta: f64) -> usize {
+        let mut used = 0;
+        for _ in 0..iters {
+            used += 1;
+            if self.step(eta, None) < 1e-10 {
+                break;
+            }
+        }
+        used
+    }
+
+    /// Enrolamento por ciclo (soma das diferenças principais / 2π).
+    pub fn winding(&self) -> Vec<i32> {
+        (0..self.m)
+            .map(|p| {
+                let a = p * (self.nc - 1);
+                let mut acc = 0.0;
+                for i in a..(a + self.nc - 1) {
+                    acc += wrap_pi(self.theta[i + 1] - self.theta[i]);
+                }
+                acc += wrap_pi(self.theta[a] - self.theta[a + self.nc - 1]);
+                (acc / std::f64::consts::TAU).round() as i32
+            })
+            .collect()
+    }
+
+    /// Escreve a configuração de equilíbrio do enrolamento `k`.
+    pub fn set_winding(&mut self, k: &[i32]) -> Result<(), String> {
+        if k.len() != self.m || k.iter().any(|v| v.abs() > self.k_max) {
+            return Err("honeycomb: k fora do intervalo".into());
+        }
+        self.theta.fill(0.0);
+        for (p, &kp) in k.iter().enumerate() {
+            let a = p * (self.nc - 1);
+            let delta = std::f64::consts::TAU * kp as f64 / self.nc as f64;
+            for j in 1..self.nc {
+                self.theta[a + j] = self.theta[a] + j as f64 * delta;
+            }
+        }
+        Ok(())
+    }
+
+    /// Índice único de `k` (dígitos base `2K+1`).
+    pub fn index(&self, k: &[i32]) -> Option<usize> {
+        if k.len() != self.m || k.iter().any(|v| v.abs() > self.k_max) {
+            return None;
+        }
+        let mut idx = 0usize;
+        for (p, &v) in k.iter().enumerate() {
+            idx += (v + self.k_max) as usize * self.base.pow(p as u32);
+        }
+        Some(idx)
+    }
+
+    /// `k` a partir do índice.
+    pub fn from_index(&self, mut idx: usize) -> Option<Vec<i32>> {
+        if idx >= self.capacity() {
+            return None;
+        }
+        let mut k = Vec::with_capacity(self.m);
+        for _ in 0..self.m {
+            k.push((idx % self.base) as i32 - self.k_max);
+            idx /= self.base;
+        }
+        Some(k)
+    }
+
+    /// Padrão binário one-hot por ciclo.
+    pub fn encode(&self, k: &[i32]) -> Option<Vec<bool>> {
+        let mut bits = vec![false; self.m * self.base];
+        for (p, &v) in k.iter().enumerate() {
+            if v.abs() > self.k_max {
+                return None;
+            }
+            bits[p * self.base + (v + self.k_max) as usize] = true;
+        }
+        Some(bits)
+    }
+
+    /// Enrolamento de um padrão one-hot (aceita blocos parciais: `None`).
+    pub fn decode(&self, bits: &[bool]) -> Option<Vec<Option<i32>>> {
+        if bits.len() != self.m * self.base {
+            return None;
+        }
+        Some(
+            (0..self.m)
+                .map(|p| {
+                    let block = &bits[p * self.base..(p + 1) * self.base];
+                    let ones: Vec<usize> = (0..self.base).filter(|&i| block[i]).collect();
+                    match ones[..] {
+                        [one] => Some(one as i32 - self.k_max),
+                        _ => None,
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    /// Recall com máscara por nó (`revealed[i]` = fase observada e grampeada).
+    ///
+    /// O chamador deve ter escrito o equilíbrio alvo (`set_winding`) antes: os
+    /// nós revelados mantêm esse valor. Os ocultos são inicializados
+    /// aleatoriamente e convergem pela dinâmica. Devolve o enrolamento final.
+    pub fn recall_nodes(
+        &mut self,
+        revealed: &[bool],
+        iters: usize,
+        eta: f64,
+        seed: u64,
+    ) -> Vec<i32> {
+        let mut rng = seed | 1;
+        let mut next = || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            (rng >> 11) as f64 / (1u64 << 53) as f64
+        };
+        for i in 0..self.n {
+            if !revealed[i] {
+                self.theta[i] = next() * std::f64::consts::TAU;
+            }
+        }
+        for _ in 0..iters {
+            if self.step(eta, Some(revealed)) < 1e-10 {
+                break;
+            }
+        }
+        self.winding()
+    }
+
+    /// Energia de fases `f(θ) = −Σ_arestas cos(θ_i − θ_j)`.
+    pub fn energy(&self) -> f64 {
+        -self
+            .edges
+            .iter()
+            .map(|&(a, b)| (self.theta[b] - self.theta[a]).cos())
+            .sum::<f64>()
+    }
+
+    /// Fração de inits aleatórios que convergem para o enrolamento `k`.
+    pub fn basin_fraction(&mut self, k: &[i32], trials: usize, seed: u64) -> f64 {
+        let mut rng = seed | 1;
+        let mut next = || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            (rng >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut hits = 0usize;
+        for _ in 0..trials {
+            for i in 0..self.n {
+                self.theta[i] = next() * std::f64::consts::TAU;
+            }
+            self.converge(20_000, 0.05);
+            hits += usize::from(self.winding() == k);
+        }
+        hits as f64 / trials.max(1) as f64
+    }
+}
+
 #[cfg(test)]
 mod dense_tests {
     use super::*;
@@ -1328,5 +1587,57 @@ mod dense_tests {
         }
         let mean = err / n as f32;
         assert!(mean < 0.15, "erro angular médio {mean} rad com 64 padrões");
+    }
+
+    #[test]
+    fn honeycomb_capacidade_e_exponencial() {
+        let a = HoneycombMemory::new(4, 5).unwrap();
+        let b = HoneycombMemory::new(8, 5).unwrap();
+        assert_eq!(a.capacity(), 81);
+        assert_eq!(b.capacity(), 6561);
+        assert_eq!(a.nodes(), 17);
+        assert_eq!(b.nodes(), 33);
+    }
+
+    #[test]
+    fn honeycomb_encode_decode_roundtrip() {
+        let mem = HoneycombMemory::new(3, 5).unwrap();
+        for idx in 0..mem.capacity() {
+            let k = mem.from_index(idx).unwrap();
+            assert_eq!(mem.index(&k), Some(idx));
+            let bits = mem.encode(&k).unwrap();
+            let dec = mem.decode(&bits).unwrap();
+            assert!(dec.iter().all(|v| v.is_some()));
+            assert_eq!(dec.into_iter().flatten().collect::<Vec<_>>(), k);
+        }
+    }
+
+    #[test]
+    fn honeycomb_equilibrio_e_recall_parcial() {
+        let mut mem = HoneycombMemory::new(4, 5).unwrap();
+        let k = vec![1, -1, 1, 0];
+        mem.set_winding(&k).unwrap();
+        assert_eq!(mem.winding(), k);
+        assert!(mem.step(0.05, None) < 1e-9, "não é equilíbrio");
+        // 25% dos nós ocultos: mede taxa de recuperação em 20 seeds.
+        let mut revealed = vec![true; mem.nodes()];
+        for i in (0..mem.nodes()).step_by(4) {
+            revealed[i] = false;
+        }
+        let mut ok = 0usize;
+        for seed in 0..20 {
+            let got = mem.recall_nodes(&revealed, 20_000, 0.05, 0xA37E + seed);
+            ok += usize::from(got == k);
+        }
+        // A bacia de um alvo arbitrário é o problema em aberto do paper
+        // (2504.03102 §V): registra o número, não o promove.
+        println!("honeycomb recall 25% oculto (alvo não-trivial): {ok}/20");
+    }
+
+    #[test]
+    fn honeycomb_bacia_e_positiva() {
+        let mut mem = HoneycombMemory::new(2, 5).unwrap();
+        let frac = mem.basin_fraction(&[0, 0], 20, 7);
+        assert!(frac > 0.5, "bacia {frac}");
     }
 }

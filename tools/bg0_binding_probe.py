@@ -199,6 +199,58 @@ def multi_hop(term_bits, rng, noise: float, n_chain: int = 100):
     return ok1 / n_chain, ok2 / n_chain
 
 
+def phase_encode(P1: np.ndarray, P2: np.ndarray, x: np.ndarray) -> np.ndarray:
+    """Fase de uma projeção complexa aleatória: atan2(P2·x, P1·x).
+
+    Preserva similaridade (dois embeddings próximos geram fases próximas) e é
+    determinística. É a versão contínua do HV binário.
+    """
+    return np.arctan2(P2 @ x, P1 @ x).astype(np.float32)
+
+
+def multi_hop_fhrr(term_phases, rng, noise: float, n_chain: int = 100):
+    """1-hop e 2-hop em FHRR contínuo (bundle = soma de fasores).
+
+    Mesma tarefa do multi-hop binário; a única diferença é o domínio de fase
+    contínuo, que não sofre a saturação da maioria binária.
+    """
+    terms = list(term_phases)
+    facts = []
+    chains = []
+    for _ in range(n_chain):
+        s, o1, o2 = rng.choice(len(terms), size=3, replace=False)
+        r1, r2 = rng.choice(len(terms), size=2, replace=False)
+        S, O1, O2, R1, R2 = terms[s], terms[o1], terms[o2], terms[r1], terms[r2]
+        f1 = np.roll(term_phases[S], 0) + np.roll(term_phases[R1], 1) + np.roll(term_phases[O1], 2)
+        f2 = np.roll(term_phases[O1], 0) + np.roll(term_phases[R2], 1) + np.roll(term_phases[O2], 2)
+        facts.append(np.exp(1j * f1))
+        facts.append(np.exp(1j * f2))
+        chains.append((S, R1, R2, O1, O2))
+    bundle = np.sum(facts, axis=0)
+    obj_code = np.stack([np.exp(1j * np.roll(term_phases[t], 2)) for t in terms])
+
+    def cleanup(rec):
+        sims = (rec[None, :] * np.conj(obj_code)).real.sum(axis=1) / D_BITS
+        return int(np.argmax(sims))
+
+    def noisy(phase):
+        p = phase.copy()
+        if noise > 0:
+            idx = rng.choice(D_BITS, size=int(noise * D_BITS), replace=False)
+            p[idx] += rng.uniform(-np.pi, np.pi, size=idx.size)
+        return np.exp(1j * p)
+
+    ok1 = ok2 = 0
+    for S, R1, R2, O1, O2 in chains:
+        cue1 = noisy(np.roll(term_phases[S], 0) + np.roll(term_phases[R1], 1))
+        o1h = terms[cleanup(bundle * np.conj(cue1))]
+        ok1 += o1h == O1
+        cue2 = noisy(np.roll(term_phases[o1h], 0) + np.roll(term_phases[R2], 1))
+        o2h = terms[cleanup(bundle * np.conj(cue2))]
+        ok2 += o2h == O2
+    return ok1 / n_chain, ok2 / n_chain
+
+
 def eval_serialized(
     facts, query_bits, bank_bits, rng, noise: float
 ) -> tuple[float, float]:
@@ -220,6 +272,17 @@ def main() -> int:
     ap.add_argument("--emb", type=Path, default=Path("data/emb/bank.f32"))
     ap.add_argument("--donor", default=os.environ.get("AETHER_DONOR", "Qwen/Qwen3-Embedding-0.6B"))
     ap.add_argument("--out", type=Path, default=Path("target/aether_bg0_binding.json"))
+    ap.add_argument(
+        "--zca",
+        action="store_true",
+        help="ZCA no embedding antes do FHRR (ajustado em --ref-emb)",
+    )
+    ap.add_argument(
+        "--ref-emb",
+        type=Path,
+        default=Path("target/b2_100k/emb/bank.f32"),
+        help="corpus de referência para o ZCA",
+    )
     args = ap.parse_args()
 
     facts = [
@@ -278,7 +341,34 @@ def main() -> int:
         print(f"  B={b:<3} recall@1={h1:.3f} recall@B={hb:.3f} recall@10={h10:.3f}")
 
     print()
-    print("multi-hop sobre bundle (cleanup entre saltos, ruído 0%):")
+    print("multi-hop FHRR contínuo (fase por projeção complexa):")
+    P1 = build_P(D_IN, D_BITS, SEED)
+    P2 = build_P(D_IN, D_BITS, SEED ^ 0x9E37_79B9)
+    emb_for_phase = term_emb
+    if args.zca:
+        ref = read_f32(args.ref_emb).astype(np.float64)
+        mu = ref.mean(axis=0)
+        cov = np.cov((ref - mu).T) + 1e-3 * np.eye(ref.shape[1])
+        ev, evec = np.linalg.eigh(cov)
+        W = evec @ np.diag(1.0 / np.sqrt(np.maximum(ev, 1e-12))) @ evec.T
+        emb_for_phase = {}
+        for t, e in term_emb.items():
+            z = (np.asarray(e, dtype=np.float64) - mu) @ W.T
+            emb_for_phase[t] = z / (np.linalg.norm(z) or 1.0)
+        print(f"ZCA no embedding: ref={args.ref_emb} n={ref.shape[0]} d={ref.shape[1]}")
+    term_phases = {t: phase_encode(P1, P2, e) for t, e in emb_for_phase.items()}
+    fhrr_rows = []
+    for total in [20, 50, 200]:
+        h1, h2 = multi_hop_fhrr(term_phases, rng, 0.0, total // 2)
+        fhrr_rows.append({"facts": total, "hop1": h1, "hop2": h2})
+        print(f"  {total:>3} fatos: 1-hop {h1:.3}  2-hop {h2:.3}")
+    for noise in [0.10, 0.20]:
+        h1, h2 = multi_hop_fhrr(term_phases, rng, noise)
+        fhrr_rows.append({"facts": 200, "noise": noise, "hop1": h1, "hop2": h2})
+        print(f"  ruído {noise:.0%}: 1-hop {h1:.3}  2-hop {h2:.3}")
+
+    print()
+    print("multi-hop binário (referência, cleanup entre saltos, ruído 0%):")
     hop_rows = []
     for total in [20, 50, 200]:
         h1, h2 = multi_hop(term_bits, rng, 0.0, total // 2)
@@ -299,7 +389,8 @@ def main() -> int:
                     {"bundle": b, "recall1": h1, "recallB": hb, "recall10": h10}
                     for b, h1, hb, h10 in cap_rows
                 ],
-                "multi_hop": hop_rows,
+                "multi_hop_binary": hop_rows,
+                "multi_hop_fhrr": fhrr_rows,
             },
             indent=2,
         )

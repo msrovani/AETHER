@@ -461,10 +461,11 @@ com o banco monolítico de 100k acima da capacidade E1B; a borda semântica aind
   de variantes `data/bg0_pairs.tsv`: **1/15 recall@1 (0,067)** vs **11/15
   (0,733)** do doador. O hash não tem vizinhança semântica; o doador tem, mas é
   **anisotrópico** (par não relacionado ~0,73) e falha em typos de 1 caractere
-  sem whitening/limiar calibrado. **ZCA completo** ajustado nos 205 fatos do
-  corpus de referência também não separa: margens gato +0,1365→+0,1372 ·
-  gata +0,1270→+0,1200 · felino +0,2227→+0,2126 · gat −0,0623→−0,0518. A
-  anisotropia não é o gargalo nessas margens. Com **pares de palavras puras**
+  sem whitening/limiar calibrado. **ZCA** com referência suficiente (100k
+  embeddings) melhora as margens: gato +0,1365→**+0,2275** · gata
+  +0,1270→**+0,2425** · felino +0,2227→**+0,4365**; o typo de 1 caractere piora
+  (−0,0623→−0,1089). Com o corpus de 205 fatos o ZCA era rank-deficiente e não
+  separava. Com **pares de palavras puras**
   (sem a tripla serializada) o doador separa bem: **AUC 0,937**, margem mediana
   +0,121, limiar 0 com 0 falso-aceite e 0 falso-recusa. **Instrução de consulta
   piora** (AUC 0,918, margem 0,069) → NO-GO. Lição: o problema era embedar a
