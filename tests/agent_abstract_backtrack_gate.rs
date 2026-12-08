@@ -13,9 +13,10 @@
 #![cfg(feature = "agent")]
 
 use aether_engine::agent::{
-    Abstraction, DegradationMode, ExpertId, JointOutcome, JointUnknown, Reconstruct,
-    VerticalDecision, VerticalSession, Witness, MAX_ABSTRACTIONS,
+    Abstraction, AnswerContract, Claim, DegradationMode, Eps, ExpertId, JointOutcome, JointUnknown,
+    Reconstruct, VariableKey, VerticalDecision, VerticalSession, Witness, MAX_ABSTRACTIONS,
 };
+use aether_engine::core::certificate::Provenance;
 use aether_engine::core::iso_transfer::{transfer, IsoOutcome, IsoReject, MacroSignature};
 use aether_engine::core::law_acceptance::{LawCandidate, LawReject};
 use aether_engine::core::logic_pipeline::Clause3;
@@ -170,6 +171,66 @@ fn determinismo_bit_a_bit() {
         if let JointOutcome::Sat { digest: db, .. } = b {
             assert_eq!(da, db);
         }
+    }
+}
+
+#[test]
+fn contrato_de_resposta_liga_ao_testemunho() {
+    let q: Vec<Clause3> = Vec::new();
+    let mut s = VerticalSession::new();
+    s.push(Abstraction::new(1, vec![unit(0, 1)])).unwrap();
+    let key = VariableKey::new(vec![("a".into(), "b".into())]);
+    let claim = |subj: &str, rel: &str, v: &str| {
+        Claim::new(
+            subj,
+            rel,
+            v,
+            0.9,
+            96,
+            ExpertId::Memory,
+            Provenance::Inferred,
+        )
+    };
+
+    // Contrato satisfeito -> Certified (sem testemunha: autoridade 96).
+    let c = AnswerContract::new(vec![claim("a", "b", "1")], ("z".into(), "w".into()));
+    match s.decide_contract(&q, &key, &c, &Eps::discrete(), &[]) {
+        VerticalDecision::Certified { authority, .. } => assert_eq!(authority, 96),
+        other => panic!("esperado Certified, veio {other:?}"),
+    }
+
+    // O alvo já está no testemunho -> abstração vácua.
+    let c = AnswerContract::new(vec![claim("a", "b", "1")], ("a".into(), "b".into()));
+    assert!(matches!(
+        s.decide_contract(&q, &key, &c, &Eps::discrete(), &[]),
+        VerticalDecision::Vacuous { .. }
+    ));
+
+    // Exigência sem contraparte -> Propose cirúrgico.
+    let c = AnswerContract::new(vec![claim("x", "y", "1")], ("z".into(), "w".into()));
+    match s.decide_contract(&q, &key, &c, &Eps::discrete(), &[]) {
+        VerticalDecision::Propose { missing, .. } => assert_eq!(missing, vec!["x|y".to_string()]),
+        other => panic!("esperado Propose, veio {other:?}"),
+    }
+
+    // Valor incompatível -> Abstain.
+    let c = AnswerContract::new(vec![claim("a", "b", "0")], ("z".into(), "w".into()));
+    assert!(matches!(
+        s.decide_contract(&q, &key, &c, &Eps::discrete(), &[]),
+        VerticalDecision::Abstain {
+            reason: "wrong_claim"
+        }
+    ));
+
+    // Duas cadeias disjuntas -> 128.
+    let ws = [
+        Witness::probe("s", "r"),
+        Witness::inference(ExpertId::Logic, 7, "s", "r"),
+    ];
+    let c = AnswerContract::new(vec![claim("a", "b", "1")], ("z".into(), "w".into()));
+    match s.decide_contract(&q, &key, &c, &Eps::discrete(), &ws) {
+        VerticalDecision::Certified { authority, .. } => assert_eq!(authority, 128),
+        other => panic!("esperado Certified 128, veio {other:?}"),
     }
 }
 

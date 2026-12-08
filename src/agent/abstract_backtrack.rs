@@ -18,10 +18,13 @@
 //! futura: esta v0 opera no nível do núcleo lógico.
 
 use crate::agent::abd::{AbdReason, ABD_PROBE_AUTH_CAP};
+use crate::agent::answer_contract::{reconstruct, AnswerContract, Eps, ReconstructClaim};
 use crate::agent::degradation::{DegradationLatch, DegradationSignal, Mode};
 use crate::agent::provenance::{corroborate, Witness};
 use crate::agent::tool::AUTHORITY_QUARANTINE;
+use crate::agent::{Claim, ExpertId};
 use crate::core::canonical::CanonicalHasher;
+use crate::core::certificate::Provenance;
 use crate::core::logic_pipeline::Clause3;
 
 /// Profundidade máxima da escalada.
@@ -258,6 +261,59 @@ impl VerticalSession {
         }
     }
 
+    /// Decide combinando a conjunção com o contrato de resposta (L1).
+    ///
+    /// O testemunho (atribuição sobre variáveis-base) é projetado em claims por
+    /// [`VariableKey`] e comparado ao [`AnswerContract`] com `ε` tipado.
+    pub fn decide_contract(
+        &mut self,
+        q: &[Clause3],
+        key: &VariableKey,
+        contract: &AnswerContract,
+        eps: &Eps,
+        witnesses: &[Witness],
+    ) -> VerticalDecision {
+        let base = if witnesses.is_empty() {
+            AUTHORITY_QUARANTINE
+        } else {
+            ABD_PROBE_AUTH_CAP
+        };
+        let authority = corroborate(base, witnesses).authority;
+        match self.joint(q) {
+            JointOutcome::Sat { witness, digest } => {
+                let claims = key.project(&witness);
+                match reconstruct(contract, &claims, eps) {
+                    ReconstructClaim::Ok => VerticalDecision::Certified {
+                        witness,
+                        authority,
+                        digest,
+                    },
+                    ReconstructClaim::Under(missing) => {
+                        VerticalDecision::Propose { missing, authority }
+                    }
+                    ReconstructClaim::Over => VerticalDecision::Vacuous { authority },
+                    ReconstructClaim::Wrong(_) => VerticalDecision::Abstain {
+                        reason: "wrong_claim",
+                    },
+                }
+            }
+            JointOutcome::Unsat { core } => {
+                self.latch
+                    .observe(DegradationSignal::SustainedContradiction);
+                VerticalDecision::Refine { core, authority }
+            }
+            JointOutcome::Unknown(_) => {
+                self.latch.observe(DegradationSignal::LowCertificateGap);
+                let reason = if self.latch.mode() == Mode::Degraded {
+                    "latch"
+                } else {
+                    "unknown"
+                };
+                VerticalDecision::Abstain { reason }
+            }
+        }
+    }
+
     /// Decide o turno: conjunção, reconstrução, autoridade e latch.
     pub fn decide(&mut self, q: &[Clause3], witnesses: &[Witness]) -> VerticalDecision {
         let base = if witnesses.is_empty() {
@@ -292,6 +348,55 @@ impl VerticalSession {
                 VerticalDecision::Abstain { reason }
             }
         }
+    }
+}
+
+/// Mapeia cada variável-base a `(sujeito, relação)` e ao texto de verdade.
+///
+/// É o adaptador mínimo entre o testemunho do solver (`[i8]`) e as claims do
+/// contrato de resposta. O índice `j` do vetor é a variável `j` do espaço-base.
+#[derive(Clone, Debug)]
+pub struct VariableKey {
+    /// `(sujeito, relação)` por variável.
+    pub vars: Vec<(String, String)>,
+    /// Texto do valor quando a variável é verdadeira.
+    pub true_value: String,
+    /// Texto do valor quando a variável é falsa.
+    pub false_value: String,
+}
+
+impl VariableKey {
+    /// Chave com valores canônicos `"1"`/`"0"`.
+    pub fn new(vars: Vec<(String, String)>) -> Self {
+        Self {
+            vars,
+            true_value: "1".into(),
+            false_value: "0".into(),
+        }
+    }
+
+    /// Projeta o testemunho em claims (`Provenance::Inferred`, autoridade 120).
+    pub fn project(&self, w: &[i8]) -> Vec<Claim> {
+        self.vars
+            .iter()
+            .enumerate()
+            .map(|(j, (s, r))| {
+                let v = if w.get(j).copied().unwrap_or(1) > 0 {
+                    self.true_value.clone()
+                } else {
+                    self.false_value.clone()
+                };
+                Claim::new(
+                    s.clone(),
+                    r.clone(),
+                    v,
+                    1.0,
+                    ABD_PROBE_AUTH_CAP,
+                    ExpertId::Logic,
+                    Provenance::Inferred,
+                )
+            })
+            .collect()
     }
 }
 
@@ -336,7 +441,7 @@ fn n_vars_of(q: &[Clause3], abs: Option<&[Abstraction]>) -> usize {
 }
 
 /// Todas as cláusulas satisfeitas por `w`?
-fn satisfies(clauses: &[Clause3], w: &[i8]) -> bool {
+pub(crate) fn satisfies(clauses: &[Clause3], w: &[i8]) -> bool {
     clauses.iter().all(|c| {
         (0..c.len()).any(|idx| {
             let (v, s) = c.lit(idx);
@@ -357,7 +462,7 @@ fn digest_of(w: &[i8], k: usize) -> [u8; 32] {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Search {
+pub(crate) enum Search {
     Sat,
     Unsat,
     Unknown,
@@ -367,7 +472,7 @@ enum Search {
 ///
 /// `Unsat` só é devolvido quando a árvore inteira foi fechada; estourar o teto
 /// devolve `Unknown`. É a única fonte sound de impossibilidade desta v0.
-struct Dpll<'a> {
+pub(crate) struct Dpll<'a> {
     clauses: &'a [Clause3],
     assign: Vec<i8>,
     trail: Vec<usize>,
@@ -376,7 +481,7 @@ struct Dpll<'a> {
 }
 
 impl<'a> Dpll<'a> {
-    fn new(clauses: &'a [Clause3], n: usize, node_cap: usize) -> Self {
+    pub(crate) fn new(clauses: &'a [Clause3], n: usize, node_cap: usize) -> Self {
         Self {
             clauses,
             assign: vec![0; n],
@@ -467,7 +572,7 @@ impl<'a> Dpll<'a> {
         Search::Unsat
     }
 
-    fn solve(mut self) -> (Search, Vec<i8>, usize) {
+    pub(crate) fn solve(mut self) -> (Search, Vec<i8>, usize) {
         let r = self.search();
         let nodes = self.nodes;
         (r, self.assign, nodes)

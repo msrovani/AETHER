@@ -62,6 +62,7 @@ pub mod hitl;
 pub mod hitl_queue;
 pub mod identity;
 pub mod language;
+pub mod law_pruning;
 pub mod learner;
 pub mod llm;
 
@@ -119,8 +120,8 @@ pub use abd::{
     AbdDecision, AbdReason, AbdSession, ProbeRequest, ABD_MAX_PROBES_PER_TURN, ABD_PROBE_AUTH_CAP,
 };
 pub use abstract_backtrack::{
-    Abstraction, JointOutcome, JointUnknown, Reconstruct, VerticalDecision, VerticalSession,
-    JOINT_NODE_CAP, MAX_ABSTRACTIONS,
+    Abstraction, JointOutcome, JointUnknown, Reconstruct, VariableKey, VerticalDecision,
+    VerticalSession, JOINT_NODE_CAP, MAX_ABSTRACTIONS,
 };
 pub use answer_contract::{
     reconstruct as reconstruct_claim, AnswerContract, Eps, ReconstructClaim, ValueKind,
@@ -160,6 +161,9 @@ pub use identity::{chain_digest, claim_digest, group_digest, ClaimIndex};
 pub use language::{
     adapt_text, GoalSchema, LanguageCaps, LanguageError, LanguageParseTool, LanguagePort,
     ParserPort, Style, Style as LanguageStyle,
+};
+pub use law_pruning::{
+    measure_family, LawLibrary, LawStat, PruneReport, LAW_NODE_CAP, LAW_SUPPORT_MIN,
 };
 pub use learner::{EpisodeRecord, Learner};
 pub use linucb::{goal_features, linucb_enabled, ContextualTools, LinUcb, LINUCB_DIM};

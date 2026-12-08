@@ -5,6 +5,30 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.6.13] - 2026-12-08 (lei que poda a busca: restrição implicada)
+
+### Adicionado
+
+- **`src/agent/law_pruning.rs`**: `LawLibrary`/`LawStat` (literais forçados por
+  failed-literal probing), **verificação por instância** (`F ∧ ¬lei` UNSAT)
+  antes de podar, filtro de suporte ≥ 90% e `LawCandidate::accept`; `PruneReport`
+  e `measure_family`.
+- `tests/agent_law_pruning_gate.rs`: família 3-SAT plantada com treino e
+  held-out.
+- `Dpll`/`satisfies` do `abstract_backtrack` expostos como `pub(crate)` para
+  reuso, sem mudar comportamento.
+
+### Medido
+
+- n=20, m=200, 5 treino / 5 held-out: nós de DPLL **57 → 33 (−42%)**,
+  resolvidas **5 → 5**, **0 respostas inconsistentes**, **19 leis**,
+  `held_out_err = 0,021`, `MDL = 249,3 < 320 bits` → **GO**.
+- m=100: a solução plantada não é única → 1 lei e 0 ganho (registrado).
+
+### Recusado por medição
+
+- Relaxação/CEGAR como lei que poda (3–5× mais nós que o DPLL direto).
+
 ## [0.6.12] - 2026-12-07 (contrato de resposta L1 + gate OOD do self-model)
 
 ### Adicionado

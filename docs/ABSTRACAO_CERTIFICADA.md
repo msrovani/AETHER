@@ -149,7 +149,27 @@ incerta), 5 (decide se "testemunho único" é literal).
 - Candidatos necessários por tarefa não caem ao longo do currículo ⇒ o núcleo
   filtra, mas não aprende.
 
-## 10. Implementado (v0, 2026-12-07)
+## 10. Lei que poda a busca (v0, 2026-12-07)
+
+Quatro desenhos foram avaliados: (A) relaxação/CEGAR, (B) modelo preditivo,
+(C) restrição implicada aprendida, (D) invariante linear do SINDy.
+**(A) foi rejeitado por medição** (3–5× mais nós); **(B)** não é sound sem bound;
+**(C)** foi implementado; **(D)** é o próximo passo natural.
+
+`src/agent/law_pruning.rs`:
+- descoberta por *failed literal probing* (mesmo mecanismo do presolve);
+- **verificação por instância** antes de usar (`F ∧ ¬lei` UNSAT) — sound mesmo
+  que a lei não seja universal;
+- durabilidade filtrada por suporte ≥ 90% e por
+  [`LawCandidate::accept`] (held-out < 0,04 + MDL duas partes).
+
+Medido numa família 3-SAT plantada (n=20, m=200, 5 treino / 5 held-out):
+nós de DPLL **57 → 33 (−42%)**, resolvidas **5 → 5**, **0 respostas
+inconsistentes**, **19 leis** aprendidas, `held_out_err = 0,021`,
+`MDL = 249,3 < 320 bits` → **GO**. Ressalva: a busca absoluta é pequena; a
+próxima medição é uma família mais difícil.
+
+## 11. Implementado (v0, 2026-12-07)
 
 `src/agent/abstract_backtrack.rs`, exportado por `aether_engine::agent`:
 
@@ -179,7 +199,7 @@ Limites declarados da v0: cláusulas só no espaço-base (sem auxiliares por
 abstração); ε discreto (sem tolerância numérica/fase); gerador de abstrações e
 métrica de compressão de currículo ainda não implementados.
 
-## 11. Referências
+## 12. Referências
 
 - Step-Back: arXiv:2310.06117 · CEGAR: Clarke et al. · CEGIS: síntese com verificador.
 - Library learning: DreamCoder; Stitch arXiv:2211.16605; LILO arXiv:2310.19791.
