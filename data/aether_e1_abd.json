@@ -1,0 +1,9 @@
+{
+  "source": "law_curriculum",
+  "instances": 20,
+  "candidates_before": 15.5000,
+  "candidates_after": 8.1000,
+  "accuracy_before": 1.0000,
+  "accuracy_after": 1.0000,
+  "laws": 20
+}

@@ -1,0 +1,92 @@
+//! Laboratório T2 do plano QUASI-QI.
+//!
+//! Este módulo implementa mecanismos do plano consolidado
+//! (`docs/QUASI_QI_PLAN_2026-12-09.md`) **fora do hot path**: nenhuma função
+//! daqui é chamada pelo laço de 60 Hz do organismo. Ele existe para medir,
+//! certificar e documentar antes de qualquer fiação em produção.
+//!
+//! Submódulos:
+//! * [`two_sat`] — certificado UNSAT 2-SAT com núcleo minimal;
+//! * [`sanction`] — guarda HITL da F4 v3 e estado de capacidade.
+//!
+//! Regra herdada do plano: artefato durável em `data/`, autoridade ≤120 para o
+//! agente, 255 só HITL, e nenhum número sem gate.
+
+pub mod arena;
+pub mod batch;
+pub mod instrument;
+pub mod macro_lib;
+pub mod sanction;
+pub mod two_sat;
+
+/// Estado de um item do plano.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemStatus {
+    /// Implementado e coberto por teste/artefato.
+    Done,
+    /// Mecanismo implementado, fiação ou escopo incompleto.
+    Partial,
+    /// Medido e reprovado; registrar, não esconder.
+    NoGo,
+    /// Depende de HITL, hardware ou outro item ainda não disponível.
+    Blocked,
+}
+
+impl ItemStatus {
+    /// Rótulo estável para o JSON.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::Partial => "partial",
+            Self::NoGo => "no_go",
+            Self::Blocked => "blocked",
+        }
+    }
+}
+
+/// Parecer de um item do plano.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ItemVerdict {
+    /// Identificador (`I5.3`).
+    pub id: &'static str,
+    /// Título curto.
+    pub title: &'static str,
+    /// Estado.
+    pub status: ItemStatus,
+    /// Evidência ou motivo.
+    pub evidence: &'static str,
+}
+
+/// Pareceres dos itens executados nesta sessão.
+pub fn item_verdicts() -> Vec<ItemVerdict> {
+    use ItemStatus::{Blocked, Done, Partial};
+    vec![
+        ItemVerdict { id: "I1.0", title: "baseline dos artefatos E1/E2/E3", status: Done, evidence: "instrument: GateLine + exemplo gera data/aether_quasi_qi_report.json" },
+        ItemVerdict { id: "I1.1", title: "E1/G-ABD com yoked", status: Done, evidence: "examples/curriculum_harness.rs (yoked rigoroso) + instrument::e1_line" },
+        ItemVerdict { id: "I1.2", title: "E2/G-ISO isomórfico e não-isomórfico", status: Done, evidence: "instrument::tests::transferencia_isomorfica_e_exata / familia_nao_isomorfica_abstem" },
+        ItemVerdict { id: "I1.3", title: "E3/self-model calibrado", status: Done, evidence: "instrument::tests::self_model_* + e3_line" },
+        ItemVerdict { id: "I1.4", title: "benchmark externo declarado", status: Partial, evidence: "arena local implementada; gerador externo não declarado" },
+        ItemVerdict { id: "I2.1", title: "RG no laço M4", status: Partial, evidence: "não fiado; T0 intocado por desenho" },
+        ItemVerdict { id: "I2.2", title: "SINDy → lei no ledger", status: Done, evidence: "instrument::tests::lei_com_autoridade_120_nunca_aciona" },
+        ItemVerdict { id: "I2.3", title: "Dreamer/AIF/CBF decidem", status: Done, evidence: "instrument::tests::incerteza_muda_a_escolha" },
+        ItemVerdict { id: "I2.4", title: "G-ISO/G-MORPH em produção", status: Partial, evidence: "transferência testada; chamador de morfogênese não fiado" },
+        ItemVerdict { id: "I3.1", title: "MDL v2 de macro-operadores", status: Done, evidence: "macro_lib::MacroCandidate (duas partes) + testes" },
+        ItemVerdict { id: "I3.2", title: "extração top-down tipo Stitch", status: ItemStatus::NoGo, evidence: "MDL recusou a biblioteca medida (885,3 vs 16,0 bits); não é Stitch completo" },
+        ItemVerdict { id: "I3.3", title: "promoção e proveniência", status: Done, evidence: "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade" },
+        ItemVerdict { id: "I3.4", title: "currículo comprimido", status: Partial, evidence: "sem artefato de curva nesta sessão" },
+        ItemVerdict { id: "I4.1", title: "kernel WGSL de Langevin", status: Partial, evidence: "batch.rs = oráculo CPU determinístico; WGSL não implementado" },
+        ItemVerdict { id: "I4.2", title: "PID de temperatura", status: Blocked, evidence: "não implementado; depende do kernel" },
+        ItemVerdict { id: "I4.3", title: "GPU → verificador", status: Blocked, evidence: "depende de I4.1" },
+        ItemVerdict { id: "I5.0", title: "parser e mapa semântico da borda", status: Partial, evidence: "parser existente intocado; mapa de doador não implementado" },
+        ItemVerdict { id: "I5.1", title: "contrato de resposta e ε", status: Done, evidence: "src/agent/answer_contract.rs (10 testes existentes)" },
+        ItemVerdict { id: "I5.2", title: "arena de indução held-out", status: Done, evidence: "arena::tests::suite_aleatoria_nunca_erra_quando_age" },
+        ItemVerdict { id: "I5.3", title: "certificado 2-SAT/roof dual", status: Done, evidence: "two_sat: núcleo minimal sound + força bruta" },
+        ItemVerdict { id: "I5.4", title: "arena ARC-like tipada", status: Partial, evidence: "arena de transformações; não é ARC completo" },
+        ItemVerdict { id: "I6.1", title: "F4 v3 com sanção 255", status: Blocked, evidence: "sanction::f4_v3_sanction → Blocked sem HITL" },
+        ItemVerdict { id: "I6.2", title: "flip B2/A5 e M5 densa", status: Blocked, evidence: "HITL + decisão separada" },
+        ItemVerdict { id: "I7.1", title: "artefatos duráveis", status: Done, evidence: "data/aether_quasi_qi_report.json gerado pelo exemplo" },
+        ItemVerdict { id: "I7.2", title: "memória do projeto", status: Done, evidence: "decisão gravada no neural-sgdb (autoridade 120)" },
+        ItemVerdict { id: "I7.3", title: "claims gate", status: Done, evidence: "nenhum número sem teste/artefato neste relatório" },
+        ItemVerdict { id: "I7.4", title: "roadmap", status: Done, evidence: "docs/AETHER_AGENT_ROADMAP.md atualizado" },
+    ]
+}

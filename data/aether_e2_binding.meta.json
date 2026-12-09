@@ -1,0 +1,12 @@
+{
+    "schema":  "aether.artifact.meta/1",
+    "artifact":  "aether_e2_binding.json",
+    "sha256":  "34d3d664e7914a95218982cc53e07de4c74dbe04247553290c08ea855744b1a8",
+    "source":  "target/aether_e2_binding.json",
+    "date":  "2026-12-09",
+    "host":  "ROCKY",
+    "baseline":  "0.6.20",
+    "head":  "e9cf58e",
+    "authority":  120,
+    "note":  "proxy de instrumento; ver docs/QUASI_QI_PLAN_2026-12-09.md"
+}

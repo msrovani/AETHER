@@ -1,0 +1,469 @@
+//! Biblioteca de abstrações macro com MDL de duas partes (T3 do plano).
+//!
+//! Uma lei unitária custa `16` bits (índice + sinal). Uma **macro** é uma
+//! definição reutilizável: paga uma vez `32` bits de cabeçalho de definição mais
+//! `24` bits por termo, e depois `8` bits por uso. Com `u` usos de uma macro de
+//! `k` termos, o MDL compara
+//!
+//! ```text
+//! macro: 32 (header) + 32 (def) + 24·k + 8·u
+//! plano: 16·k·u
+//! ```
+//!
+//! e aceita quando a macro é menor **e** o erro held-out fica abaixo de `0,04`.
+//! Nada aqui promove autoridade: o resultado é evidência para `cite`/`propose`,
+//! nunca `act` (que exige autoridade ≥128 e suporte ≥0,5).
+
+use crate::agent::abstract_backtrack::{satisfies, Dpll, LinearInvariant, Search};
+use crate::agent::law_pruning::{discover_invariants, invariant_verified_on};
+use crate::core::logic_pipeline::Clause3;
+
+/// Linguagem de descrição versionada do MDL macro.
+pub const MACRO_DESCRIPTION_LANGUAGE: &str = "aether-macro-desc/1";
+/// Cabeçalho do artefato de biblioteca.
+pub const MACRO_HEADER_BITS: f64 = 32.0;
+/// Custo fixo de uma definição (id + rhs).
+pub const MACRO_DEF_BITS: f64 = 32.0;
+/// Custo por termo de uma definição (índice 8 + coeficiente 16).
+pub const MACRO_TERM_BITS: f64 = 24.0;
+/// Custo por uso de uma macro já definida.
+pub const MACRO_USE_BITS: f64 = 8.0;
+/// Custo de uma lei unitária plana (índice 8 + sinal 8).
+pub const FLAT_LAW_BITS: f64 = 16.0;
+/// Erro held-out máximo para aceitar a biblioteca.
+pub const MACRO_HELD_OUT_MAX_ERR: f64 = 0.04;
+
+/// Por que a biblioteca foi recusada.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MacroReject {
+    /// Held-out acima do teto.
+    HeldOut,
+    /// A descrição macro não é menor que a plana.
+    Mdl,
+    /// Entrada não finita.
+    NonFinite,
+}
+
+/// Metrologia de uma biblioteca de macros.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MacroCandidate {
+    /// Erro em episódios não usados no aprendizado.
+    pub held_out_err: f64,
+    /// Macros na biblioteca.
+    pub macros: u32,
+    /// Termos somados em todas as macros.
+    pub terms: u32,
+    /// Usos totais das macros em instâncias held-out.
+    pub uses: u32,
+    /// Fração de nós restantes após a poda.
+    pub residual: f64,
+    /// Episódios de treino.
+    pub samples: u32,
+}
+
+impl MacroCandidate {
+    /// Bits do modelo macro.
+    pub fn model_bits(&self) -> f64 {
+        MACRO_HEADER_BITS
+            + f64::from(self.macros) * MACRO_DEF_BITS
+            + f64::from(self.terms) * MACRO_TERM_BITS
+    }
+
+    /// Bits do resíduo na escala dos dados brutos.
+    pub fn residual_bits(&self) -> f64 {
+        self.residual.clamp(0.0, 1.0) * self.raw_bits()
+    }
+
+    /// Bits dos episódios brutos substituídos.
+    pub fn raw_bits(&self) -> f64 {
+        f64::from(self.samples) * 2.0 * 32.0
+    }
+
+    /// Comprimento total em duas partes.
+    pub fn mdl_bits(&self) -> f64 {
+        self.model_bits() + self.residual_bits()
+    }
+
+    /// Custo equivalente em leis unitárias planas.
+    pub fn flat_bits(&self) -> f64 {
+        f64::from(self.uses) * FLAT_LAW_BITS
+    }
+
+    /// As duas condições estão satisfeitas?
+    pub fn accept(&self) -> Result<(), MacroReject> {
+        if !(self.held_out_err.is_finite()
+            && self.residual.is_finite()
+            && (0.0..=1.0).contains(&self.residual))
+        {
+            return Err(MacroReject::NonFinite);
+        }
+        if self.held_out_err < 0.0 || self.held_out_err >= MACRO_HELD_OUT_MAX_ERR {
+            return Err(MacroReject::HeldOut);
+        }
+        if self.mdl_bits() >= self.flat_bits() {
+            return Err(MacroReject::Mdl);
+        }
+        Ok(())
+    }
+}
+
+/// Uma macro aprendida: invariante linear + suporte observado.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MacroLaw {
+    /// Invariante `Σ c_i x_i = rhs`.
+    pub invariant: LinearInvariant,
+    /// Testemunhos que a sustentaram.
+    pub support: u32,
+}
+
+/// Biblioteca de macros.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MacroLibrary {
+    laws: Vec<MacroLaw>,
+}
+
+impl MacroLibrary {
+    /// Biblioteca vazia.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Aprende invariantes recorrentes nos testemunhos.
+    pub fn learn(witnesses: &[Vec<i8>], max_terms: usize) -> Self {
+        let support = witnesses.len() as u32;
+        let laws = discover_invariants(witnesses, max_terms)
+            .into_iter()
+            .map(|invariant| MacroLaw { invariant, support })
+            .collect();
+        Self { laws }
+    }
+
+    /// Macros correntes.
+    pub fn laws(&self) -> &[MacroLaw] {
+        &self.laws
+    }
+
+    /// Número de macros.
+    pub fn len(&self) -> usize {
+        self.laws.len()
+    }
+
+    /// Biblioteca vazia?
+    pub fn is_empty(&self) -> bool {
+        self.laws.is_empty()
+    }
+
+    /// Termos somados em todas as macros.
+    pub fn terms(&self) -> u32 {
+        self.laws
+            .iter()
+            .map(|l| l.invariant.terms.len() as u32)
+            .sum()
+    }
+
+    /// Bits da descrição (sem usos).
+    pub fn definition_bits(&self) -> f64 {
+        MACRO_HEADER_BITS
+            + self.laws.len() as f64 * MACRO_DEF_BITS
+            + f64::from(self.terms()) * MACRO_TERM_BITS
+    }
+
+    /// Macros verificadas **nesta** instância (`F ⇒ inv` por enumeração sound).
+    pub fn verified_on(
+        &self,
+        clauses: &[Clause3],
+        n: usize,
+        node_cap: usize,
+    ) -> Vec<LinearInvariant> {
+        self.laws
+            .iter()
+            .map(|l| &l.invariant)
+            .filter(|inv| invariant_verified_on(inv, clauses, n, node_cap))
+            .cloned()
+            .collect()
+    }
+}
+
+/// Resultado da medição de uma biblioteca num currículo.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MacroReport {
+    /// Macros na biblioteca.
+    pub macros: usize,
+    /// Termos somados.
+    pub terms: usize,
+    /// Aplicações verificadas.
+    pub verified: usize,
+    /// Nós sem a biblioteca.
+    pub nodes_before: usize,
+    /// Nós com a biblioteca.
+    pub nodes_after: usize,
+    /// Resolvidas sem a biblioteca.
+    pub solved_before: usize,
+    /// Resolvidas com a biblioteca.
+    pub solved_after: usize,
+    /// Respostas inconsistentes (tem de ser 0).
+    pub unsound: usize,
+    /// Metrologia MDL.
+    pub candidate: MacroCandidate,
+    /// O MDL aceitou?
+    pub accepted: bool,
+}
+
+fn witness_of(q: &[Clause3], n: usize, node_cap: usize) -> Option<Vec<i8>> {
+    let (r, w, _) = Dpll::new(q, n, node_cap).solve();
+    if r == Search::Sat {
+        Some(w)
+    } else {
+        None
+    }
+}
+
+/// Aprende macro-invariantes na partição de treino e mede na held-out.
+pub fn measure_macro_library(
+    instances: &[Vec<Clause3>],
+    n: usize,
+    train: usize,
+    node_cap: usize,
+    max_terms: usize,
+) -> MacroReport {
+    assert!(train < instances.len(), "precisa de treino e held-out");
+    let witnesses: Vec<Vec<i8>> = instances[..train]
+        .iter()
+        .filter_map(|q| witness_of(q, n, node_cap))
+        .collect();
+    let lib = MacroLibrary::learn(&witnesses, max_terms);
+
+    let mut rep = MacroReport {
+        macros: lib.len(),
+        terms: lib.terms() as usize,
+        verified: 0,
+        nodes_before: 0,
+        nodes_after: 0,
+        solved_before: 0,
+        solved_after: 0,
+        unsound: 0,
+        candidate: MacroCandidate {
+            held_out_err: 0.0,
+            macros: lib.len() as u32,
+            terms: lib.terms(),
+            uses: 0,
+            residual: 1.0,
+            samples: train as u32,
+        },
+        accepted: false,
+    };
+
+    for q in &instances[train..] {
+        let (r0, _, n0) = Dpll::new(q, n, node_cap).solve();
+        rep.nodes_before += n0;
+        rep.solved_before += usize::from(r0 == Search::Sat);
+
+        let verified = lib.verified_on(q, n, node_cap);
+        rep.verified += verified.len();
+        rep.candidate.uses += verified.len() as u32;
+        let (r1, w1, n1) = Dpll::new(q, n, node_cap).with_invariants(&verified).solve();
+        rep.nodes_after += n1;
+        rep.solved_after += usize::from(r1 == Search::Sat);
+
+        if r1 == Search::Sat && !satisfies(q, &w1) {
+            rep.unsound += 1;
+        }
+        if (r0 == Search::Sat && r1 == Search::Unsat) || (r0 == Search::Unsat && r1 == Search::Sat)
+        {
+            rep.unsound += 1;
+        }
+    }
+
+    let checks = (lib.len() * (instances.len() - train)).max(1);
+    let bad = checks.saturating_sub(rep.verified);
+    rep.candidate.held_out_err = bad as f64 / checks as f64;
+    rep.candidate.residual = if rep.nodes_before == 0 {
+        1.0
+    } else {
+        (rep.nodes_after as f64 / rep.nodes_before as f64).clamp(0.0, 1.0)
+    };
+    rep.accepted = rep.candidate.accept().is_ok();
+    rep
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unit(v: usize, s: i8) -> Clause3 {
+        Clause3::new2(v, s, v, s)
+    }
+
+    fn rng(seed: u64) -> impl FnMut() -> u64 {
+        let mut x = seed | 1;
+        move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        }
+    }
+
+    /// Família em que todo testemunho tem `x0=1` e `x1=0` (invariante x0+x1=1).
+    fn planted_family(n: usize, m: usize, count: usize, seed: u64) -> Vec<Vec<Clause3>> {
+        let star: Vec<i8> = (0..n)
+            .map(|v| match v {
+                0 => 1,
+                1 => -1,
+                _ => {
+                    if v % 2 == 0 {
+                        1
+                    } else {
+                        -1
+                    }
+                }
+            })
+            .collect();
+        let mut next = rng(seed);
+        (0..count)
+            .map(|_| {
+                let mut q = vec![unit(0, 1), unit(1, -1)];
+                while q.len() < m {
+                    let a = (next() as usize) % n;
+                    let b = (next() as usize) % n;
+                    let c = (next() as usize) % n;
+                    let sa = if next() & 1 == 1 { 1 } else { -1 };
+                    let sb = if next() & 1 == 1 { 1 } else { -1 };
+                    let sc = if next() & 1 == 1 { 1 } else { -1 };
+                    let clause = Clause3::new3(a, sa, b, sb, c, sc);
+                    if clause.satisfied(&star) {
+                        q.push(clause);
+                    }
+                }
+                q
+            })
+            .collect()
+    }
+
+    #[test]
+    fn aprende_invariante_recorrente() {
+        let fam = planted_family(8, 20, 6, 0xA11CE);
+        let witnesses: Vec<Vec<i8>> = fam
+            .iter()
+            .map(|q| witness_of(q, 8, 20_000).expect("família SAT"))
+            .collect();
+        let lib = MacroLibrary::learn(&witnesses, 2);
+        assert!(
+            lib.laws()
+                .iter()
+                .any(|l| l.invariant.terms.contains(&(0, 1))
+                    && l.invariant.terms.contains(&(1, 1))),
+            "x0+x1=1 tem de ser descoberto"
+        );
+    }
+
+    #[test]
+    fn sem_recorrencia_biblioteca_nao_inventa() {
+        let witnesses = vec![vec![1i8, -1, 1, -1], vec![-1, 1, -1, 1]];
+        let lib = MacroLibrary::learn(&witnesses, 2);
+        // Nenhum invariante pode valer para os dois testemunhos opostos.
+        for law in lib.laws() {
+            assert_eq!(law.support, 2);
+        }
+        assert!(lib.terms() <= 8);
+    }
+
+    #[test]
+    fn mdl_aceita_com_muitos_usos_e_recusa_com_poucos() {
+        let base = MacroCandidate {
+            held_out_err: 0.0,
+            macros: 1,
+            terms: 2,
+            uses: 100,
+            residual: 0.5,
+            samples: 10,
+        };
+        assert_eq!(base.accept(), Ok(()));
+        let few = MacroCandidate { uses: 2, ..base };
+        assert_eq!(few.accept(), Err(MacroReject::Mdl));
+    }
+
+    #[test]
+    fn held_out_acima_do_teto_recusa() {
+        let c = MacroCandidate {
+            held_out_err: MACRO_HELD_OUT_MAX_ERR,
+            macros: 1,
+            terms: 2,
+            uses: 100,
+            residual: 0.5,
+            samples: 10,
+        };
+        assert_eq!(c.accept(), Err(MacroReject::HeldOut));
+    }
+
+    #[test]
+    fn entrada_nao_finita_recusa() {
+        let c = MacroCandidate {
+            held_out_err: f64::NAN,
+            macros: 1,
+            terms: 2,
+            uses: 100,
+            residual: 0.5,
+            samples: 10,
+        };
+        assert_eq!(c.accept(), Err(MacroReject::NonFinite));
+    }
+
+    #[test]
+    fn mede_familia_plantada_sem_resposta_inconsistente() {
+        let fam = planted_family(8, 24, 12, 0xB0B);
+        let rep = measure_macro_library(&fam, 8, 6, 20_000, 2);
+        assert!(rep.macros > 0, "deve aprender ao menos uma macro");
+        assert_eq!(rep.unsound, 0, "invariante verificado não pode ser unsound");
+        assert!(rep.verified > 0, "a macro deve verificar na held-out");
+    }
+
+    #[test]
+    fn verificacao_por_instancia_rejeita_nao_implicado() {
+        // A instância força x0=1 e x1=-1; x0+x1=1 vale, x0+x2=1 não é implicado.
+        let q = [unit(0, 1), unit(1, -1), Clause3::new2(2, 1, 2, -1)];
+        let good = LinearInvariant {
+            terms: vec![(0, 1), (1, 1)],
+            rhs: 1,
+        };
+        let bad = LinearInvariant {
+            terms: vec![(0, 1), (2, 1)],
+            rhs: 1,
+        };
+        assert!(invariant_verified_on(&good, &q, 3, 20_000));
+        assert!(!invariant_verified_on(&bad, &q, 3, 20_000));
+    }
+
+    #[test]
+    fn yoked_permutado_nao_verifica() {
+        let fam = planted_family(8, 24, 8, 0xC0FFEE);
+        let witnesses: Vec<Vec<i8>> = fam
+            .iter()
+            .map(|q| witness_of(q, 8, 20_000).expect("família SAT"))
+            .collect();
+        let lib = MacroLibrary::learn(&witnesses, 2);
+        let q = &fam[0];
+        let real = lib.verified_on(q, 8, 20_000).len();
+        // Mesmo número de macros, termos permutados: conhecimento irrelevante.
+        let yoked = MacroLibrary {
+            laws: lib
+                .laws()
+                .iter()
+                .map(|l| MacroLaw {
+                    invariant: LinearInvariant {
+                        terms: l
+                            .invariant
+                            .terms
+                            .iter()
+                            .map(|&(v, c)| ((v + 3) % 8, c))
+                            .collect(),
+                        rhs: l.invariant.rhs,
+                    },
+                    support: l.support,
+                })
+                .collect(),
+        };
+        let fake = yoked.verified_on(q, 8, 20_000).len();
+        assert!(fake <= real, "yoked não pode verificar mais que o real");
+    }
+}

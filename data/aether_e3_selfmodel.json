@@ -1,0 +1,7 @@
+{
+  "source": "self_model_policy",
+  "ece": 0.0485,
+  "regret": 8.40,
+  "regret_fixed": 240.00,
+  "go": true
+}

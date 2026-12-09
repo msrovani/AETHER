@@ -1,0 +1,478 @@
+//! Arena de indução ARC-like com abstenção (T5.4 do plano).
+//!
+//! Tarefas de grade pequenas: o sistema vê pares de exemplo de uma transformação
+//! (espelho, rotação, troca de cor), induz o programa e só responde quando o
+//! conjunto de candidatos é **único** e passa na validação. Caso contrário,
+//! abstém-se com motivo tipado. A regra é a do núcleo: agir só com critério
+//! verificável; sem ele, `Abstain`.
+//!
+//! Isto é o *harness* da arena, não o transdutor do núcleo: nenhuma grade entra
+//! no T0 nem em `phase_language`.
+
+/// Grade pequena de cores `u8`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Grid {
+    /// Largura.
+    pub w: usize,
+    /// Altura.
+    pub h: usize,
+    /// Células em ordem de linha.
+    pub cells: Vec<u8>,
+}
+
+impl Grid {
+    /// Grade `w × h` preenchida com `fill`.
+    pub fn new(w: usize, h: usize, fill: u8) -> Self {
+        Self {
+            w,
+            h,
+            cells: vec![fill; w * h],
+        }
+    }
+
+    /// Constrói a partir de linhas (todas do mesmo tamanho).
+    pub fn from_rows(rows: &[&[u8]]) -> Self {
+        let h = rows.len();
+        let w = rows.first().map_or(0, |r| r.len());
+        let mut cells = Vec::with_capacity(w * h);
+        for r in rows {
+            assert_eq!(r.len(), w, "linhas de tamanhos diferentes");
+            cells.extend_from_slice(r);
+        }
+        Self { w, h, cells }
+    }
+
+    /// Leitura `(x, y)`; `None` fora dos limites.
+    pub fn get(&self, x: usize, y: usize) -> Option<u8> {
+        if x < self.w && y < self.h {
+            Some(self.cells[y * self.w + x])
+        } else {
+            None
+        }
+    }
+
+    /// Escrita `(x, y)`; ignorada fora dos limites.
+    pub fn set(&mut self, x: usize, y: usize, v: u8) {
+        if x < self.w && y < self.h {
+            self.cells[y * self.w + x] = v;
+        }
+    }
+
+    /// Mesma forma?
+    pub fn same_shape(&self, other: &Self) -> bool {
+        self.w == other.w && self.h == other.h
+    }
+
+    /// Espelho horizontal (inverte colunas).
+    pub fn hflip(&self) -> Self {
+        let mut out = Self::new(self.w, self.h, 0);
+        for y in 0..self.h {
+            let row = &self.cells[y * self.w..(y + 1) * self.w];
+            for (x, &v) in row.iter().rev().enumerate() {
+                out.set(x, y, v);
+            }
+        }
+        out
+    }
+
+    /// Espelho vertical (inverte linhas).
+    pub fn vflip(&self) -> Self {
+        let mut out = Self::new(self.w, self.h, 0);
+        if self.w == 0 {
+            return out;
+        }
+        for (y, row) in self.cells.chunks(self.w).rev().enumerate() {
+            for (x, &v) in row.iter().enumerate() {
+                out.set(x, y, v);
+            }
+        }
+        out
+    }
+
+    /// Rotação de 90° no sentido horário (troca largura e altura).
+    pub fn rot90(&self) -> Self {
+        let mut out = Self::new(self.h, self.w, 0);
+        for y in 0..self.h {
+            let row = &self.cells[y * self.w..(y + 1) * self.w];
+            for (x, &v) in row.iter().enumerate() {
+                out.set(self.h - 1 - y, x, v);
+            }
+        }
+        out
+    }
+
+    /// Rotação de 180°.
+    pub fn rot180(&self) -> Self {
+        self.hflip().vflip()
+    }
+
+    /// Troca as cores `a` e `b`.
+    pub fn color_swap(&self, a: u8, b: u8) -> Self {
+        let mut out = self.clone();
+        for c in &mut out.cells {
+            if *c == a {
+                *c = b;
+            } else if *c == b {
+                *c = a;
+            }
+        }
+        out
+    }
+}
+
+/// Um par entrada→saída.
+pub type Example = (Grid, Grid);
+
+/// Transformação candidata.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Transform {
+    /// Nenhuma mudança.
+    Identity,
+    /// Espelho horizontal.
+    HFlip,
+    /// Espelho vertical.
+    VFlip,
+    /// Rotação 90° horária.
+    Rot90,
+    /// Rotação 180°.
+    Rot180,
+    /// Troca de duas cores.
+    ColorSwap(u8, u8),
+}
+
+impl Transform {
+    /// Aplica a transformação.
+    pub fn apply(self, g: &Grid) -> Grid {
+        match self {
+            Self::Identity => g.clone(),
+            Self::HFlip => g.hflip(),
+            Self::VFlip => g.vflip(),
+            Self::Rot90 => g.rot90(),
+            Self::Rot180 => g.rot180(),
+            Self::ColorSwap(a, b) => g.color_swap(a, b),
+        }
+    }
+}
+
+/// Tarefa da arena: exemplos de treino, validação e teste.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Task {
+    /// Pares usados para induzir.
+    pub train: Vec<Example>,
+    /// Pares usados só para validar a hipótese única.
+    pub validation: Vec<Example>,
+    /// Entrada do teste e saída verdadeira.
+    pub test: Example,
+}
+
+/// Por que a arena se absteve.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AbstainReason {
+    /// Nenhum candidato consistente com o treino.
+    NoCandidate,
+    /// Mais de um candidato consistente (`n`).
+    Ambiguous(usize),
+    /// O candidato único falhou na validação.
+    ValidationFailed,
+}
+
+/// Resultado da indução.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Induction {
+    /// Hipótese única, validada; grade prevista.
+    Solved(Grid),
+    /// Sem critério suficiente.
+    Abstain(AbstainReason),
+}
+
+fn consistent(t: Transform, pairs: &[Example]) -> bool {
+    pairs.iter().all(|(i, o)| t.apply(i) == *o)
+}
+
+fn colors_in(task: &Task) -> Vec<u8> {
+    let mut cs: Vec<u8> = task
+        .train
+        .iter()
+        .flat_map(|(i, o)| i.cells.iter().chain(o.cells.iter()).copied())
+        .collect();
+    cs.sort_unstable();
+    cs.dedup();
+    cs
+}
+
+/// Espaço completo de hipóteses para a tarefa.
+pub fn candidate_space(task: &Task) -> Vec<Transform> {
+    let mut out = vec![
+        Transform::Identity,
+        Transform::HFlip,
+        Transform::VFlip,
+        Transform::Rot90,
+        Transform::Rot180,
+    ];
+    let cs = colors_in(task);
+    for (i, &a) in cs.iter().enumerate() {
+        for &b in cs.iter().skip(i + 1) {
+            out.push(Transform::ColorSwap(a, b));
+        }
+    }
+    out
+}
+
+/// Induz sobre um espaço explícito de hipóteses (útil para testes controlados).
+pub fn induce_over(task: &Task, space: &[Transform]) -> Induction {
+    let fitting: Vec<Transform> = space
+        .iter()
+        .copied()
+        .filter(|t| consistent(*t, &task.train))
+        .collect();
+    match fitting.len() {
+        0 => Induction::Abstain(AbstainReason::NoCandidate),
+        1 => {
+            let t = fitting[0];
+            if !consistent(t, &task.validation) {
+                return Induction::Abstain(AbstainReason::ValidationFailed);
+            }
+            Induction::Solved(t.apply(&task.test.0))
+        }
+        k => Induction::Abstain(AbstainReason::Ambiguous(k)),
+    }
+}
+
+/// Induz sobre o espaço completo.
+pub fn induce(task: &Task) -> Induction {
+    let space = candidate_space(task);
+    induce_over(task, &space)
+}
+
+/// Placar da arena.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ArenaReport {
+    /// Tarefas rodadas.
+    pub tasks: usize,
+    /// Respondidas.
+    pub solved: usize,
+    /// Respostas corretas.
+    pub correct: usize,
+    /// Respostas erradas (tem de ser 0).
+    pub wrong: usize,
+    /// Abstenções por ausência de candidato.
+    pub no_candidate: usize,
+    /// Abstenções por ambiguidade.
+    pub ambiguous: usize,
+    /// Abstenções por validação.
+    pub validation_failed: usize,
+}
+
+impl ArenaReport {
+    /// Fração de acerto entre as respondidas (`0` se nenhuma).
+    pub fn precision(&self) -> f64 {
+        if self.solved == 0 {
+            0.0
+        } else {
+            self.correct as f64 / self.solved as f64
+        }
+    }
+
+    /// Fração de tarefas respondidas.
+    pub fn coverage(&self) -> f64 {
+        if self.tasks == 0 {
+            0.0
+        } else {
+            self.solved as f64 / self.tasks as f64
+        }
+    }
+}
+
+/// Roda uma suíte e confere cada resposta contra a verdade do teste.
+pub fn run_suite(tasks: &[Task]) -> ArenaReport {
+    let mut rep = ArenaReport {
+        tasks: tasks.len(),
+        ..Default::default()
+    };
+    for task in tasks {
+        match induce(task) {
+            Induction::Solved(g) => {
+                rep.solved += 1;
+                if g == task.test.1 {
+                    rep.correct += 1;
+                } else {
+                    rep.wrong += 1;
+                }
+            }
+            Induction::Abstain(AbstainReason::NoCandidate) => rep.no_candidate += 1,
+            Induction::Abstain(AbstainReason::Ambiguous(_)) => rep.ambiguous += 1,
+            Induction::Abstain(AbstainReason::ValidationFailed) => rep.validation_failed += 1,
+        }
+    }
+    rep
+}
+
+fn rng(seed: u64) -> impl FnMut() -> u64 {
+    let mut x = seed | 1;
+    move || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x
+    }
+}
+
+fn random_grid(next: &mut impl FnMut() -> u64, w: usize, h: usize, colors: u8) -> Grid {
+    let mut g = Grid::new(w, h, 0);
+    for y in 0..h {
+        for x in 0..w {
+            g.set(x, y, (next() % u64::from(colors)) as u8);
+        }
+    }
+    g
+}
+
+/// Gera uma tarefa identificável para `t`, com treino, validação e teste.
+pub fn generate_task(seed: u64, t: Transform, w: usize, h: usize) -> Task {
+    let mut next = rng(seed);
+    let colors = 5u8;
+    let mut pairs = || {
+        let a = random_grid(&mut next, w, h, colors);
+        let b = t.apply(&a);
+        (a, b)
+    };
+    Task {
+        train: (0..3).map(|_| pairs()).collect(),
+        validation: (0..1).map(|_| pairs()).collect(),
+        test: pairs(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn g(rows: &[&[u8]]) -> Grid {
+        Grid::from_rows(rows)
+    }
+
+    #[test]
+    fn hflip_involui_e_troca_colunas() {
+        let a = g(&[&[1, 2, 3], &[4, 5, 6]]);
+        assert_eq!(a.hflip(), g(&[&[3, 2, 1], &[6, 5, 4]]));
+        assert_eq!(a.hflip().hflip(), a);
+    }
+
+    #[test]
+    fn vflip_involui_e_troca_linhas() {
+        let a = g(&[&[1, 2], &[3, 4], &[5, 6]]);
+        assert_eq!(a.vflip(), g(&[&[5, 6], &[3, 4], &[1, 2]]));
+        assert_eq!(a.vflip().vflip(), a);
+    }
+
+    #[test]
+    fn rot90_quatro_vezes_volta_ao_original() {
+        let a = g(&[&[1, 2, 3], &[4, 5, 6]]);
+        let r = a.rot90();
+        assert_eq!((r.w, r.h), (2, 3));
+        assert_eq!(r.rot90().rot90().rot90(), a);
+        assert_eq!(a.rot180(), a.rot90().rot90());
+    }
+
+    #[test]
+    fn color_swap_involui() {
+        let a = g(&[&[1, 2, 1], &[3, 2, 3]]);
+        assert_eq!(a.color_swap(1, 2), g(&[&[2, 1, 2], &[3, 1, 3]]));
+        assert_eq!(a.color_swap(1, 2).color_swap(1, 2), a);
+        assert_eq!(a.color_swap(4, 5), a);
+    }
+
+    #[test]
+    fn cada_transformacao_e_induzida_com_exemplos() {
+        for (i, t) in [
+            Transform::Identity,
+            Transform::HFlip,
+            Transform::VFlip,
+            Transform::Rot90,
+            Transform::Rot180,
+            Transform::ColorSwap(1, 3),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let task = generate_task(0x100 + i as u64, t, 6, 6);
+            assert_eq!(
+                induce(&task),
+                Induction::Solved(task.test.1.clone()),
+                "transformação {t:?} não foi induzida"
+            );
+        }
+    }
+
+    #[test]
+    fn ambiguidade_abstem_sem_agir() {
+        // Grade simétrica nos dois eixos: HFlip e VFlip produzem a mesma saída.
+        let sym = g(&[&[1, 2, 1], &[3, 4, 3], &[1, 2, 1]]);
+        let ex = (sym.clone(), sym.clone());
+        let task = Task {
+            train: vec![ex.clone(), ex.clone()],
+            validation: vec![ex],
+            test: (sym.clone(), sym),
+        };
+        match induce_over(&task, &[Transform::HFlip, Transform::VFlip]) {
+            Induction::Abstain(AbstainReason::Ambiguous(k)) => assert_eq!(k, 2),
+            other => panic!("esperava ambíguo, veio {other:?}"),
+        }
+    }
+
+    #[test]
+    fn exemplos_contraditorios_nao_tem_candidato() {
+        let a = g(&[&[1, 2], &[3, 4]]);
+        let task = Task {
+            train: vec![(a.clone(), a.hflip()), (a.clone(), a.vflip())],
+            validation: Vec::new(),
+            test: (a.clone(), a),
+        };
+        assert_eq!(
+            induce_over(&task, &[Transform::HFlip, Transform::VFlip]),
+            Induction::Abstain(AbstainReason::NoCandidate)
+        );
+    }
+
+    #[test]
+    fn validacao_rejeita_hipotese_unica_errada() {
+        let a = g(&[&[1, 2, 3], &[4, 5, 6]]);
+        let task = Task {
+            train: vec![(a.clone(), a.hflip())],
+            validation: vec![(a.clone(), a.vflip())],
+            test: (a.clone(), a),
+        };
+        assert_eq!(
+            induce_over(&task, &[Transform::HFlip]),
+            Induction::Abstain(AbstainReason::ValidationFailed)
+        );
+    }
+
+    #[test]
+    fn suite_aleatoria_nunca_erra_quando_age() {
+        let transforms = [
+            Transform::Identity,
+            Transform::HFlip,
+            Transform::VFlip,
+            Transform::Rot90,
+            Transform::Rot180,
+            Transform::ColorSwap(0, 2),
+        ];
+        let tasks: Vec<Task> = (0..60)
+            .map(|i| {
+                let t = transforms[i % transforms.len()];
+                generate_task(0xABC + i as u64, t, 5, 5)
+            })
+            .collect();
+        let rep = run_suite(&tasks);
+        assert_eq!(rep.wrong, 0, "a arena não pode agir errado");
+        assert_eq!(rep.correct, rep.solved);
+        assert!(rep.precision() == 1.0);
+    }
+
+    #[test]
+    fn deterministico() {
+        let task = generate_task(42, Transform::Rot90, 5, 5);
+        assert_eq!(induce(&task), induce(&task));
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "source": "law_transfer",
+  "permutation_exact": true,
+  "laws": 19,
+  "verified": 188,
+  "candidates_before": 163,
+  "candidates_after": 83,
+  "false_act": 0
+}

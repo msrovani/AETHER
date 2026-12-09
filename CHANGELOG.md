@@ -5,6 +5,25 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+### Adicionado
+
+- **Laboratório QUASI-QI** (`src/quasi_qi/`, `T2`): 2-SAT certificado com núcleo minimal,
+  guarda HITL da F4 v3, MDL de duas partes para macro-invariantes, arena de indução com
+  abstenção, linhas de gate E1/E2/E3 e oráculo CPU determinístico do kernel de Langevin em
+  lote. **53 testes novos**; `examples/quasi_qi_run.rs` grava
+  `data/aether_quasi_qi_report.json`.
+- **`docs/QUASI_QI_PLAN_2026-12-09.md`** (plano em fichas Tema/Item/Subitem) e
+  **`docs/QUASI_QI_EXECUCAO_2026-12-09.md`** (parecer por item e por teste).
+
+### Medido
+
+- **E1 0,3866** (probe release: 15,50 → 8,10), **E2 0,3538** (163 → 83, 0 falso-act),
+  **E3 ECE 0,0271** (arrependimento 8,4/42,6 vs 240,0 da política fixa).
+- Arena **120/120** corretas com **0 erro**; 2-SAT UNSAT com núcleo de 4 cláusulas sound;
+  partícula do lote idêntica à execução isolada.
+- Biblioteca de macros **recusada** pelo MDL (885,3 vs 16,0 bits) → **NO-GO** registrado.
+- F4 v3 **bloqueada** sem sanção HITL; suíte completa **381/381**.
+
 ## [0.6.20] - 2026-12-08 (harness fase 1: família real)
 
 ### Adicionado

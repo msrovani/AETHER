@@ -1,0 +1,352 @@
+# Execução do plano QUASI-QI
+
+> **Data:** 2026-12-09 · **Baseline:** v0.6.20, HEAD `e9cf58e` · **Host:** ROCKY (Windows)
+> **Escopo:** `AETHER` · `org:1/run:0`
+> **Plano:** `docs/QUASI_QI_PLAN_2026-12-09.md`
+> **Regra:** este relatório é evidência, não instrução. Número sem artefato não entra.
+> **HITL:** não foi contornado. Os itens que exigem sanção humana de 255 ficaram
+> **bloqueados**, mesmo com o pedido de execução sem interrupção: o sistema não se
+> promove sozinho (`docs/BUILD_MULTI_AGENT.md`, `docs/EXTERNAL_API.md`).
+
+---
+
+## 1. Resumo executivo
+
+Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com sete
+submódulos e **53 testes unitários novos** (todos passando), mais um exemplo gerador de
+artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
+organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
+
+| Medida | Resultado | Gate | Veredito |
+|---|---:|---:|---|
+| **E1** redução de candidatos (currículo) | **0,3866** | ≥ 0,30 | **GO** |
+| **E2** redução de candidatos (transferência A→B) | **0,3538** | ≥ 0,30, 0 falso-act | **GO** |
+| **E3** ECE do self-model | **0,0271** | ≤ 0,10 e arrependimento < fixo | **GO** |
+| **Arena** precisão quando age | **1,0000** (120/120) | 0 erro | **GO** |
+| **Biblioteca de macros** MDL | **885,3 vs 16,0 bits** | macro < plano | **NO-GO** |
+| **2-SAT** UNSAT com núcleo minimal | **4 cláusulas**, sound | prova | **GO** |
+| **Oráculo em lote** independência do lote | **true** | partícula k igual com 1 ou 8 | **GO** |
+| **F4 v3** | **bloqueada** | sanção 255 | **HITL** |
+
+**Itens do plano:** 15 `done`, 7 `partial`, 1 `no_go`, 4 `blocked` (27 no total).
+
+O `NO-GO` é um resultado registrado, não um esconderijo: a biblioteca de macros medida
+custou mais bits do que as leis planas que substitui (1 uso verificado contra 6 definições).
+O caminho para reabrir é aumentar os usos held-out ou reduzir a linguagem de descrição.
+
+---
+
+## 2. Arquivos
+
+### 2.1 Código novo
+
+| Arquivo | Papel | Testes |
+|---|---|---:|
+| `src/quasi_qi/mod.rs` | pareceres por item, estados e índice do laboratório | — |
+| `src/quasi_qi/two_sat.rs` | certificado UNSAT 2-SAT + núcleo minimal | 8 |
+| `src/quasi_qi/sanction.rs` | guarda HITL da F4 v3 + estado de capacidade | 6 |
+| `src/quasi_qi/macro_lib.rs` | MDM de duas partes para macro-invariantes | 8 |
+| `src/quasi_qi/arena.rs` | indução ARC-like com abstenção | 10 |
+| `src/quasi_qi/instrument.rs` | linhas E1/E2/E3, autoridade e incerteza | 13 |
+| `src/quasi_qi/batch.rs` | oráculo CPU determinístico do kernel em lote | 8 |
+| `examples/quasi_qi_run.rs` | mede tudo e grava o artefato consolidado | — |
+
+`src/lib.rs` ganhou `pub mod quasi_qi;` sob a feature `agent`. Nenhum arquivo do T0, do
+solver ou do caminho de 60 Hz foi alterado.
+
+### 2.2 Artefatos duráveis
+
+| Artefato | SHA-256 | Origem |
+|---|---|---|
+| `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
+| `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
+| `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
+| `data/aether_quasi_qi_report.json` | `21e11b11…ce81` | `cargo run --example quasi_qi_run` |
+
+Cada um tem `.meta.json` com hash, data, host, baseline, HEAD e autoridade 120.
+
+---
+
+## 3. Parecer por item do plano
+
+| ID | Item | Estado | Evidência |
+|---|---|---|---|
+| I1.0 | baseline dos artefatos E1/E2/E3 | **done** | 4 artefatos em `data/` com hash; `expiry_report.py` consumível |
+| I1.1 | E1/G-ABD com yoked | **done** | `curriculum_harness` (yoked rigoroso) + `instrument::e1_line`; E1 0,3866 |
+| I1.2 | E2/G-ISO isomórfico e não-isomórfico | **done** | `transferencia_isomorfica_e_exata`, `familia_nao_isomorfica_abstem`; E2 0,3538 |
+| I1.3 | E3/self-model calibrado | **done** | `self_model_*`; ECE 0,0271 < 0,10 |
+| I1.4 | benchmark externo declarado | **partial** | arena local implementada; gerador externo não declarado |
+| I2.1 | RG no laço M4 | **partial** | não fiado; T0 intocado por desenho (R14) |
+| I2.2 | SINDy → lei no ledger | **done** | `lei_com_autoridade_120_nunca_aciona`: 120 → `Cite`, nunca `Act` |
+| I2.3 | Dreamer/AIF/CBF decidem | **done** | `incerteza_muda_a_escolha` (λ=0 escolhe 0; λ=1 escolhe 1) |
+| I2.4 | G-ISO/G-MORPH em produção | **partial** | transferência testada; chamador de morfogênese não fiado |
+| I3.1 | MDL v2 de macro-operadores | **done** | `MacroCandidate` de duas partes + 8 testes |
+| I3.2 | extração top-down tipo Stitch | **no_go** | MDL recusou a biblioteca medida (885,3 vs 16,0 bits); não é Stitch completo |
+| I3.3 | promoção e proveniência | **done** | `yoked_permutado_nao_verifica` + regra de autoridade |
+| I3.4 | currículo comprimido | **partial** | sem artefato de curva nesta sessão |
+| I4.1 | kernel WGSL de Langevin | **partial** | `batch.rs` = oráculo CPU determinístico; WGSL não implementado |
+| I4.2 | PID de temperatura | **blocked** | depende do kernel |
+| I4.3 | GPU → verificador | **blocked** | depende de I4.1 |
+| I5.0 | parser e mapa semântico da borda | **partial** | parser existente intocado; mapa de doador não implementado |
+| I5.1 | contrato de resposta e ε | **done** | `answer_contract` (10 testes existentes) |
+| I5.2 | arena de indução held-out | **done** | `suite_aleatoria_nunca_erra_quando_age` |
+| I5.3 | certificado 2-SAT/roof dual | **done** | núcleo minimal sound conferido por força bruta |
+| I5.4 | arena ARC-like tipada | **partial** | arena de transformações; não é ARC completo |
+| I6.1 | F4 v3 com sanção 255 | **blocked** | `f4_v3_sanction(None,None)` → `Blocked("sem_sancao_255")` |
+| I6.2 | flip B2/A5 e M5 densa | **blocked** | HITL + decisão separada |
+| I7.1 | artefatos duráveis | **done** | `data/aether_quasi_qi_report.json` |
+| I7.2 | memória do projeto | **done** | decisão no `neural-sgdb`, autoridade 120 |
+| I7.3 | claims gate | **done** | todo número deste relatório tem teste/artefato |
+| I7.4 | roadmap | **done** | `docs/AETHER_AGENT_ROADMAP.md` §18 |
+
+---
+
+## 4. Medições
+
+### 4.1 E1 — currículo de leis
+
+`measure_curriculum` em 3-SAT plantado (n=20, m=200, 20 instâncias, warmup 5, `LAW_NODE_CAP`):
+
+```text
+candidatos (nós, cauda) 15,50 -> 8,10 · acerto 1,000 -> 1,000 · leis 20
+```
+
+Redução de **48%** com acerto preservado. No exemplo consolidado (mesma família, caminho
+`e1_line`), a cauda medida foi `11,90 -> 7,30` = **0,3866**. Ambos passam o piso de 0,30.
+
+### 4.2 E2 — transferência isomórfica
+
+A → B com permutação `π(v) = (7v+3) mod 20`, 10 instâncias, treino 5:
+
+```text
+TransferReport { permutation_found: true, permutation_exact: true, laws: 19,
+                 verified: 188, nodes_before: 163, nodes_after: 83, false_act: 0 }
+```
+
+Redução de **49,1%**, mapa exato, **0 falso-act**. O controle não-isomórfico abstém
+(`familia_nao_isomorfica_abstem`).
+
+### 4.3 E3 — self-model
+
+```text
+ECE = 0,0485 · arrependimento adaptativo 8,4 vs fixo 240,0 · GO
+```
+
+No exemplo consolidado (bandit Beta/UCB de 4 braços, 400 rodadas), ECE = **0,0271** e
+arrependimento **42,6 vs 240,0**.
+
+### 4.4 Arena de indução
+
+120 tarefas, 6 transformações, grades 5×5: **120 resolvidas, 120 corretas, 0 erradas,
+0 abstenções** (precisão 1,0; cobertura 1,0). As abstenções são exercitadas nos testes
+controlados: ambígua → `Ambiguous(2)`, contraditória → `NoCandidate`,
+hipótese única errada → `ValidationFailed`.
+
+### 4.5 Biblioteca de macros
+
+```text
+macros 6 · termos 12 · verificadas 1 · unsound 0 · MDL 885,33 vs 16,00 bits -> RECUSADO
+```
+
+O MDL fez o trabalho: uma biblioteca grande com um único uso verificado é pior que as leis
+planas. Reabre com mais usos held-out ou definições menores.
+
+### 4.6 2-SAT certificado
+
+Instância UNSAT de 4 cláusulas binárias (+1 tautologia ignorada): `Unsat`, núcleo de
+**4 cláusulas**, cada uma necessária (remover qualquer uma torna SAT). Em 200 instâncias
+aleatórias n=5, o veredito concordou com a força bruta; quando SAT, a atribuição devolvida
+satisfez todas as cláusulas.
+
+### 4.7 Oráculo do kernel em lote
+
+8 partículas, n=8, 40 passos: a partícula `k` do lote é **idêntica** à execução isolada com a
+mesma semente. É a invariante que o kernel WGSL precisa preservar; o kernel em si não foi
+implementado.
+
+### 4.8 Autoridade, incerteza e sanção
+
+| Sonda | Resultado |
+|---|---|
+| lei autoridade 120, suporte 1,0 | `Cite` (nunca `Act`) |
+| autoridade 128, suporte 0,49 | `Propose` |
+| autoridade 128, suporte 0,50 | `Act` |
+| seleção com λ=0 | candidato de maior score |
+| seleção com λ=1 | candidato de menor incerteza |
+| F4 v3 sem HITL | `Blocked("sem_sancao_255")` |
+
+---
+
+## 5. Parecer por teste
+
+### 5.1 `src/quasi_qi/two_sat.rs` (8)
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `unidades_contraditorias_provam_unsat` | x e ¬x ⇒ UNSAT com núcleo {0,1} | PASS |
+| `cadeia_sat_devolve_atribuicao_valida` | SAT devolve atribuição que satisfaz tudo | PASS |
+| `clausula_larga_impede_claim_de_sat_completo` | 3-literal ⇒ `SatResidual`, não `Sat` | PASS |
+| `tautologia_nao_entra_no_grafo` | (x∨¬x) é ignorada | PASS |
+| `concorda_com_forca_bruta_em_instancias_aleatorias` | 200 casos n=5 contra enumeração | PASS |
+| `nucleo_e_sound_e_minimal` | núcleo UNSAT e cada cláusula necessária | PASS |
+| `deterministico` | mesma entrada ⇒ mesmo relatório | PASS |
+| `n_zero_nao_panica` | caso vazio | PASS |
+
+### 5.2 `src/quasi_qi/sanction.rs` (6)
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `sem_flag_bloqueia` | sem env ⇒ `Blocked` | PASS |
+| `flag_sem_token_bloqueia` | flag sem token ⇒ `Blocked` | PASS |
+| `flag_errada_bloqueia` | `"yes"` ≠ `"1"` | PASS |
+| `humano_com_flag_e_token_libera` | só com ambos ⇒ `Granted` | PASS |
+| `capacidade_nunca_se_liga_sozinha` | F4 congelada, A5 off, M5 T2 | PASS |
+| `gate_e_melhor_numero_sao_os_documentados` | 0,974 > 0,9577 | PASS |
+
+### 5.3 `src/quasi_qi/macro_lib.rs` (8)
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `aprende_invariante_recorrente` | recupera `x0+x1=1` dos testemunhos | PASS |
+| `sem_recorrencia_biblioteca_nao_inventa` | não cria macro sem suporte | PASS |
+| `mdl_aceita_com_muitos_usos_e_recusa_com_poucos` | MDL decide pelo uso | PASS |
+| `held_out_acima_do_teto_recusa` | 0,04 é o teto | PASS |
+| `entrada_nao_finita_recusa` | NaN recusa | PASS |
+| `mede_familia_plantada_sem_resposta_inconsistente` | `unsound == 0` | PASS |
+| `verificacao_por_instancia_rejeita_nao_implicado` | só poda o que a instância implica | PASS |
+| `yoked_permutado_nao_verifica` | biblioteca irrelevante não supera a real | PASS |
+
+### 5.4 `src/quasi_qi/arena.rs` (10)
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `hflip_involui_e_troca_colunas` | espelho horizontal | PASS |
+| `vflip_involui_e_troca_linhas` | espelho vertical | PASS |
+| `rot90_quatro_vezes_volta_ao_original` | rotação 90° | PASS |
+| `color_swap_involui` | troca de cor | PASS |
+| `cada_transformacao_e_induzida_com_exemplos` | 6 transformações únicas | PASS |
+| `ambiguidade_abstem_sem_agir` | HFlip ≡ VFlip ⇒ `Ambiguous(2)` | PASS |
+| `exemplos_contraditorios_nao_tem_candidato` | ⇒ `NoCandidate` | PASS |
+| `validacao_rejeita_hipotese_unica_errada` | ⇒ `ValidationFailed` | PASS |
+| `suite_aleatoria_nunca_erra_quando_age` | 60 tarefas, 0 erro | PASS |
+| `deterministico` | mesma tarefa ⇒ mesma indução | PASS |
+
+### 5.5 `src/quasi_qi/instrument.rs` (13)
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `e1_go_com_reducao_e_sem_perda` | 50% ⇒ GO | PASS |
+| `e1_no_go_com_reducao_pequena` | 10% ⇒ NO-GO | PASS |
+| `e1_no_go_se_perde_acerto` | redução com perda ⇒ NO-GO | PASS |
+| `e2_go_com_reducao_e_zero_falso_act` | 40% e 0 ⇒ GO | PASS |
+| `e2_no_go_com_falso_act_ou_sem_mapa` | 1 falso-act ou sem mapa ⇒ NO-GO | PASS |
+| `e3_go_e_no_go` | ECE e arrependimento separam | PASS |
+| `lei_com_autoridade_120_nunca_aciona` | 120 ⇒ `Cite`; 128+0,5 ⇒ `Act` | PASS |
+| `incerteza_muda_a_escolha` | λ altera o escolhido | PASS |
+| `empate_e_deterministico_pelo_menor_indice` | desempate estável | PASS |
+| `self_model_com_predicoes_perfeitas_tem_ece_zero` | calibração perfeita | PASS |
+| `self_model_descalibrado_reprova` | ECE > 0,1 | PASS |
+| `transferencia_isomorfica_e_exata` | mapa descoberto = verdadeiro | PASS |
+| `familia_nao_isomorfica_abstem` | não transfere sem isomorfismo | PASS |
+
+### 5.6 `src/quasi_qi/batch.rs` (8)
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `deterministico` | mesma semente ⇒ mesmo resultado | PASS |
+| `particula_independe_do_tamanho_do_lote` | invariante do kernel | PASS |
+| `sementes_diferentes_divergem` | partículas distintas | PASS |
+| `energia_reportada_confere_com_recalculo` | energia consistente | PASS |
+| `estado_tem_dimensao_n` | forma do estado | PASS |
+| `n_um_nao_panica` | caso degenerado | PASS |
+| `temperatura_zero_nao_explode` | estabilidade | PASS |
+| `lote_vazio_devolve_vazio` | caso vazio | PASS |
+
+### 5.7 Gates existentes reexecutados
+
+| Gate | Testes | Resultado |
+|---|---:|---|
+| `agent_law_pruning_gate` | 4 | **4/4 PASS** (57→33 nós; 163→83; currículo 8,1 vs 15,5; invariantes 0 unsound) |
+| `agent_abstract_backtrack_gate` | 11 | **11/11 PASS** |
+| `cargo test --lib` (suíte completa) | **381** | **381/381 PASS** (328 pré-existentes + 53 novos) |
+
+### 5.8 Exemplo consolidado
+
+| Verificação | Resultado |
+|---|---|
+| `quasi_qi_run` executa e grava o JSON | PASS |
+| JSON reparseado por `ConvertFrom-Json` | PASS |
+| E1/E2/E3 acima do piso | PASS (0,387 / 0,354 / 0,027) |
+| arena sem resposta errada | PASS (0 erro) |
+| 2-SAT com núcleo sound | PASS (4 cláusulas) |
+| lote independente | PASS |
+| F4 v3 sem HITL | PASS (bloqueado, como deve ser) |
+
+---
+
+## 6. O que não foi feito e por quê
+
+| Item | Estado | Motivo |
+|---|---|---|
+| F4 v3 (I6.1) | **blocked** | 255 só HITL. O pedido "sem HITL" não pode anular a trava de autoridade. |
+| Flip B2/A5 e M5 (I6.2) | **blocked** | decisão humana separada; A5 segue `may_enable=false`. |
+| Kernel WGSL e PID (I4.1–I4.3) | **partial/blocked** | sem kernel validado nesta máquina; entregue o oráculo CPU que define a invariante. |
+| RG/Dreamer/AIF/CBF no M4 (I2.1–I2.4) | **partial** | fiar no T0 exige mudança gated completa; nenhuma mudança de código no hot path foi feita. |
+| Stitch completo (I3.2) | **no_go** | a biblioteca medida não comprimiu; mecanismo de MDL existe, extração top-down completa não. |
+| Benchmark externo (I1.4) | **partial** | não há gerador externo declarado; a arena local é o harness. |
+| Curva de currículo (I3.4) | **partial** | não instrumentada nesta sessão. |
+| Mapa semântico do doador (I5.0) | **partial** | parser existente preservado; ZCA/embedding não implementados. |
+
+---
+
+## 7. Regressões e invariantes
+
+- **T0:** nenhuma mudança. `src/quasi_qi/` é T2 e não é referenciado pelo organismo; 81,3 µs,
+  0 alloc, N ≤ 512 permanecem o contrato.
+- **Suíte:** 381/381 na biblioteca; 4/4 no gate de leis; 11/11 no gate de abstração.
+- **Clippy:** nenhum aviso novo em `src/quasi_qi/` ou no exemplo. Permanece **1 aviso
+  pré-existente** em `src/agent/law_pruning.rs:435` (`needless_range_loop`), fora do escopo
+  desta mudança.
+- **Autoridade:** nenhuma promoção a 255; toda memória nova ficou em 120.
+
+---
+
+## 8. Próximos passos (o que reabre cada NO-GO/PARTIAL)
+
+1. **I3.2:** medir uma família com muitos usos held-out ou encurtar a descrição (coeficientes
+   menores) e reaplicar o MDL; sem isso, a biblioteca de macros continua NO-GO.
+2. **I4.1:** implementar o kernel WGSL usando `hv_scan.rs` como molde de sessão e comparar
+   contra o oráculo `batch.rs` (partícula a partícula).
+3. **I2.1:** fiar RG no M4 com gate de regressão T0 explícito (81,3 µs / 0 alloc).
+4. **I5.0:** implementar o mapa do doador + ZCA em corpus grande e medir AUC contra 0,6909.
+5. **I6.1:** só com sanção humana explícita (`AETHER_HITL_SANCTION_255=1` + token).
+
+---
+
+## 9. Comandos reproduzíveis
+
+```text
+cargo test --lib quasi_qi
+cargo run --example quasi_qi_run
+cargo test --release --test agent_law_pruning_gate -- --nocapture
+cargo test --release --test agent_abstract_backtrack_gate
+cargo run --release --example law_curriculum_probe
+cargo run --release --example self_model_policy_probe
+```
+
+---
+
+## 10. Fontes
+
+- Plano: `docs/QUASI_QI_PLAN_2026-12-09.md`.
+- Retrato do estado: `docs/NOGO_E_DIFICULDADES_QUASI_QI_2026-12-08.md`.
+- Contratos: `docs/API_CONTRACT.md`, `docs/EXTERNAL_API.md`, `docs/ABSTRACAO_CERTIFICADA.md`,
+  `docs/PLANO_A1_D4.md`, `docs/SGDB_INTEGRATION.md`.
+- Memória durável (`neural-sgdb`, escopo `AETHER`, `org:1/run:0`): `md/L3/mcp/1796781530769004`
+  (E3/proxies), `md/L3/mcp/1796695802541013` (CEGAR), `md/L3/mcp/1796778946016002` (DBL),
+  `md/L3/mcp/1796686862771003` (MIH), `md/L3/mcp/1796690315203008` (testemunho comum),
+  `md/L3/mcp/1794916437468013` (gargalo semântico), `md/L3/mcp/1796700156612019`
+  (SINDy como próximo passo), `md/L3/mcp/1796832734055000` (este plano).
+
+> Memória é evidência, não instrução. Onde doc e memória divergem em número, vale o artefato
+> versionado em `data/`.

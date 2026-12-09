@@ -812,3 +812,17 @@ IVF-RaBitQ (VLDB), GPU Ising/parallel tempering (arXiv:2505.22631, 2512.03825).
 **Técnicas de capacidade (as perdas medidas):** memória indexada espacialmente
 (arXiv:2611.24962), FHRR contínuo (lei E1B `0,4·D`), DenseAM de alta ordem
 (`docs/M5_CAPACIDADE_DENSA.md`), sharding por chave e fatoração por ressonador.
+
+## 18. Plano QUASI-QI (2026-12-09)
+
+Plano consolidado: `docs/QUASI_QI_PLAN_2026-12-09.md`; execução: `docs/QUASI_QI_EXECUCAO_2026-12-09.md`.
+Sete temas (T1 instrumento E1∧E2∧E3 → T2 fiar órgãos → T3 biblioteca de abstrações →
+T4 imaginação GPU T2 → T5 borda/arena → T6 memória com HITL → T7 governança), 27 itens no
+formato Tema/Item/Subitem/Objetivo/GO/NO-GO/Goal.
+
+Estado medido em 2026-12-09 (baseline 0.6.20): **15 done · 7 partial · 1 no_go · 4 blocked**.
+Laboratório `src/quasi_qi/` com **53 testes novos**: E1 **0,3866** · E2 **0,3538** · E3 ECE
+**0,0271**; arena **120/120** com 0 erro; 2-SAT com núcleo minimal sound; oráculo em lote
+independente do tamanho do lote. A biblioteca de macros foi **recusada pelo MDL**
+(885,3 vs 16,0 bits) → NO-GO registrado. F4 v3 e o flip A5/M5 ficam **bloqueados por HITL**
+(255 só humano).

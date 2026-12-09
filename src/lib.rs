@@ -36,6 +36,10 @@ pub mod test_env;
 #[cfg(feature = "agent")]
 pub mod agent;
 
+/// Laboratório T2 do plano QUASI-QI (fora do hot path).
+#[cfg(feature = "agent")]
+pub mod quasi_qi;
+
 /// Ponte SGDB / intake (INTAKE_TRANSPLANT) — fora do hot path.
 #[cfg(feature = "m1")]
 pub mod knowledge;
