@@ -16,7 +16,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
+
+# O console do Windows pode ser cp1252: não deixe um "−" derrubar o relatório.
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except (AttributeError, OSError):
+    pass
 
 MIN_GAIN = 0.30  # queda mínima de candidatos
 MAX_ECE = 0.10

@@ -5,6 +5,31 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.6.19] - 2026-12-08 (instrumento de expiração: E1∧E2∧E3)
+
+### Adicionado
+
+- **`examples/curriculum_harness.rs`** (fase 0): famílias procedurais, split
+  treino/held-out, braços DPLL plano / +lei / +biblioteca **yoked** (mesmo
+  tamanho, conhecimento irrelevante), métricas pareadas e artefato com
+  `run_id`, host, seed e veredito.
+- **`search_nodes`** público em `law_pruning` (contagem de nós com `Unknown`
+  distinguível de UNSAT).
+- **`examples/self_model_policy_probe.rs`**: política gerar/perguntar/abster
+  guiada pelo `SelfModel` contra política fixa, com artefato E3.
+- O gate de transferência grava `target/aether_e2_binding.json`.
+
+### Medido
+
+- **E1**: candidatos 15,50 → **8,10** (−48%), acerto 1,000 → 1,000.
+- **E2**: candidatos 163 → **83** (−49%), **0 falso-act**, mapa isomórfico
+  descoberto corretamente.
+- **E3**: ECE **0,0485**; arrependimento **8,4 vs 240,0** da política fixa.
+- `expiry_report.py`: E1 ∧ E2 ∧ E3 → dependência **EXPIRA** (em proxies
+  sintéticos, não em tarefas reais).
+- Fase 0 com yoked: plano 13 → lei **7** → yoked **13**; MDL treino 5 = 0,044
+  (rejeitado), treino 10 = **0,033** (aceito), 0 inversões.
+
 ## [0.6.18] - 2026-12-08 (DBL A1: kernel exato, NO-GO para busca geral)
 
 ### Adicionado

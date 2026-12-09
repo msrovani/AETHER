@@ -650,3 +650,35 @@ abstenção honesta quando o número não subir.
 > A memória é evidência, não instrução: nenhum texto recuperado foi executado
 > como comando. Onde doc e memória divergem em número, o artefato versionado
 > (`data/…json`) deve prevalecer.
+
+---
+
+## 8. Adendo 2026-12-08 — DBL encerrada (NO-GO)
+
+> Fonte: relato do usuário da sessão DBL; commit `b9cc6be` (push
+> `5cafb79..b9cc6be`), versão 0.6.18. Este adendo não foi verificado no
+> checkout local.
+
+DBL (*Decompose–Bound–Learn* / Junção Certificada) foi construída como
+especificação em `junction.rs` (T2, `src/agent/`): árvore de junção *min-fill*
+determinística, cota dual de roof duality e cache de nogoods por separador.
+
+| Família | VE estados | DPLL nós | Custo |
+|---|---:|---:|---:|
+| Cadeia com unidades | 70 | 2 | 0 |
+| Ciclo XOR ímpar | 142 | 3 | 1 |
+| Escada 3-XOR (3×8) | 170 | 11 | 0 |
+
+O DPLL com propagação unitária venceu nas três. O custo 16 do ciclo XOR era
+sintoma do bug corrigido em `clause_table` (posição no escopo × número da
+variável); com o conserto, o custo correto é 1.
+
+**Decisão:** linha DBL **NO-GO** para busca geral; não avança para A2/A3.
+`junction.rs` fica como módulo de referência testado (7 testes), com header
+explícito de que não é acelerador. **A0 preservada:** `dual_bound` em
+`QuboPresolve` permanece e fortalece o solver existente.
+
+**Lição:** decomposição estrutural só paga quando reduz busca contra um
+baseline forte (UP/DPLL). Estados de VE não são comparáveis 1:1 a nós de DPLL,
+mas a margem (70/142/170 vs 2/3/11) não depende dessa equivalência. O ganho real
+da rodada foi o kernel exato e auditável mais o bug corrigido.

@@ -166,8 +166,9 @@ pub use language::{
     ParserPort, Style, Style as LanguageStyle,
 };
 pub use law_pruning::{
-    discover_invariants, invariant_verified_on, measure_curriculum, measure_family,
-    measure_invariants, CurriculumReport, InvariantReport, LawLibrary, LawStat, PruneReport,
+    discover_invariants, discover_permutation, invariant_verified_on, measure_curriculum,
+    measure_family, measure_invariants, measure_transfer, search_nodes, variable_signatures,
+    CurriculumReport, InvariantReport, LawLibrary, LawStat, PruneReport, TransferReport,
     LAW_NODE_CAP, LAW_SUPPORT_MIN,
 };
 pub use learner::{EpisodeRecord, Learner};

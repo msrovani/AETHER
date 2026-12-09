@@ -10,7 +10,9 @@
 
 #![cfg(feature = "agent")]
 
-use aether_engine::agent::{measure_curriculum, measure_family, measure_invariants, LAW_NODE_CAP};
+use aether_engine::agent::{
+    measure_curriculum, measure_family, measure_invariants, measure_transfer, LAW_NODE_CAP,
+};
 use aether_engine::core::logic_pipeline::Clause3;
 
 /// Instâncias de 3-SAT todas satisfeitas por `star` (nenhuma unidade dele).
@@ -135,6 +137,54 @@ fn invariante_linear_poda_sem_mudar_resposta() {
         "não descobriu os grupos: {}",
         rep.discovered
     );
+}
+
+#[test]
+fn leis_transferem_por_isomorfismo_estrutural() {
+    let n = 20usize;
+    let star: Vec<i8> = vec![-1; n];
+    let a = family(n, 200, &star, 10);
+    // B = A com variáveis permutadas (isomorfismo exato).
+    let pi: Vec<usize> = (0..n).map(|i| (i * 7 + 3) % n).collect();
+    let b: Vec<Vec<Clause3>> = a
+        .iter()
+        .map(|q| {
+            q.iter()
+                .map(|c| {
+                    if c.k == usize::MAX {
+                        Clause3::new2(pi[c.i], c.si, pi[c.j], c.sj)
+                    } else {
+                        Clause3::new3(pi[c.i], c.si, pi[c.j], c.sj, pi[c.k], c.sk)
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    let rep = measure_transfer(&a, &b, n, 5, LAW_NODE_CAP, Some(&pi));
+    println!("{rep:?}");
+    assert!(rep.permutation_found, "isomorfismo não descoberto");
+    assert!(
+        rep.permutation_exact,
+        "mapa descoberto difere do verdadeiro"
+    );
+    assert_eq!(rep.false_act, 0, "transferência alterou resposta");
+    assert!(
+        (rep.nodes_after as f64) <= 0.7 * rep.nodes_before as f64,
+        "sem compressão em B: {} -> {}",
+        rep.nodes_before,
+        rep.nodes_after
+    );
+    std::fs::create_dir_all("target").ok();
+    let json = format!(
+        "{{\n  \"source\": \"law_transfer\",\n  \"permutation_exact\": {},\n  \"laws\": {},\n  \"verified\": {},\n  \"candidates_before\": {},\n  \"candidates_after\": {},\n  \"false_act\": {}\n}}\n",
+        rep.permutation_exact,
+        rep.laws,
+        rep.verified,
+        rep.nodes_before,
+        rep.nodes_after,
+        rep.false_act
+    );
+    std::fs::write("target/aether_e2_binding.json", json).expect("artefato E2");
 }
 
 #[test]

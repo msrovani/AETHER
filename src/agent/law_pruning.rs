@@ -9,6 +9,7 @@
 //! literais forçados entre instâncias de uma família. Nada de gradiente.
 
 use crate::agent::abstract_backtrack::{satisfies, Dpll, LinearInvariant, Search};
+// `Search` é usado na contagem de resolvidas do currículo.
 use crate::core::law_acceptance::LawCandidate;
 use crate::core::logic_pipeline::Clause3;
 
@@ -131,6 +132,20 @@ impl LawLibrary {
         }
         out
     }
+}
+
+/// Resolve `clauses` com o DPLL interno e devolve `(resultado, nós)`.
+///
+/// `None` = orçamento estourado (`nós == node_cap + 1`): o chamador distingue
+/// por `nodes <= node_cap`, nunca tratando `None` como UNSAT.
+pub fn search_nodes(clauses: &[Clause3], n: usize, node_cap: usize) -> (Option<bool>, usize) {
+    let (r, _, nodes) = Dpll::new(clauses, n, node_cap).solve();
+    let out = match r {
+        Search::Sat => Some(true),
+        Search::Unsat => Some(false),
+        Search::Unknown => None,
+    };
+    (out, nodes)
 }
 
 /// Próxima combinação lexicográfica de `idx` (tamanho fixo) sobre `0..n`.
@@ -292,6 +307,10 @@ pub struct CurriculumReport {
     pub without_library: Vec<usize>,
     /// Leis na biblioteca ao final.
     pub laws_after: usize,
+    /// Instâncias resolvidas (SAT) na ablação.
+    pub solved_without: usize,
+    /// Instâncias resolvidas (SAT) com a biblioteca.
+    pub solved_with: usize,
 }
 
 impl CurriculumReport {
@@ -325,21 +344,187 @@ pub fn measure_curriculum(
     let mut lib = LawLibrary::new();
     let mut rep = CurriculumReport::default();
     for (i, q) in instances.iter().enumerate() {
-        let (_, _, n0) = Dpll::new(q, n, node_cap).solve();
+        let (r0, _, n0) = Dpll::new(q, n, node_cap).solve();
         rep.without_library.push(n0);
-        let nodes = if i < warmup {
-            n0
+        rep.solved_without += usize::from(r0 == Search::Sat);
+        let (nodes, solved) = if i < warmup {
+            (n0, r0 == Search::Sat)
         } else {
             let pruned = lib.verified_on(q, n, node_cap);
             let mut q2 = q.clone();
             q2.extend_from_slice(&pruned);
-            let (_, _, n1) = Dpll::new(&q2, n, node_cap).solve();
-            n1
+            let (r1, _, n1) = Dpll::new(&q2, n, node_cap).solve();
+            (n1, r1 == Search::Sat)
         };
         rep.with_library.push(nodes);
+        rep.solved_with += usize::from(solved);
         lib.observe(q, n, node_cap);
     }
     rep.laws_after = lib.len();
+    rep
+}
+
+fn mix(h: &mut u64, v: u64) {
+    *h ^= v;
+    *h = h.wrapping_mul(0x100_0000_01b3);
+}
+
+/// Assinatura estrutural por variável (WL-1 sobre ocorrências de cláusulas).
+///
+/// Invariante a permutação de variáveis: duas famílias isomórficas produzem
+/// conjuntos de assinaturas iguais a menos da permutação.
+pub fn variable_signatures(instances: &[Vec<Clause3>], n: usize) -> Vec<u64> {
+    let mut deg = vec![0u64; n];
+    for q in instances {
+        for c in q {
+            for k in 0..c.len() {
+                let (v, _) = c.lit(k);
+                deg[v] += 1;
+            }
+        }
+    }
+    let mut toks: Vec<Vec<u64>> = vec![Vec::new(); n];
+    for q in instances {
+        for c in q {
+            let lits: Vec<(usize, i8)> = (0..c.len()).map(|k| c.lit(k)).collect();
+            for &(v, s) in &lits {
+                let mut others: Vec<(i8, u64)> = lits
+                    .iter()
+                    .filter(|&&(u, _)| u != v)
+                    .map(|&(u, su)| (su, deg[u]))
+                    .collect();
+                others.sort_unstable();
+                let mut h = 0xcbf2_9ce4_8422_2325u64;
+                mix(&mut h, s as u8 as u64 + 1);
+                for (su, du) in others {
+                    mix(&mut h, su as u8 as u64 + 1);
+                    mix(&mut h, du);
+                }
+                toks[v].push(h);
+            }
+        }
+    }
+    toks.iter_mut()
+        .map(|t| {
+            t.sort_unstable();
+            let mut h = 0xcbf2_9ce4_8422_2325u64;
+            for x in t.iter() {
+                mix(&mut h, *x);
+            }
+            h
+        })
+        .collect()
+}
+
+/// Mapa `A→B` se as assinaturas estruturais casam de forma única.
+pub fn discover_permutation(
+    a: &[Vec<Clause3>],
+    b: &[Vec<Clause3>],
+    n: usize,
+) -> Option<Vec<usize>> {
+    let sa = variable_signatures(a, n);
+    let sb = variable_signatures(b, n);
+    let mut map = vec![usize::MAX; n];
+    for v in 0..n {
+        let mut found = None;
+        for u in 0..n {
+            if sb[u] == sa[v] {
+                if found.is_some() {
+                    return None; // assinatura ambígua
+                }
+                found = Some(u);
+            }
+        }
+        map[v] = found?;
+    }
+    let mut seen = vec![false; n];
+    for &u in &map {
+        if seen[u] {
+            return None;
+        }
+        seen[u] = true;
+    }
+    Some(map)
+}
+
+/// Resultado da transferência de leis entre famílias isomórficas.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TransferReport {
+    /// O mapa foi descoberto.
+    pub permutation_found: bool,
+    /// O mapa coincide com o verdadeiro (quando fornecido).
+    pub permutation_exact: bool,
+    /// Leis na biblioteca de A.
+    pub laws: usize,
+    /// Aplicações das leis projetadas verificadas em B.
+    pub verified: usize,
+    /// Nós em B sem as leis.
+    pub nodes_before: usize,
+    /// Nós em B com as leis projetadas.
+    pub nodes_after: usize,
+    /// Respostas inconsistentes com as leis (tem de ser 0).
+    pub false_act: usize,
+}
+
+/// Aprende leis em A, projeta por isomorfismo e mede em B.
+pub fn measure_transfer(
+    a: &[Vec<Clause3>],
+    b: &[Vec<Clause3>],
+    n: usize,
+    train: usize,
+    node_cap: usize,
+    truth: Option<&[usize]>,
+) -> TransferReport {
+    let mut lib = LawLibrary::new();
+    let train = train.min(a.len());
+    for q in &a[..train] {
+        lib.observe(q, n, node_cap);
+    }
+    lib.retain_supported(train as u32, LAW_SUPPORT_MIN);
+    let mut rep = TransferReport {
+        laws: lib.len(),
+        ..Default::default()
+    };
+    let Some(perm) = discover_permutation(a, b, n) else {
+        return rep;
+    };
+    rep.permutation_found = true;
+    rep.permutation_exact = truth.is_some_and(|t| t.iter().enumerate().all(|(i, &x)| perm[i] == x));
+
+    let projected: Vec<LawStat> = lib
+        .laws()
+        .iter()
+        .map(|l| LawStat {
+            var: perm[l.var],
+            sign: l.sign,
+            support: l.support,
+        })
+        .collect();
+    for q in b {
+        let (r0, _, n0) = Dpll::new(q, n, node_cap).solve();
+        rep.nodes_before += n0;
+        let mut verified = Vec::new();
+        for l in &projected {
+            let mut probe = q.clone();
+            probe.push(unit(l.var, -l.sign));
+            let (r, _, _) = Dpll::new(&probe, n, node_cap).solve();
+            if r == Search::Unsat {
+                verified.push(l.unit());
+            }
+        }
+        rep.verified += verified.len();
+        let mut q2 = q.clone();
+        q2.extend_from_slice(&verified);
+        let (r1, w1, n1) = Dpll::new(&q2, n, node_cap).solve();
+        rep.nodes_after += n1;
+        if r1 == Search::Sat && !satisfies(q, &w1) {
+            rep.false_act += 1;
+        }
+        if (r0 == Search::Sat && r1 == Search::Unsat) || (r0 == Search::Unsat && r1 == Search::Sat)
+        {
+            rep.false_act += 1;
+        }
+    }
     rep
 }
 

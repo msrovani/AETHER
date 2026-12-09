@@ -76,6 +76,38 @@ quando não verifica, ele propõe a resposta da borda. É o papel de
 nunca cobre (2,5%). O Qwen de 1,5B é fraco no domínio (15%): modelo maior ou
 prompt melhor mudaria o braço da borda, não a conclusão estrutural.
 
+## 5.1 O instrumento de expiração (2026-12-08)
+
+`tools/expiry_report.py` lê três artefatos e aplica E1 ∧ E2 ∧ E3.
+
+| Linha | Artefato | Número | Evidência |
+|---|---|---|---|
+| E1 | `target/aether_e1_abd.json` | candidatos 15,50 → 8,10 (−48%); acerto 1,000 → 1,000 | família 3-SAT plantada |
+| E2 | `target/aether_e2_binding.json` | candidatos 163 → 83 (−49%); falso-act 0; mapa isomórfico exato | B é cópia isomórfica de A |
+| E3 | `target/aether_e3_selfmodel.json` | ECE 0,0485; arrependimento 8,4 vs 240,0 | política simulada |
+
+```
+E1_abd         EXPIRA     candidatos −48%, acerto 1.000→1.000
+E2_binding     EXPIRA     candidatos −49%, falso-act 0
+E3_selfmodel   EXPIRA     ECE 0.049, arrependimento 8.400 < 240.000?
+dependência do gerador: EXPIRA
+```
+
+**Ressalva:** o veredito vale o artefato mais fraco. Hoje os três são
+proxies/simulações; a leitura correta é "EXPIRA no instrumento", **não** uma
+alegação de quase-QI.
+
+### Fase 0 do harness de currículo
+
+`examples/curriculum_harness.rs` com três braços e controle **yoked** (mesmo
+tamanho de biblioteca, conhecimento irrelevante):
+
+- plano mediana 13 → com lei **7** → yoked **13**: o ganho é conhecimento
+  relevante, não tamanho de biblioteca;
+- MDL sensível ao suporte: treino 5 → `held_out_err` 0,044 (rejeitado);
+  treino 10 → 18 leis, 0,033 (**aceito**), mesma redução de nós;
+- 0 inversões de resposta; `run_id`/host/seed no artefato.
+
 ## 6. Riscos
 
 - A tarefa de mundo fechado não separa os braços (o núcleo já resolve); por isso
