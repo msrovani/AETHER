@@ -1,4 +1,4 @@
-﻿[workspace]
+[workspace]
 members = [".", "aether-decision"]
 resolver = "2"
 
@@ -154,7 +154,7 @@ serde_json = { version = "1", optional = true }
 # Parser HTTP/1.1 auditado da borda (feature `api`): substitui o parser manual.
 httparse = { version = "1", optional = true }
 # GPU (opcional, fora do default). Versao fixada na cache local do registro.
-wgpu = { version = "22", optional = true }
+wgpu = { version = "30", optional = true }
 bytemuck = { version = "1", optional = true }
 
 [dev-dependencies]
