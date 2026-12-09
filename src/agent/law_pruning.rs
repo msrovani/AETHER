@@ -58,6 +58,11 @@ impl LawLibrary {
         &self.laws
     }
 
+    /// Biblioteca a partir de estatísticas prontas (ex.: controle yoked).
+    pub fn from_stats(laws: Vec<LawStat>) -> Self {
+        Self { laws }
+    }
+
     /// Número de leis.
     pub fn len(&self) -> usize {
         self.laws.len()

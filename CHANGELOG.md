@@ -5,6 +5,27 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.6.20] - 2026-12-08 (harness fase 1: família real)
+
+### Adicionado
+
+- **Harness fase 1**: família real de **coloração de grafo 3 cores** (CNF nativa,
+  âncora de cor contra a simetria de permutação) ao lado da 3-SAT plantada.
+- Controle **yoked rigoroso**: variáveis permutadas + sinais aleatórios (≈ metade
+  útil por acaso) e `LawLibrary::from_stats` para construí-lo.
+- Bacia por configuração sob oclusão no probe honeycomb, com enrolamento exato.
+
+### Medido
+
+- **3-SAT plantado** (yoked rigoroso): plano mediana **13** → lei **7** →
+  yoked **9**; 18 leis, `held_out_err` 0,033, MDL aceito → **GO**.
+- **Coloração 3 cores** (família real): plano **7** → lei **7** → yoked **7**;
+  3 leis, MDL rejeitado → **NO-GO**. Lei aprendida ajuda quando a estrutura é
+  cega à propagação, não quando as cláusulas já codificam a restrição.
+- **Honeycomb**: a bacia por configuração (m=4) recupera 61/81 com 25% de
+  oclusão e 28/81 com 40%; o enrolamento exato removeu os "fora da faixa" que
+  eram artefato do cálculo aproximado.
+
 ## [0.6.19] - 2026-12-08 (instrumento de expiração: E1∧E2∧E3)
 
 ### Adicionado

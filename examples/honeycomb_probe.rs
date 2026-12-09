@@ -12,8 +12,11 @@
 //! ```
 
 use std::collections::BTreeSet;
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 use std::time::Instant;
+
+/// Inits por configuração de bacia.
+const SAMPLES: usize = 20_000;
 
 struct Rng(u64);
 
@@ -84,11 +87,40 @@ fn converge(
 }
 
 fn winding(theta: &[f64], m: usize, nc: usize) -> Vec<i32> {
+    let wrap = |x: f64| (x + PI).rem_euclid(TAU) - PI;
     (0..m)
         .map(|p| {
-            let a = theta[p * (nc - 1)];
-            let b = theta[p * (nc - 1) + (nc - 1)];
-            ((b - a) / TAU).round() as i32
+            let a = p * (nc - 1);
+            let mut acc = 0.0;
+            for i in a..(a + nc - 1) {
+                acc += wrap(theta[i + 1] - theta[i]);
+            }
+            acc += wrap(theta[a] - theta[a + nc - 1]);
+            (acc / TAU).round() as i32
+        })
+        .collect()
+}
+
+/// Escreve o equilíbrio do enrolamento `k` (diferenças constantes por ciclo).
+fn set_winding(theta: &mut [f64], k: &[i32], nc: usize) {
+    theta.fill(0.0);
+    for (p, &kp) in k.iter().enumerate() {
+        let a = p * (nc - 1);
+        let delta = TAU * f64::from(kp) / nc as f64;
+        for j in 1..nc {
+            theta[a + j] = theta[a] + j as f64 * delta;
+        }
+    }
+}
+
+/// Índice da configuração → vetor de enrolamento.
+fn index_to_k(mut idx: usize, m: usize, base: usize) -> Vec<i32> {
+    let k_max = (base as i32 - 1) / 2;
+    (0..m)
+        .map(|_| {
+            let d = (idx % base) as i32 - k_max;
+            idx /= base;
+            d
         })
         .collect()
 }
@@ -139,6 +171,89 @@ fn main() {
             ok += usize::from(winding(&th, m, nc) == kt);
         }
         println!("  oclusão {:.0}%: recupera {ok}/{trials}", frac * 100.0);
+    }
+
+    // Caracterização das bacias: histograma por configuração de enrolamento.
+    println!("\nbacias (nc=5, {SAMPLES} inits uniformes):");
+    for m in [2usize, 3, 4] {
+        let (n, edges) = graph(m, nc);
+        let base = 2 * nc.div_ceil(4) - 1;
+        let expect = base.pow(m as u32);
+        let mut hist = vec![0usize; expect];
+        let mut outside = 0usize;
+        for _ in 0..SAMPLES {
+            let mut th: Vec<f64> = (0..n).map(|_| rng.uniform(0.0, TAU)).collect();
+            converge(&mut th, &edges, None, 20_000, 0.05);
+            let k = winding(&th, m, nc);
+            let mut idx = 0usize;
+            let mut ok = true;
+            for (p, &kp) in k.iter().enumerate() {
+                let digit = kp + (base as i32 - 1) / 2;
+                if !(0..base as i32).contains(&digit) {
+                    ok = false;
+                    break;
+                }
+                idx += digit as usize * base.pow(p as u32);
+            }
+            if ok {
+                hist[idx] += 1;
+            } else {
+                outside += 1;
+            }
+        }
+        let observed = hist.iter().filter(|c| **c > 0).count();
+        let max_basin = hist.iter().copied().max().unwrap_or(0);
+        let threshold = (SAMPLES / (10 * expect)).max(1);
+        let usable = hist.iter().filter(|c| **c >= threshold).count();
+        println!(
+            "  m={m} n={n} N_eq={expect} alcançadas={observed} ({:.0}%) \
+             utilizáveis(>=1/10 uniforme)={usable} bacia_max={max_basin} fora_da_faixa={outside}",
+            100.0 * observed as f64 / expect as f64
+        );
+    }
+
+    // Bacia POR CONFIGURAÇÃO sob oclusão: a capacidade utilizável real.
+    println!("\nbacia por configuração sob oclusão (nc=5, 5 tentativas cada):");
+    for m in [3usize, 4] {
+        let (n, edges) = graph(m, nc);
+        let base = 2 * nc.div_ceil(4) - 1;
+        let expect = base.pow(m as u32);
+        let trials = 5usize;
+        let mut recovered = [0usize; 2];
+        let mut total_ok = [0usize; 2];
+        for idx in 0..expect {
+            let k = index_to_k(idx, m, base);
+            for (fi, frac) in [0.25f64, 0.40].iter().enumerate() {
+                let mut ok = 0usize;
+                for _ in 0..trials {
+                    let mut fixed = vec![false; n];
+                    for f in fixed.iter_mut() {
+                        *f = rng.unit() >= *frac;
+                    }
+                    let mut th = vec![0.0f64; n];
+                    set_winding(&mut th, &k, nc);
+                    for i in 0..n {
+                        if !fixed[i] {
+                            th[i] = rng.uniform(0.0, TAU);
+                        }
+                    }
+                    converge(&mut th, &edges, Some(&fixed), 5_000, 0.05);
+                    ok += usize::from(winding(&th, m, nc) == k);
+                }
+                total_ok[fi] += ok;
+                recovered[fi] += usize::from(ok * 2 >= trials);
+            }
+        }
+        for (fi, frac) in [0.25f64, 0.40].iter().enumerate() {
+            println!(
+                "  m={m} oclusão {:.0}%: configs com >=50% de recuperação={}/{} ({:.0}%) · taxa média={:.2}",
+                frac * 100.0,
+                recovered[fi],
+                expect,
+                100.0 * recovered[fi] as f64 / expect as f64,
+                total_ok[fi] as f64 / (expect * trials) as f64
+            );
+        }
     }
 
     // Custo por passo do gradiente.
