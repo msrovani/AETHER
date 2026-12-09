@@ -17,6 +17,8 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 - **`docs/QUASI_QI_DECISOES_2026-12-09.md`**: os 11 caminhos aprovados para os itens
   parciais/bloqueados, com GO/NO-GO por item. Nenhuma decisão autoriza 255 automático;
   F4 v3 segue dependente de sanção HITL e A5 segue off.
+- **PID de temperatura** (`src/quasi_qi/pid.rs`) e **candidato→verificador**
+  (`src/quasi_qi/verify.rs`): 13 testes novos, ainda no oráculo CPU e fora do T0.
 
 ### Medido
 
@@ -25,7 +27,11 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 - Arena **120/120** corretas com **0 erro**; 2-SAT UNSAT com núcleo de 4 cláusulas sound;
   partícula do lote idêntica à execução isolada.
 - Biblioteca de macros **recusada** pelo MDL (885,3 vs 16,0 bits) → **NO-GO** registrado.
-- F4 v3 **bloqueada** sem sanção HITL; suíte completa **381/381**.
+- F4 v3 **bloqueada** sem sanção HITL; suíte completa **394/394** (66 no
+  laboratório quasi-QI).
+- **PID** de temperatura: energia média **−1,125** vs **−0,3125** da temperatura
+  fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
+  refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
 ## [0.6.20] - 2026-12-08 (harness fase 1: família real)
 

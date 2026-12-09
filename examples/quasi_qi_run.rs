@@ -23,8 +23,10 @@ use aether_engine::quasi_qi::{
     instrument::{action_for, e1_line, e2_line, e3_line, select_by_uncertainty},
     item_verdicts,
     macro_lib::measure_macro_library,
+    pid::{sample_epochs_with_pid, PidConfig},
     sanction::{capacity_status, f4_v3_sanction, Sanction},
     two_sat::solve as two_sat_solve,
+    verify::run_guess_pipeline,
     ItemStatus,
 };
 
@@ -197,6 +199,25 @@ fn main() {
         .enumerate()
         .all(|(k, out)| *out == sample_particle(&j4, &h4, cfg4, k as u64));
 
+    // ---- PID de temperatura ---------------------------------------------
+    let (best_pid, pid_trace) = sample_epochs_with_pid(&j4, &h4, cfg4, 8, 4, PidConfig::default());
+    let mean_energy = |v: &[aether_engine::quasi_qi::batch::ParticleOut]| {
+        v.iter().map(|o| o.energy_end).sum::<f64>() / v.len().max(1) as f64
+    };
+    let mean_pid = mean_energy(&best_pid);
+    let mean_fixed = mean_energy(&batch);
+    let final_temp = pid_trace.temps.last().copied().unwrap_or(0.0);
+
+    // ---- Candidato -> verificador ---------------------------------------
+    let base4 = [
+        Clause3::new2(0, 1, 1, 1),
+        Clause3::new2(1, 1, 2, -1),
+        Clause3::new2(2, 1, 3, 1),
+        Clause3::new2(3, -1, 4, 1),
+    ];
+    let states: Vec<Vec<i8>> = batch.iter().map(|o| o.state.clone()).collect();
+    let vrep = run_guess_pipeline(&base4, &states, &[0, 1, 2, 3], n4, 20_000);
+
     // ---- Sanção e capacidade -------------------------------------------
     let sanction = f4_v3_sanction(None, None);
     let cap = capacity_status();
@@ -224,6 +245,10 @@ fn main() {
         arena.precision(),
         macro_rep.candidate.mdl_bits(),
         macro_rep.candidate.flat_bits(),
+        mean_pid,
+        mean_fixed,
+        vrep.certified as f64,
+        vrep.unsound as f64,
     ] {
         h.feed_u64((v.max(0.0) * 1_000_000.0).round() as u64);
     }
@@ -267,6 +292,8 @@ fn main() {
     "macro": {{"macros": {}, "terms": {}, "verified": {}, "unsound": {}, "accepted": {}, "mdl_bits": {:.2}, "flat_bits": {:.2}, "nodes_before": {}, "nodes_after": {}}},
     "two_sat": {{"status": "{:?}", "binary_clauses": {}, "wide_clauses": {}, "core_len": {}}},
     "batch": {{"particles": {}, "batch_independent": {}, "steps": {}}},
+    "pid": {{"epochs": {}, "mean_pid": {:.4}, "mean_fixed": {:.4}, "final_temp": {:.4}}},
+    "verify": {{"candidates": {}, "certified": {}, "refuted": {}, "unknown": {}, "unsound": {}, "solver_nodes": {}}},
     "sanction": {{"f4_v3": "{}", "f4_frozen": {}, "a5_default": {}, "m5_t2": {}}},
     "authority_probe": {{"law_120": "{:?}", "law_128_support_049": "{:?}", "law_128_support_050": "{:?}"}},
     "uncertainty_probe": {{"lambda_0": {:?}, "lambda_1": {:?}}}
@@ -317,6 +344,16 @@ fn main() {
         batch.len(),
         batch_independent,
         cfg4.steps,
+        pid_trace.temps.len(),
+        mean_pid,
+        mean_fixed,
+        final_temp,
+        vrep.candidates,
+        vrep.certified,
+        vrep.refuted,
+        vrep.unknown,
+        vrep.unsound,
+        vrep.solver_nodes,
         sanction.label(),
         cap.f4_frozen,
         cap.a5_default,
@@ -371,6 +408,11 @@ fn main() {
         ts.status,
         ts.core.len(),
         batch_independent
+    );
+    println!("PID: energia média {mean_pid:.4} vs fixa {mean_fixed:.4} · T final {final_temp:.4}");
+    println!(
+        "verificador: {} candidatos · {} certificados · {} refutados · {} unknown · unsound {}",
+        vrep.candidates, vrep.certified, vrep.refuted, vrep.unknown, vrep.unsound
     );
     println!(
         "sanção F4 v3: {:?} (f4 congelada: {}, A5 default: {}, M5 T2: {})",

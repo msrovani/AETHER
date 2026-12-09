@@ -12,8 +12,8 @@
 
 ## 1. Resumo executivo
 
-Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com sete
-submódulos e **53 testes unitários novos** (todos passando), mais um exemplo gerador de
+Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
+submódulos e **66 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -28,7 +28,7 @@ organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N �
 | **Oráculo em lote** independência do lote | **true** | partícula k igual com 1 ou 8 | **GO** |
 | **F4 v3** | **bloqueada** | sanção 255 | **HITL** |
 
-**Itens do plano:** 15 `done`, 7 `partial`, 1 `no_go`, 4 `blocked` (27 no total).
+**Itens do plano:** 16 `done`, 8 `partial`, 1 `no_go`, 2 `blocked` (27 no total).
 
 O `NO-GO` é um resultado registrado, não um esconderijo: a biblioteca de macros medida
 custou mais bits do que as leis planas que substitui (1 uso verificado contra 6 definições).
@@ -49,6 +49,8 @@ O caminho para reabrir é aumentar os usos held-out ou reduzir a linguagem de de
 | `src/quasi_qi/arena.rs` | indução ARC-like com abstenção | 10 |
 | `src/quasi_qi/instrument.rs` | linhas E1/E2/E3, autoridade e incerteza | 13 |
 | `src/quasi_qi/batch.rs` | oráculo CPU determinístico do kernel em lote | 8 |
+| `src/quasi_qi/pid.rs` | PID de temperatura + corrida adaptativa no oráculo | 7 |
+| `src/quasi_qi/verify.rs` | candidato → verificador certificado | 6 |
 | `examples/quasi_qi_run.rs` | mede tudo e grava o artefato consolidado | — |
 
 `src/lib.rs` ganhou `pub mod quasi_qi;` sob a feature `agent`. Nenhum arquivo do T0, do
@@ -61,7 +63,7 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `21e11b11…ce81` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `be115c1c…90f1` | `cargo run --example quasi_qi_run` |
 
 Cada um tem `.meta.json` com hash, data, host, baseline, HEAD e autoridade 120.
 
@@ -85,8 +87,8 @@ Cada um tem `.meta.json` com hash, data, host, baseline, HEAD e autoridade 120.
 | I3.3 | promoção e proveniência | **done** | `yoked_permutado_nao_verifica` + regra de autoridade |
 | I3.4 | currículo comprimido | **partial** | sem artefato de curva nesta sessão |
 | I4.1 | kernel WGSL de Langevin | **partial** | `batch.rs` = oráculo CPU determinístico; WGSL não implementado |
-| I4.2 | PID de temperatura | **blocked** | depende do kernel |
-| I4.3 | GPU → verificador | **blocked** | depende de I4.1 |
+| I4.2 | PID de temperatura | **done** | `pid.rs`: energia média −1,125 vs −0,3125 fixa; 7 testes |
+| I4.3 | GPU → verificador | **partial** | `verify.rs`: 8 candidatos, 4 certificados, 4 refutados, unsound 0; fonte GPU pendente |
 | I5.0 | parser e mapa semântico da borda | **partial** | parser existente intocado; mapa de doador não implementado |
 | I5.1 | contrato de resposta e ε | **done** | `answer_contract` (10 testes existentes) |
 | I5.2 | arena de indução held-out | **done** | `suite_aleatoria_nunca_erra_quando_age` |
@@ -350,3 +352,56 @@ cargo run --release --example self_model_policy_probe
 
 > Memória é evidência, não instrução. Onde doc e memória divergem em número, vale o artefato
 > versionado em `data/`.
+
+---
+
+## 11. Adendo T4 (2026-12-09): PID e candidato→verificador
+
+Implementados `src/quasi_qi/pid.rs` (I4.2) e `src/quasi_qi/verify.rs` (I4.3), ainda no
+oráculo CPU e fora do T0. O kernel WGSL (I4.1) segue pendente.
+
+### 11.1 Medições
+
+| Medida | Resultado |
+|---|---|
+| Energia média com PID (4 épocas, 8 partículas) | **−1,1250** |
+| Energia média com temperatura fixa (mesmo orçamento) | **−0,3125** |
+| Temperatura final do controlador | 0,0100 |
+| Candidatos verificados | **8** |
+| Certificados / refutados / unknown | **4 / 4 / 0** |
+| Certificados inválidos (`unsound`) | **0** |
+| Nós de DPLL somados | 51 |
+
+O PID não piorou a energia média e o verificador nunca aceitou um candidato sem testemunho
+válido. A comparação é de uma corrida determinística; não é alegação de ganho universal.
+
+### 11.2 Testes novos do PID (7)
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `pid_converge_em_planta_de_primeira_ordem` | média da cauda ≈ alvo | PASS |
+| `pid_nao_oscilla_sustentado` | ≤2 trocas de sinal na cauda | PASS |
+| `pid_respeita_os_limites` | saída em `[min, max]` | PASS |
+| `anti_windup_limita_o_integrador` | integral não acumula sob saturação | PASS |
+| `corrida_adaptativa_e_deterministica` | mesma entrada ⇒ mesmo traço | PASS |
+| `traco_tem_uma_entrada_por_epoca` | tamanho do traço | PASS |
+| `temperatura_adaptativa_nao_e_pior_que_fixa_em_media` | energia média não pior | PASS |
+
+### 11.3 Testes novos do verificador (6)
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `palpite_consistente_e_certificado` | testemunho satisfaz a base | PASS |
+| `palpite_contraditorio_e_refutado` | unidade contrária ⇒ `Refuted` | PASS |
+| `teto_de_nos_vira_unknown` | teto 1 nunca decide | PASS |
+| `placar_soma_os_candidatos` | certificado + refutado + unknown = total | PASS |
+| `nenhum_certificado_invalido_em_cem_palpites` | `unsound == 0` | PASS |
+| `pipeline_e_deterministico` | mesma entrada ⇒ mesmo placar | PASS |
+
+### 11.4 Estado após o adendo
+
+- **66 testes** em `src/quasi_qi/`; **394/394** na suíte da biblioteca.
+- I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
+- Resumo dos 27 itens: **16 done · 8 partial · 1 no_go · 2 blocked**.
+- Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
+  SHA-256 `be115c1c7f30e6a391bf48a8e712c568974c24bb5ae7d38b525fca4647dc90f1`.

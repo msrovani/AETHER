@@ -16,8 +16,10 @@ pub mod arena;
 pub mod batch;
 pub mod instrument;
 pub mod macro_lib;
+pub mod pid;
 pub mod sanction;
 pub mod two_sat;
+pub mod verify;
 
 /// Estado de um item do plano.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,8 +77,8 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I3.3", title: "promoção e proveniência", status: Done, evidence: "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade" },
         ItemVerdict { id: "I3.4", title: "currículo comprimido", status: Partial, evidence: "sem artefato de curva nesta sessão" },
         ItemVerdict { id: "I4.1", title: "kernel WGSL de Langevin", status: Partial, evidence: "batch.rs = oráculo CPU determinístico; WGSL não implementado" },
-        ItemVerdict { id: "I4.2", title: "PID de temperatura", status: Blocked, evidence: "não implementado; depende do kernel" },
-        ItemVerdict { id: "I4.3", title: "GPU → verificador", status: Blocked, evidence: "depende de I4.1" },
+        ItemVerdict { id: "I4.2", title: "PID de temperatura", status: Done, evidence: "pid.rs no oráculo: energia média −1,125 vs −0,3125 fixa; 7 testes" },
+        ItemVerdict { id: "I4.3", title: "GPU → verificador", status: Partial, evidence: "verify.rs: 8 candidatos, 4 certificados, 4 refutados, unsound 0; fonte GPU pendente" },
         ItemVerdict { id: "I5.0", title: "parser e mapa semântico da borda", status: Partial, evidence: "parser existente intocado; mapa de doador não implementado" },
         ItemVerdict { id: "I5.1", title: "contrato de resposta e ε", status: Done, evidence: "src/agent/answer_contract.rs (10 testes existentes)" },
         ItemVerdict { id: "I5.2", title: "arena de indução held-out", status: Done, evidence: "arena::tests::suite_aleatoria_nunca_erra_quando_age" },

@@ -1,6 +1,6 @@
 {
   "schema": "aether.quasi_qi/1",
-  "run_id": "4b17cda27582f423d14b87ff23baf36e43d32c203425ec55c3193c79b7d06651",
+  "run_id": "ae47c9eb5cfc976123e1d093eeb2e7c3c4c7fd70d651f24dd322af408bae501a",
   "host": "ROCKY",
   "seed": 0,
   "baseline": {"version": "0.6.20", "head": "e9cf58e"},
@@ -17,6 +17,8 @@
     "macro": {"macros": 6, "terms": 12, "verified": 1, "unsound": 0, "accepted": false, "mdl_bits": 885.33, "flat_bits": 16.00, "nodes_before": 36, "nodes_after": 35},
     "two_sat": {"status": "Unsat", "binary_clauses": 4, "wide_clauses": 0, "core_len": 4},
     "batch": {"particles": 8, "batch_independent": true, "steps": 40},
+    "pid": {"epochs": 4, "mean_pid": -1.1250, "mean_fixed": -0.3125, "final_temp": 0.0100},
+    "verify": {"candidates": 8, "certified": 4, "refuted": 4, "unknown": 0, "unsound": 0, "solver_nodes": 51},
     "sanction": {"f4_v3": "sem_sancao_255", "f4_frozen": true, "a5_default": false, "m5_t2": true},
     "authority_probe": {"law_120": "Cite", "law_128_support_049": "Propose", "law_128_support_050": "Act"},
     "uncertainty_probe": {"lambda_0": "0", "lambda_1": "1"}
@@ -36,8 +38,8 @@
     {"id": "I3.3", "title": "promoção e proveniência", "status": "done", "evidence": "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade"},
     {"id": "I3.4", "title": "currículo comprimido", "status": "partial", "evidence": "sem artefato de curva nesta sessão"},
     {"id": "I4.1", "title": "kernel WGSL de Langevin", "status": "partial", "evidence": "batch.rs = oráculo CPU determinístico; WGSL não implementado"},
-    {"id": "I4.2", "title": "PID de temperatura", "status": "blocked", "evidence": "não implementado; depende do kernel"},
-    {"id": "I4.3", "title": "GPU → verificador", "status": "blocked", "evidence": "depende de I4.1"},
+    {"id": "I4.2", "title": "PID de temperatura", "status": "done", "evidence": "pid.rs no oráculo: energia média −1,125 vs −0,3125 fixa; 7 testes"},
+    {"id": "I4.3", "title": "GPU → verificador", "status": "partial", "evidence": "verify.rs: 8 candidatos, 4 certificados, 4 refutados, unsound 0; fonte GPU pendente"},
     {"id": "I5.0", "title": "parser e mapa semântico da borda", "status": "partial", "evidence": "parser existente intocado; mapa de doador não implementado"},
     {"id": "I5.1", "title": "contrato de resposta e ε", "status": "done", "evidence": "src/agent/answer_contract.rs (10 testes existentes)"},
     {"id": "I5.2", "title": "arena de indução held-out", "status": "done", "evidence": "arena::tests::suite_aleatoria_nunca_erra_quando_age"},
@@ -50,5 +52,5 @@
     {"id": "I7.3", "title": "claims gate", "status": "done", "evidence": "nenhum número sem teste/artefato neste relatório"},
     {"id": "I7.4", "title": "roadmap", "status": "done", "evidence": "docs/AETHER_AGENT_ROADMAP.md atualizado"}
   ],
-  "summary": {"done": 15, "partial": 7, "no_go": 1, "blocked": 4, "total": 27}
+  "summary": {"done": 16, "partial": 8, "no_go": 1, "blocked": 2, "total": 27}
 }
