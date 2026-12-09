@@ -5,6 +5,32 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.6.18] - 2026-12-08 (DBL A1: kernel exato, NO-GO para busca geral)
+
+### Adicionado
+
+- **`src/agent/junction.rs`** (A1): `Table` no semiring `(min, +)` sobre `u16`
+  com saturação, `combine`/`project_min`, ordem **min-fill** determinística e
+  `min_sum_ve` com teto de largura (fallback `None`, nunca UNSAT falso) e
+  contador de estados. Testemunho materializado pelo DPLL e **validado** quando
+  `cost == 0` (a reconstrução por argmin de tabela segue não certificada).
+
+### Medido (A1.5)
+
+- VE estados vs DPLL nós: cadeia **70 vs 2**; ciclo XOR ímpar **142 vs 3**;
+  escada 3-XOR **170 vs 11**. **NO-GO** para a DBL como acelerador geral: nas
+  famílias testadas o DPLL + propagação unitária vence. A linha DBL encerra.
+
+### Corrigido
+
+- `clause_table` mapeia **posição no escopo ↔ número da variável** (sem isso a
+  tabela saía errada para cláusulas fora de `0..w`; o gate 3-XOR pegou).
+
+### Nota
+
+- `junction.rs` fica como **módulo de referência testado**, não acelerador. A
+  A0 (`dual_bound`) permanece e fortalece o solver existente.
+
 ## [0.6.17] - 2026-12-08 (DBL A0: cota dual exposta)
 
 ### Adicionado

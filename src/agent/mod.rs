@@ -61,6 +61,7 @@ pub mod hier_moe;
 pub mod hitl;
 pub mod hitl_queue;
 pub mod identity;
+pub mod junction;
 pub mod language;
 pub mod law_pruning;
 pub mod learner;
@@ -159,6 +160,7 @@ pub use hitl_queue::{
     HITL_DECISIONS_PATH, HITL_QUEUE_PATH,
 };
 pub use identity::{chain_digest, claim_digest, group_digest, ClaimIndex};
+pub use junction::{min_sum_ve, Table, VeOutcome};
 pub use language::{
     adapt_text, GoalSchema, LanguageCaps, LanguageError, LanguageParseTool, LanguagePort,
     ParserPort, Style, Style as LanguageStyle,
