@@ -14,6 +14,9 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   `data/aether_quasi_qi_report.json`.
 - **`docs/QUASI_QI_PLAN_2026-12-09.md`** (plano em fichas Tema/Item/Subitem) e
   **`docs/QUASI_QI_EXECUCAO_2026-12-09.md`** (parecer por item e por teste).
+- **`docs/QUASI_QI_DECISOES_2026-12-09.md`**: os 11 caminhos aprovados para os itens
+  parciais/bloqueados, com GO/NO-GO por item. Nenhuma decisão autoriza 255 automático;
+  F4 v3 segue dependente de sanção HITL e A5 segue off.
 
 ### Medido
 
