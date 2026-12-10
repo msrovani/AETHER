@@ -10,6 +10,7 @@
 
 use std::time::Instant;
 
+use crate::core::active_inference::LyapunovCbf;
 use crate::core::iso_transfer::MacroSignature;
 use crate::core::law_acceptance::LawCandidate;
 use crate::core::renormalization::RenormalizationHierarchy;
@@ -207,6 +208,63 @@ impl RgShadow {
             self.mean_run_us(),
             self.amortized_frame_us()
         )
+    }
+}
+
+/// Orçamento T2 declarado do laço-sombra (µs amortizados por quadro).
+pub const RG_T2_BUDGET_US: f64 = 100.0;
+
+/// Barreira de Lyapunov sobre o custo amortizado da sombra.
+///
+/// `V = (custo / orçamento)²` com teto `1`: violação significa que a sombra
+/// passou de [`RG_T2_BUDGET_US`] por quadro amortizado. O T0 não é tocado.
+#[derive(Clone, Debug)]
+pub struct RgCbf {
+    cbf: LyapunovCbf,
+    samples: u64,
+    violations: u64,
+    max_us: f64,
+}
+
+impl RgCbf {
+    /// Barreira com o orçamento declarado.
+    pub fn new() -> Result<Self> {
+        Ok(Self {
+            cbf: LyapunovCbf::new(1, 1.0)?,
+            samples: 0,
+            violations: 0,
+            max_us: 0.0,
+        })
+    }
+
+    /// Observa um custo amortizado; devolve `true` se dentro da barreira.
+    pub fn observe(&mut self, amortized_us: f64) -> bool {
+        let us = amortized_us.max(0.0);
+        let z = [(us / RG_T2_BUDGET_US) as f32];
+        let v = self.cbf.value(&z);
+        self.samples += 1;
+        self.max_us = self.max_us.max(us);
+        if v > self.cbf.v_max {
+            self.violations += 1;
+            false
+        } else {
+            true
+        }
+    }
+
+    /// Amostras observadas.
+    pub fn samples(&self) -> u64 {
+        self.samples
+    }
+
+    /// Violações da barreira.
+    pub fn violations(&self) -> u64 {
+        self.violations
+    }
+
+    /// Maior custo amortizado visto (µs).
+    pub fn max_us(&self) -> f64 {
+        self.max_us
     }
 }
 
@@ -451,6 +509,24 @@ mod tests {
         }
         assert_eq!(m.transplanted(), 4);
         assert_eq!(m.abstained(), 0);
+    }
+
+    #[test]
+    fn cbf_aceita_dentro_do_orcamento_e_reprova_acima() {
+        let mut c = RgCbf::new().expect("cbf");
+        assert!(c.observe(50.0));
+        assert!(!c.observe(150.0));
+        assert!(c.observe(100.0));
+        assert_eq!(c.samples(), 3);
+        assert_eq!(c.violations(), 1);
+        assert!((c.max_us() - 150.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn cbf_custo_negativo_e_tratado_como_zero() {
+        let mut c = RgCbf::new().expect("cbf");
+        assert!(c.observe(-5.0));
+        assert_eq!(c.max_us(), 0.0);
     }
 
     #[test]

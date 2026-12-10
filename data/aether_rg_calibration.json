@@ -1,0 +1,19 @@
+{
+  "schema": "aether.rg_calibration/2",
+  "run_id": "daa5e805c7db1451b254f1ba39917ed76db89cb0abf7d2a72bdb39a2cdbd8085",
+  "host": "ROCKY",
+  "design": "paired phases 2s × 4 rounds",
+  "p99": {"baseline_us": 1127, "shadow_us": 1122, "median_paired_delta_us": -69, "delta_max_us": 50, "ok": true},
+  "rounds": [
+    {"round": 0, "baseline_p99_us": 1191, "shadow_p99_us": 1122, "delta_us": -69},
+    {"round": 1, "baseline_p99_us": 1107, "shadow_p99_us": 1157, "delta_us": 50},
+    {"round": 2, "baseline_p99_us": 989, "shadow_p99_us": 678, "delta_us": -311},
+    {"round": 3, "baseline_p99_us": 751, "shadow_p99_us": 667, "delta_us": -84}
+  ],
+  "latency": {"baseline": {"p50": 521, "p99": 1127, "max": 1268}, "shadow": {"p50": 486, "p99": 1122, "max": 1351}},
+  "drops": 0,
+  "cbf": {"violations": 0, "max_us": 0.8000, "budget_us": 100, "ok": true},
+  "shadow_cost": {"mean_run_us": 3.0963, "amortized_us": 0.5182},
+  "tau": {"pairs": 80, "dist_min": 0.2440, "dist_median": 0.3953, "dist_max": 0.5243, "chosen": 0.0000, "status": "no_go"},
+  "verdict": {"I2.1": "GO", "I2.4": "NO-GO"}
+}

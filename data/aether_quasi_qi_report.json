@@ -29,10 +29,10 @@
     {"id": "I1.2", "title": "E2/G-ISO isomórfico e não-isomórfico", "status": "done", "evidence": "instrument::tests::transferencia_isomorfica_e_exata / familia_nao_isomorfica_abstem"},
     {"id": "I1.3", "title": "E3/self-model calibrado", "status": "done", "evidence": "instrument::tests::self_model_* + e3_line"},
     {"id": "I1.4", "title": "benchmark externo declarado", "status": "done", "evidence": "SATLIB uf20 externo: 5 SAT, 0 UNSAT, 0 unknown, 123 nós; parser+runner 12 testes"},
-    {"id": "I2.1", "title": "RG no laço M4", "status": "partial", "evidence": "rg_shadow no binário do organismo: 20 runs, 10 flips, 0,76 µs/quadro; CBF e p99 rigoroso pendentes"},
+    {"id": "I2.1", "title": "RG no laço M4", "status": "done", "evidence": "p99 pareado Δ mediana −69 µs (limite 50), CBF 0/100 µs, 0 drops; sombra 0,52 µs/quadro"},
     {"id": "I2.2", "title": "SINDy → lei no ledger", "status": "done", "evidence": "instrument::tests::lei_com_autoridade_120_nunca_aciona"},
     {"id": "I2.3", "title": "Dreamer/AIF/CBF decidem", "status": "done", "evidence": "instrument::tests::incerteza_muda_a_escolha"},
-    {"id": "I2.4", "title": "G-ISO/G-MORPH em produção", "status": "partial", "evidence": "G-ISO no binário: 18 abstenções, 0 transplantes, 0 falso-act (dist 0,410 > τ); G-MORPH não fiado"},
+    {"id": "I2.4", "title": "G-ISO/G-MORPH em produção", "status": "partial", "evidence": "G-ISO no binário: 0 transplantes, 0 falso-act; calibração de τ = no_go (sem alargamento seguro); G-MORPH não fiado"},
     {"id": "I3.1", "title": "MDL v2 de macro-operadores", "status": "done", "evidence": "macro_lib::MacroCandidate (duas partes) + testes"},
     {"id": "I3.2", "title": "extração top-down tipo Stitch", "status": "no_go", "evidence": "MDL recusou a biblioteca medida (885,3 vs 16,0 bits); não é Stitch completo"},
     {"id": "I3.3", "title": "promoção e proveniência", "status": "done", "evidence": "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade"},
@@ -52,5 +52,5 @@
     {"id": "I7.3", "title": "claims gate", "status": "done", "evidence": "nenhum número sem teste/artefato neste relatório"},
     {"id": "I7.4", "title": "roadmap", "status": "done", "evidence": "docs/AETHER_AGENT_ROADMAP.md atualizado"}
   ],
-  "summary": {"done": 20, "partial": 5, "no_go": 1, "blocked": 1, "total": 27}
+  "summary": {"done": 21, "partial": 4, "no_go": 1, "blocked": 1, "total": 27}
 }

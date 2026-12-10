@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **140 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **146 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -28,7 +28,7 @@ organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N �
 | **Oráculo em lote** independência do lote | **true** | partícula k igual com 1 ou 8 | **GO** |
 | **F4 v3** | **bloqueada** | sanção 255 | **HITL** |
 
-**Itens do plano:** 20 `done`, 5 `partial`, 1 `no_go`, 1 `blocked` (27 no total).
+**Itens do plano:** 21 `done`, 4 `partial`, 1 `no_go`, 1 `blocked` (27 no total).
 
 O `NO-GO` é um resultado registrado, não um esconderijo: a biblioteca de macros medida
 custou mais bits do que as leis planas que substitui (1 uso verificado contra 6 definições).
@@ -68,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `59e1e61d…a96c` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `5e8e302f…c995` | `cargo run --example quasi_qi_run` |
+| `data/aether_rg_calibration.json` | `84e1fabe…0ac5` | `cargo run --release --example rg_calibration` |
 | `data/aether_langevin_gpu.json` | `472e9c32…c22f` | `cargo run --release --features gpu --example langevin_gpu` |
 | `data/aether_m5_dense_t2.json` | `4c7dd80d…a382` | `AETHER_M5_DENSE=1 cargo run --example m5_dense_t2` |
 | `data/aether_zca_corpus.json` | `d554c1b7…0923` | `cargo run --example zca_corpus_audit` |
@@ -410,11 +411,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **140 testes** em `src/quasi_qi/`; **473/473** na suíte da biblioteca.
+- **146 testes** em `src/quasi_qi/`; **479/479** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
-- Resumo dos 27 itens: **20 done · 5 partial · 1 no_go · 1 blocked**.
+- Resumo dos 27 itens: **21 done · 4 partial · 1 no_go · 1 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `59e1e61d96c9d70d6319d34a18d15229d90b86bb13e7bbc27907987dcd00a96c`.
+  SHA-256 `5e8e302fb04ed59cc19f44b48d545e21ca426a99fbc3080303f86942a0c9c995`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -692,5 +693,37 @@ kernel. Artefato: `data/aether_langevin_gpu.json` (run `4c790f52…`, SHA-256 `4
 | `forma_invalida_recusa` | n>64 e partículas=0 | PASS |
 | `bench_gpu_vs_cpu` | speedup ≥2× (ignorado por padrão) | PASS 6,3× |
 
-**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **473/473**; com `--features gpu`
+**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **479/479**; com `--features gpu`
 somam-se 7 testes (1 bench ignorado).
+
+### 11.14 p99 pareado, CBF e calibração de τ (I2.1/I2.4)
+
+Novos: `RgCbf` (barreira de Lyapunov sobre o custo amortizado da sombra, orçamento T2 declarado
+de 100 µs) e `calibrate_tau` (varredura 0,05–0,50; maior τ com **0 tentativas falsas** e ≥8
+pares). `examples/rg_calibration.rs` usa desenho **pareado**: um organismo alterna 4 pares de
+fases de 2 s com sombra on/off, controlando deriva térmica e carga.
+
+| Medida | Valor |
+|---|---:|
+| Δ p99 pareado mediano (sombra − base) | **−69 µs** (limite +50) |
+| p99 agregado base / sombra | 1127 / 1122 µs |
+| drops | 0 |
+| violações CBF | **0** |
+| CBF máximo / orçamento | 0,800 / 100 µs |
+| custo da sombra | 3,096 µs/run · 0,518 µs/quadro |
+| pares para τ | 80 |
+| distância min/mediana/max | 0,244 / 0,395 / 0,524 |
+| τ escolhido | **0,000** (`no_go`) |
+
+Leitura: a sombra não piora o p99 do T0 e respeita a barreira (I2.1 → **GO**). A calibração
+**não** autoriza alargar τ: em qualquer τ com ≥8 pares, há destino que falha a verificação de
+ordem macro. O G-ISO continua em τ=0,25 com verificação por instância, e I2.4 segue `partial`.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `cbf_aceita_dentro_do_orcamento_e_reprova_acima` | 50/150/100 µs | PASS |
+| `cbf_custo_negativo_e_tratado_como_zero` | sem violação falsa | PASS |
+| `calibra_acima_do_default_sem_falso` | sem falso, τ sobe até o teto 0,50 | PASS |
+| `falso_candidato_limita_o_tau` | par falso em 0,32 trava τ < 0,32 | PASS |
+| `sem_pares_ou_poucas_tentativas_e_no_go` | amostra mínima | PASS |
+| `calibracao_e_deterministica` | mesma entrada ⇒ mesmo relatório | PASS |

@@ -137,6 +137,82 @@ where
     }
 }
 
+/// Teto da calibração de τ: acima disso a transferência deixa de ser estrutural.
+pub const TAU_CALIBRATION_MAX: f32 = 0.50;
+
+/// Um ponto da varredura de τ.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TauPoint {
+    /// τ avaliado.
+    pub tau: f32,
+    /// Pares com distância < τ.
+    pub attempted: usize,
+    /// Pares aceitos que passaram na verificação de destino.
+    pub verified: usize,
+    /// Pares aceitos que falharam (tem de ser 0 para o τ valer).
+    pub false_attempts: usize,
+}
+
+/// Resultado da calibração.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TauReport {
+    /// Varredura de 0,05 a [`TAU_CALIBRATION_MAX`].
+    pub points: Vec<TauPoint>,
+    /// Maior τ com 0 falsos e tentativas mínimas (`0` = nenhum).
+    pub chosen: f32,
+    /// `no_go`, `kept`, `calibrated_above_default` ou `calibrated_below_default`.
+    pub status: &'static str,
+}
+
+/// Calibra τ a partir de pares `(distância, verificado_no_destino)`.
+///
+/// O maior τ com **zero** tentativas falsas e pelo menos `min_attempts` pares
+/// é o escolhido. Não muda o default: o relatório é uma medida.
+pub fn calibrate_tau(pairs: &[(f32, bool)], min_attempts: usize) -> TauReport {
+    let mut points = Vec::new();
+    let steps = (TAU_CALIBRATION_MAX / 0.05).round() as usize;
+    for k in 1..=steps {
+        let tau = 0.05 * k as f32;
+        let mut attempted = 0usize;
+        let mut verified = 0usize;
+        for &(d, ok) in pairs {
+            if d.is_finite() && d < tau {
+                attempted += 1;
+                if ok {
+                    verified += 1;
+                }
+            }
+        }
+        points.push(TauPoint {
+            tau,
+            attempted,
+            verified,
+            false_attempts: attempted - verified,
+        });
+    }
+    let mut chosen = 0.0f32;
+    for p in &points {
+        if p.false_attempts == 0 && p.attempted >= min_attempts {
+            chosen = p.tau;
+        }
+    }
+    let default = crate::core::iso_transfer::TAU_ISO;
+    let status = if chosen == 0.0 {
+        "no_go"
+    } else if chosen > default {
+        "calibrated_above_default"
+    } else if (chosen - default).abs() < 1e-6 {
+        "kept"
+    } else {
+        "calibrated_below_default"
+    };
+    TauReport {
+        points,
+        chosen,
+        status,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -273,5 +349,37 @@ mod tests {
         let (a, b) = near();
         let run = || decide_with(&a, &b, &law(), &[(0, 1.0), (1, -0.25)], &[witness(9)], |_| true);
         assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn calibra_acima_do_default_sem_falso() {
+        let pairs: Vec<(f32, bool)> = (0..20).map(|i| (0.10 + 0.01 * i as f32, true)).collect();
+        let r = calibrate_tau(&pairs, 5);
+        assert!((r.chosen - TAU_CALIBRATION_MAX).abs() < 1e-5);
+        assert_eq!(r.status, "calibrated_above_default");
+    }
+
+    #[test]
+    fn falso_candidato_limita_o_tau() {
+        let mut pairs: Vec<(f32, bool)> = (0..20).map(|i| (0.10 + 0.01 * i as f32, true)).collect();
+        pairs.push((0.32, false));
+        let r = calibrate_tau(&pairs, 5);
+        assert!(r.chosen < 0.32, "τ escolhido {}", r.chosen);
+        assert!(r
+            .points
+            .iter()
+            .all(|p| p.tau > 0.32 || p.false_attempts == 0));
+    }
+
+    #[test]
+    fn sem_pares_ou_poucas_tentativas_e_no_go() {
+        assert_eq!(calibrate_tau(&[], 5).status, "no_go");
+        assert_eq!(calibrate_tau(&[(0.1, true)], 5).status, "no_go");
+    }
+
+    #[test]
+    fn calibracao_e_deterministica() {
+        let pairs = vec![(0.1, true), (0.2, false), (0.3, true)];
+        assert_eq!(calibrate_tau(&pairs, 1), calibrate_tau(&pairs, 1));
     }
 }
