@@ -18,6 +18,7 @@ pub mod gibbs;
 pub mod instrument;
 pub mod macro_lib;
 pub mod pid;
+pub mod rg_shadow;
 pub mod sanction;
 pub mod two_sat;
 pub mod verify;
@@ -69,7 +70,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I1.2", title: "E2/G-ISO isomórfico e não-isomórfico", status: Done, evidence: "instrument::tests::transferencia_isomorfica_e_exata / familia_nao_isomorfica_abstem" },
         ItemVerdict { id: "I1.3", title: "E3/self-model calibrado", status: Done, evidence: "instrument::tests::self_model_* + e3_line" },
         ItemVerdict { id: "I1.4", title: "benchmark externo declarado", status: Partial, evidence: "arena local implementada; gerador externo não declarado" },
-        ItemVerdict { id: "I2.1", title: "RG no laço M4", status: Partial, evidence: "não fiado; T0 intocado por desenho" },
+        ItemVerdict { id: "I2.1", title: "RG no laço M4", status: Partial, evidence: "rg_shadow no binário do organismo: 20 runs, 10 flips, 0,76 µs/quadro; CBF e p99 rigoroso pendentes" },
         ItemVerdict { id: "I2.2", title: "SINDy → lei no ledger", status: Done, evidence: "instrument::tests::lei_com_autoridade_120_nunca_aciona" },
         ItemVerdict { id: "I2.3", title: "Dreamer/AIF/CBF decidem", status: Done, evidence: "instrument::tests::incerteza_muda_a_escolha" },
         ItemVerdict { id: "I2.4", title: "G-ISO/G-MORPH em produção", status: Partial, evidence: "transferência testada; chamador de morfogênese não fiado" },

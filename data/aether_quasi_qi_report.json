@@ -29,7 +29,7 @@
     {"id": "I1.2", "title": "E2/G-ISO isomórfico e não-isomórfico", "status": "done", "evidence": "instrument::tests::transferencia_isomorfica_e_exata / familia_nao_isomorfica_abstem"},
     {"id": "I1.3", "title": "E3/self-model calibrado", "status": "done", "evidence": "instrument::tests::self_model_* + e3_line"},
     {"id": "I1.4", "title": "benchmark externo declarado", "status": "partial", "evidence": "arena local implementada; gerador externo não declarado"},
-    {"id": "I2.1", "title": "RG no laço M4", "status": "partial", "evidence": "não fiado; T0 intocado por desenho"},
+    {"id": "I2.1", "title": "RG no laço M4", "status": "partial", "evidence": "rg_shadow no binário do organismo: 20 runs, 10 flips, 0,76 µs/quadro; CBF e p99 rigoroso pendentes"},
     {"id": "I2.2", "title": "SINDy → lei no ledger", "status": "done", "evidence": "instrument::tests::lei_com_autoridade_120_nunca_aciona"},
     {"id": "I2.3", "title": "Dreamer/AIF/CBF decidem", "status": "done", "evidence": "instrument::tests::incerteza_muda_a_escolha"},
     {"id": "I2.4", "title": "G-ISO/G-MORPH em produção", "status": "partial", "evidence": "transferência testada; chamador de morfogênese não fiado"},

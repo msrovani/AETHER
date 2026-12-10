@@ -650,6 +650,21 @@ impl ClosedLoopOrganism {
         deadline: Option<Duration>,
         sink: &mut dyn crate::simulation::panel::PanelSink,
     ) -> Result<()> {
+        self.run_with(deadline, sink, |_| {})
+    }
+
+    /// Como [`Self::run`], mas chama `on_frame` depois de desenhar cada quadro.
+    ///
+    /// O callback roda **fora** do `step_into`: não entra no `frame_cost_us`
+    /// (que é a medida do T0) e o chamador deve medir o próprio custo. É o
+    /// ponto de acoplamento do laço-sombra `T2` (RG), sem alterar o caminho
+    /// quente.
+    pub fn run_with<F: FnMut(&OrganismFrame)>(
+        &mut self,
+        deadline: Option<Duration>,
+        sink: &mut dyn crate::simulation::panel::PanelSink,
+        mut on_frame: F,
+    ) -> Result<()> {
         let period = Duration::from_secs_f64(1.0 / self.cfg.hz);
         let mut next = Instant::now();
         // F3: um quadro reutilizado pelo loop inteiro (antes: 3 `Vec`/quadro).
@@ -671,6 +686,7 @@ impl ClosedLoopOrganism {
                 }
             }
             sink.draw(&frame)?;
+            on_frame(&frame);
             if let Some(d) = deadline {
                 if self.started.elapsed() >= d {
                     break;

@@ -23,6 +23,10 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   exata da condicional (k ≤ 12) e traço por varredura; 10 testes, incluindo a
   conferência da distribuição de Boltzmann exata em bloco completo. O kernel
   WGSL segue pendente.
+- **Laço-sombra do RG** (`src/quasi_qi/rg_shadow.rs` + `ClosedLoopOrganism::run_with`):
+  RG `64→16→4` a cada N quadros no binário do organismo, publicando ordem,
+  assinatura e decisão `Cite`/`Abstain` com autoridade ≤120; 10 testes. O
+  `step_into` do T0 não mudou.
 
 ### Medido
 

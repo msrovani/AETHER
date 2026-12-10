@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **76 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **86 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -64,7 +64,7 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `be115c1c…90f1` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `7651d0a7…3aa0` | `cargo run --example quasi_qi_run` |
 
 Cada um tem `.meta.json` com hash, data, host, baseline, HEAD e autoridade 120.
 
@@ -401,11 +401,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **76 testes** em `src/quasi_qi/`; **404/404** na suíte da biblioteca.
+- **86 testes** em `src/quasi_qi/`; **414/414** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **16 done · 8 partial · 1 no_go · 2 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `be115c1c7f30e6a391bf48a8e712c568974c24bb5ae7d38b525fca4647dc90f1`.
+  SHA-256 `7651d0a706ab894510fc2d71e1ad27aaafa0a51d8d508fc53290e5de23a7b3aa0`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -430,3 +430,37 @@ traço por varredura. É o oráculo de referência do kernel WGSL; o kernel em s
 **Estado:** I4.1 continua **partial** (oráculo pronto; kernel WGSL e PID no kernel
 pendentes). Nenhum adaptador wgpu foi compilado/validado nesta sessão, então o
 lado A não recebe número nem alegação.
+
+### 11.6 Laço-sombra do RG (I2.1, caminho B)
+
+Implementado `src/quasi_qi/rg_shadow.rs` e o ponto de acoplamento `run_with` em
+`ClosedLoopOrganism`; o binário `aether-organism` ganhou `--rg-shadow` e
+`--rg-every`. A sombra lê `OrganismFrame::states`, codifica 64 fases (0/π), roda
+RG `64→16→4` a cada N quadros e publica ordem, alinhamento, assinatura e decisão
+`Cite`/`Abstain` com autoridade ≤120. O `step_into` do T0 **não foi alterado**.
+
+| Medida no organismo (2 s, 60 Hz, debug) | Sem sombra | Com sombra |
+|---|---:|---:|
+| custo do quadro (último) | 13.699 µs | 13.953 µs |
+| drops | 2 | 1 |
+| custo do RG | — | 4,58 µs/run · 0,76 µs/quadro |
+
+Observações: `runs=20`, `cite=13`, `abstain=7`, `flips=10`, ordem final 0,875,
+assinatura final `[23568, 4284, 48313, 47452]`, autoridade 120.
+
+**Ressalvas:** latência em debug não entra em ranking (ADR-011); a referência é
+81,3 µs em release. **CBF = 0** e **p99 rigoroso do T0** não foram medidos; por
+isso I2.1 continua `partial`.
+
+| Teste do `rg_shadow` | Valida | Parecer |
+|---|---|---|
+| `observa_a_cada_n_quadros` | cadência por número de quadro | PASS |
+| `uniforme_cita_e_incoerente_abstem` | ordem alta cita; ordem baixa abstém | PASS |
+| `flips_conta_mudanca_de_decisao` | contador de mudanças | PASS |
+| `deterministico` | mesma sequência ⇒ mesmos campos (sem custo) | PASS |
+| `assinatura_iso_e_estavel` | assinatura para o G-ISO | PASS |
+| `sem_leitura_nao_ha_assinatura_iso` | abstenção antes da 1ª leitura | PASS |
+| `custo_amortizado_e_finito` | custo declarado | PASS |
+| `nunca_promove_acima_de_120` | decisão só `Cite`/`Abstain`; auth ≤120 | PASS |
+| `estado_de_tamanho_errado_e_ignorado` | entrada inválida não roda | PASS |
+| `cadencia_zero_desliga` | `every=0` desliga | PASS |

@@ -1,0 +1,328 @@
+//! Laço-sombra T2 do RG (I2.1, caminho B).
+//!
+//! A cada `every` quadros, lê o estado binário do organismo, codifica em 64
+//! fases (0 / π), roda a hierarquia `64 → 16 → 4` e publica ordem macro,
+//! alinhamento e assinatura. A decisão é **no máximo `Cite`** (autoridade 120);
+//! nunca `Act`. O custo é medido separadamente do `frame_cost_us` do T0.
+//!
+//! O consumidor G-ISO é [`RgShadow::macro_signature_for_iso`], que entrega a
+//! [`MacroSignature`] sem IDs de domínio.
+
+use std::time::Instant;
+
+use crate::core::iso_transfer::MacroSignature;
+use crate::core::renormalization::RenormalizationHierarchy;
+use crate::error::Result;
+
+/// Canais micro do RG no organismo.
+pub const RG_MICRO: usize = 64;
+/// Cadência default: a cada 6 quadros (10 Hz a 60 Hz).
+pub const RG_EVERY: u32 = 6;
+/// Ordem macro mínima para citar.
+pub const RG_ORDER_MIN: f32 = 0.80;
+/// Teto de autoridade do que a sombra publica.
+pub const RG_AUTH_CAP: u8 = 120;
+
+/// O que a sombra autoriza.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RgDecision {
+    /// Assinatura coerente: pode citar (nunca acionar).
+    Cite,
+    /// Ordem baixa: abster.
+    Abstain,
+}
+
+impl RgDecision {
+    /// Rótulo estável.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Cite => "cite",
+            Self::Abstain => "abstain",
+        }
+    }
+}
+
+/// Leitura publicada pela sombra.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RgObservation {
+    /// Quadro do organismo em que foi observada.
+    pub frame: u64,
+    /// Parâmetro de ordem macro `0..=1`.
+    pub macro_order: f32,
+    /// Alinhamento micro↔macro.
+    pub alignment: f32,
+    /// Assinatura macro de 4 palavras.
+    pub signature: [u16; 4],
+    /// Decisão permitida.
+    pub decision: RgDecision,
+    /// Autoridade (≤120).
+    pub authority: u8,
+    /// Custo da passada de RG em µs.
+    pub cost_us: f64,
+}
+
+/// Laço-sombra reutilizável, sem alocação por observação.
+#[derive(Clone, Debug)]
+pub struct RgShadow {
+    rg: RenormalizationHierarchy,
+    phases: Vec<f32>,
+    every: u32,
+    calls: u64,
+    runs: u64,
+    total_ns: u64,
+    cites: u64,
+    abstains: u64,
+    flips: u64,
+    last: Option<RgObservation>,
+}
+
+impl RgShadow {
+    /// Sombra com cadência `every` (0 desliga).
+    pub fn new(every: u32) -> Result<Self> {
+        Ok(Self {
+            rg: RenormalizationHierarchy::new(RG_MICRO)?,
+            phases: vec![0.0; RG_MICRO],
+            every,
+            calls: 0,
+            runs: 0,
+            total_ns: 0,
+            cites: 0,
+            abstains: 0,
+            flips: 0,
+            last: None,
+        })
+    }
+
+    /// Cadência efetiva.
+    pub fn every(&self) -> u32 {
+        self.every
+    }
+
+    /// Última leitura, se houve.
+    pub fn last(&self) -> Option<RgObservation> {
+        self.last
+    }
+
+    /// Execuções do RG.
+    pub fn runs(&self) -> u64 {
+        self.runs
+    }
+
+    /// Custo médio por execução (µs).
+    pub fn mean_run_us(&self) -> f64 {
+        if self.runs == 0 {
+            0.0
+        } else {
+            self.total_ns as f64 / self.runs as f64 / 1000.0
+        }
+    }
+
+    /// Custo amortizado por quadro do organismo (µs).
+    pub fn amortized_frame_us(&self) -> f64 {
+        if self.calls == 0 {
+            0.0
+        } else {
+            self.total_ns as f64 / self.calls as f64 / 1000.0
+        }
+    }
+
+    /// Observa um quadro; só roda o RG quando a cadência casa.
+    pub fn observe(&mut self, frame: u64, states: &[i8]) -> Option<RgObservation> {
+        self.calls += 1;
+        if self.every == 0 || frame % u64::from(self.every) != 0 {
+            return None;
+        }
+        if states.len() != self.phases.len() {
+            return None;
+        }
+        for (p, &s) in self.phases.iter_mut().zip(states.iter()) {
+            *p = if s > 0 { 0.0 } else { std::f32::consts::PI };
+        }
+        let t = Instant::now();
+        self.rg.forward(&self.phases).ok()?;
+        let cost_ns = t.elapsed().as_nanos() as u64;
+        self.total_ns += cost_ns;
+        self.runs += 1;
+        let macro_order = self.rg.macro_order();
+        let alignment = self.rg.alignment();
+        let signature = self.rg.macro_signature();
+        let decision = if macro_order >= RG_ORDER_MIN {
+            RgDecision::Cite
+        } else {
+            RgDecision::Abstain
+        };
+        match decision {
+            RgDecision::Cite => self.cites += 1,
+            RgDecision::Abstain => self.abstains += 1,
+        }
+        if let Some(prev) = self.last {
+            if prev.decision != decision {
+                self.flips += 1;
+            }
+        }
+        let obs = RgObservation {
+            frame,
+            macro_order,
+            alignment,
+            signature,
+            decision,
+            authority: if decision == RgDecision::Cite {
+                RG_AUTH_CAP
+            } else {
+                96
+            },
+            cost_us: cost_ns as f64 / 1000.0,
+        };
+        self.last = Some(obs);
+        Some(obs)
+    }
+
+    /// Assinatura para o G-ISO, se há leitura.
+    pub fn macro_signature_for_iso(&self, coupling: f32) -> Option<MacroSignature> {
+        self.last
+            .map(|_| MacroSignature::from_hierarchy(&self.rg, coupling))
+    }
+
+    /// Resumo de uma linha para o painel/relatório.
+    pub fn summary(&self) -> String {
+        let last = match self.last {
+            Some(o) => format!(
+                "ordem={:.3} align={:.3} sig={:?} decisao={} auth={}",
+                o.macro_order,
+                o.alignment,
+                o.signature,
+                o.decision.label(),
+                o.authority
+            ),
+            None => "sem observacao".to_string(),
+        };
+        format!(
+            "rg-sombra: runs={} cite={} abstain={} flips={} custo_medio={:.2}us amortizado={:.2}us | {last}",
+            self.runs,
+            self.cites,
+            self.abstains,
+            self.flips,
+            self.mean_run_us(),
+            self.amortized_frame_us()
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn uniform(n: usize) -> Vec<i8> {
+        vec![1; n]
+    }
+
+    /// Blocos de 16 com sinal alternado: os vetores macro não se alinham.
+    fn incoherent(n: usize) -> Vec<i8> {
+        (0..n)
+            .map(|i| if (i / 16) % 2 == 0 { 1 } else { -1 })
+            .collect()
+    }
+
+    #[test]
+    fn observa_a_cada_n_quadros() {
+        let mut s = RgShadow::new(3).expect("sombra");
+        let st = uniform(RG_MICRO);
+        assert!(s.observe(1, &st).is_none());
+        assert!(s.observe(2, &st).is_none());
+        assert!(s.observe(3, &st).is_some());
+        assert!(s.observe(4, &st).is_none());
+        assert!(s.observe(6, &st).is_some());
+        assert_eq!(s.runs(), 2);
+    }
+
+    #[test]
+    fn uniforme_cita_e_incoerente_abstem() {
+        let mut s = RgShadow::new(1).expect("sombra");
+        let up = s.observe(1, &uniform(RG_MICRO)).expect("obs");
+        assert_eq!(up.decision, RgDecision::Cite);
+        assert!(up.macro_order >= RG_ORDER_MIN);
+        let alt = s.observe(2, &incoherent(RG_MICRO)).expect("obs");
+        assert_eq!(alt.decision, RgDecision::Abstain);
+        assert!(alt.macro_order < RG_ORDER_MIN);
+    }
+
+    #[test]
+    fn flips_conta_mudanca_de_decisao() {
+        let mut s = RgShadow::new(1).expect("sombra");
+        s.observe(1, &uniform(RG_MICRO));
+        s.observe(2, &incoherent(RG_MICRO));
+        s.observe(3, &uniform(RG_MICRO));
+        assert!(s.flips >= 2);
+    }
+
+    #[test]
+    fn deterministico() {
+        let run = || {
+            let mut s = RgShadow::new(2).expect("sombra");
+            for f in 1..=8 {
+                s.observe(f, &incoherent(RG_MICRO));
+            }
+            (
+                s.last().map(|o| {
+                    (
+                        o.frame,
+                        o.macro_order,
+                        o.signature,
+                        o.decision,
+                        o.authority,
+                    )
+                }),
+                s.runs(),
+                s.flips,
+            )
+        };
+        assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn assinatura_iso_e_estavel() {
+        let mut s = RgShadow::new(1).expect("sombra");
+        s.observe(1, &uniform(RG_MICRO));
+        let a = s.macro_signature_for_iso(0.5).expect("assinatura");
+        let b = s.macro_signature_for_iso(0.5).expect("assinatura");
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn sem_leitura_nao_ha_assinatura_iso() {
+        let s = RgShadow::new(1).expect("sombra");
+        assert!(s.macro_signature_for_iso(0.5).is_none());
+    }
+
+    #[test]
+    fn custo_amortizado_e_finito() {
+        let mut s = RgShadow::new(2).expect("sombra");
+        for f in 1..=10 {
+            s.observe(f, &uniform(RG_MICRO));
+        }
+        assert!(s.mean_run_us().is_finite());
+        assert!(s.amortized_frame_us().is_finite());
+        assert!(s.amortized_frame_us() <= s.mean_run_us() + 1e-9);
+    }
+
+    #[test]
+    fn nunca_promove_acima_de_120() {
+        let mut s = RgShadow::new(1).expect("sombra");
+        let o = s.observe(1, &uniform(RG_MICRO)).expect("obs");
+        assert!(o.authority <= RG_AUTH_CAP);
+        assert!(matches!(o.decision, RgDecision::Cite | RgDecision::Abstain));
+    }
+
+    #[test]
+    fn estado_de_tamanho_errado_e_ignorado() {
+        let mut s = RgShadow::new(1).expect("sombra");
+        assert!(s.observe(1, &[1, -1, 1]).is_none());
+        assert_eq!(s.runs(), 0);
+    }
+
+    #[test]
+    fn cadencia_zero_desliga() {
+        let mut s = RgShadow::new(0).expect("sombra");
+        assert!(s.observe(1, &uniform(RG_MICRO)).is_none());
+    }
+}
