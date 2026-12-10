@@ -28,7 +28,7 @@ organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N �
 | **Oráculo em lote** independência do lote | **true** | partícula k igual com 1 ou 8 | **GO** |
 | **F4 v3** | **bloqueada** | sanção 255 | **HITL** |
 
-**Itens do plano:** 21 `done`, 4 `partial`, 1 `no_go`, 1 `blocked` (27 no total).
+**Itens do plano:** 21 `done`, 4 `partial`, 2 `no_go`, 0 `blocked` (27 no total).
 
 O `NO-GO` é um resultado registrado, não um esconderijo: a biblioteca de macros medida
 custou mais bits do que as leis planas que substitui (1 uso verificado contra 6 definições).
@@ -68,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `a57fa8ba…2eaa` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `54beec99…fef9` | `cargo run --example quasi_qi_run` |
+| `data/aether_f4_v3_probe.json` | `49d55eb0…cf00` | `python tools/f4_v3_probe.py --protocol-sha <sha>` |
 | `data/aether_rg_calibration.json` | `28c0bf5d…487c` | `cargo run --release --example rg_calibration` |
 | `data/aether_langevin_gpu.json` | `472e9c32…c22f` | `cargo run --release --features gpu --example langevin_gpu` |
 | `data/aether_m5_dense_t2.json` | `4c7dd80d…a382` | `AETHER_M5_DENSE=1 cargo run --example m5_dense_t2` |
@@ -414,9 +415,9 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 - **156 testes** em `src/quasi_qi/`; **489/489** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
-- Resumo dos 27 itens: **21 done · 4 partial · 1 no_go · 1 blocked**.
+- Resumo dos 27 itens: **21 done · 4 partial · 2 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `a57fa8ba78e819a665bdfeacdec9ce800a997113558c95dc376175a3f7462eaa`.
+  SHA-256 `54beec990491ae30a364e87d49c46e4d5a6228428d02177cc5c80848e21dfef9`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -776,3 +777,30 @@ AUC só na metade de teste), 1.000 pares PAWS do B-G0 (500/500), 1.478 textos de
 Leitura: o ZCA **não** melhorou a semântica medida (0,693 vs 0,705 raw) e o intervalo cobre o
 baseline; não há alegação de ganho. O próximo passo é corpus maior/assinatura mais estável, não
 baixar o critério. Artefato: `data/aether_zca_donor.json` (SHA-256 `e78a4b5a…214b`).
+
+### 11.17 F4 v3: o essencial (I6.1)
+
+O humano autorizou a geração v3 em conversa; o token **não** foi persistido e o runner
+oficial da v3 ainda não existe. O probe usa o dataset congelado v2 com ouro por arquivo
+(SHA `c422a1a0…`, 722 docs / 142 consultas, gate **0,974**), o doador Qwen3-Embedding-0.6B
+(768d) e o protocolo de `embed_eval.py`. O SHA do probe (`e73f0af1…`) foi registrado antes
+de medir.
+
+| Variante | hit@5 | recall@5 | misses |
+|---|---:|---:|---:|
+| `lexical_bm25` | 0,8662 | 0,1566 | 19 |
+| `dense_qwen3` | 0,8451 | 0,1616 | 22 |
+| `dense_qwen3_instr` | **0,9366** | 0,1872 | **9** |
+| `hybrid_rrf60` | 0,9225 | 0,1895 | 11 |
+
+O denso sem instrução reproduz **exatamente** o 0,8451 documentado na F4, o que valida o probe.
+
+**Teto (gold presente no top-k):** denso k5 = 120, k10 = 129, k20 = 133, k50 = 140;
+BM25 top20 = 136; **união BM25+dense top20 = 140/142**.
+
+Leitura: o embedding não é o gargalo principal. O gold é recuperável para 140 das 142
+consultas; o gate precisa de 139. Um seletor/reranker quase perfeito sobre a união chega a
+**0,986**. O melhor denso com instrução faz 133/142 e falta **6**. Duas consultas são
+irredutíveis no top20. O próximo ataque é reranking sobre a união, não outro embedding.
+Artefato: `data/aether_f4_v3_probe.json` (SHA-256 `49d55eb0…cf00`). Veredito do probe:
+**NO-GO** (0,9366 < 0,974).

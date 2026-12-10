@@ -1,0 +1,166 @@
+{
+  "schema": "aether.f4_v3_probe/1",
+  "dataset": "data/embed_eval_set_v2.jsonl",
+  "dataset_sha256": "c422a1a00fc18c9335b437f507f8bf250f8df2a1689f3ef2f2259c7fad0f3397",
+  "protocol_sha256": "e73f0af19d8c86372246a79857afa360fad28965236223b1a68a86bff0fe0405",
+  "model_id": "Qwen/Qwen3-Embedding-0.6B",
+  "dim": 768,
+  "runtime": "Python 3.14 · torch 2.15.0+cpu · transformers 5.23.0",
+  "n_docs": 722,
+  "n_queries": 142,
+  "variants_declared": [
+    "lexical_bm25",
+    "dense_qwen3",
+    "dense_qwen3_instr",
+    "hybrid_rrf60"
+  ],
+  "variants": {
+    "lexical_bm25": {
+      "hit5": 0.8662,
+      "recall5": 0.1566,
+      "misses": 19,
+      "per_kind": {
+        "hard": {
+          "n": 23,
+          "hit5": 0.8696
+        },
+        "lexical": {
+          "n": 50,
+          "hit5": 0.98
+        },
+        "semantic": {
+          "n": 69,
+          "hit5": 0.7826
+        }
+      }
+    },
+    "dense_qwen3": {
+      "hit5": 0.8451,
+      "recall5": 0.1616,
+      "misses": 22,
+      "per_kind": {
+        "hard": {
+          "n": 23,
+          "hit5": 0.8696
+        },
+        "lexical": {
+          "n": 50,
+          "hit5": 0.86
+        },
+        "semantic": {
+          "n": 69,
+          "hit5": 0.8261
+        }
+      }
+    },
+    "dense_qwen3_instr": {
+      "hit5": 0.9366,
+      "recall5": 0.1872,
+      "misses": 9,
+      "per_kind": {
+        "hard": {
+          "n": 23,
+          "hit5": 0.9565
+        },
+        "lexical": {
+          "n": 50,
+          "hit5": 0.94
+        },
+        "semantic": {
+          "n": 69,
+          "hit5": 0.9275
+        }
+      }
+    },
+    "hybrid_rrf60": {
+      "hit5": 0.9225,
+      "recall5": 0.1895,
+      "misses": 11,
+      "per_kind": {
+        "hard": {
+          "n": 23,
+          "hit5": 0.913
+        },
+        "lexical": {
+          "n": 50,
+          "hit5": 0.96
+        },
+        "semantic": {
+          "n": 69,
+          "hit5": 0.8986
+        }
+      }
+    }
+  },
+  "ceiling": {
+    "dense_gold_in_top": {
+      "k5": 120,
+      "k10": 129,
+      "k20": 133,
+      "k50": 140
+    },
+    "bm25_gold_in_top20": 136,
+    "union_bm25_dense_top20": 140,
+    "n_queries": 142
+  },
+  "miss_first_gold_rank": {
+    "d06": {
+      "lexical_bm25": 4,
+      "dense_qwen3": 24,
+      "dense_qwen3_instr": 8,
+      "hybrid_rrf60": 3
+    },
+    "d40": {
+      "lexical_bm25": 2,
+      "dense_qwen3": 2,
+      "dense_qwen3_instr": 11,
+      "hybrid_rrf60": 2
+    },
+    "d42": {
+      "lexical_bm25": 1,
+      "dense_qwen3": 25,
+      "dense_qwen3_instr": 22,
+      "hybrid_rrf60": 2
+    },
+    "d43": {
+      "lexical_bm25": null,
+      "dense_qwen3": 28,
+      "dense_qwen3_instr": 11,
+      "hybrid_rrf60": 29
+    },
+    "d81": {
+      "lexical_bm25": 1,
+      "dense_qwen3": 17,
+      "dense_qwen3_instr": 7,
+      "hybrid_rrf60": 2
+    },
+    "d99": {
+      "lexical_bm25": 17,
+      "dense_qwen3": 4,
+      "dense_qwen3_instr": 9,
+      "hybrid_rrf60": 7
+    },
+    "d113": {
+      "lexical_bm25": 2,
+      "dense_qwen3": 30,
+      "dense_qwen3_instr": 26,
+      "hybrid_rrf60": 6
+    },
+    "d114": {
+      "lexical_bm25": 1,
+      "dense_qwen3": 13,
+      "dense_qwen3_instr": 6,
+      "hybrid_rrf60": 2
+    },
+    "d120": {
+      "lexical_bm25": 2,
+      "dense_qwen3": 3,
+      "dense_qwen3_instr": 8,
+      "hybrid_rrf60": 2
+    }
+  },
+  "gate": 0.974,
+  "best_variant": "dense_qwen3_instr",
+  "best_hit5": 0.9366,
+  "verdict": "NO-GO"
+}

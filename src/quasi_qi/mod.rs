@@ -68,7 +68,7 @@ pub struct ItemVerdict {
 
 /// Pareceres dos itens executados nesta sessão.
 pub fn item_verdicts() -> Vec<ItemVerdict> {
-    use ItemStatus::{Blocked, Done, Partial};
+    use ItemStatus::{Done, Partial};
     vec![
         ItemVerdict { id: "I1.0", title: "baseline dos artefatos E1/E2/E3", status: Done, evidence: "instrument: GateLine + exemplo gera data/aether_quasi_qi_report.json" },
         ItemVerdict { id: "I1.1", title: "E1/G-ABD com yoked", status: Done, evidence: "examples/curriculum_harness.rs (yoked rigoroso) + instrument::e1_line" },
@@ -91,7 +91,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I5.2", title: "arena de indução held-out", status: Done, evidence: "arena::tests::suite_aleatoria_nunca_erra_quando_age" },
         ItemVerdict { id: "I5.3", title: "certificado 2-SAT/roof dual", status: Done, evidence: "two_sat: núcleo minimal sound + força bruta" },
         ItemVerdict { id: "I5.4", title: "arena ARC-like tipada", status: Partial, evidence: "arc.rs: binário + 3 cores one-hot → CNF → DPLL → testemunho (20 testes, 0 erro); objetos/contagem não cobertos" },
-        ItemVerdict { id: "I6.1", title: "F4 v3 com sanção 255", status: Blocked, evidence: "sanction::f4_v3_sanction → Blocked sem HITL" },
+        ItemVerdict { id: "I6.1", title: "F4 v3 com sanção 255", status: ItemStatus::NoGo, evidence: "probe v3 (não oficial): melhor 0,9366 < 0,974; teto união top20 = 140/142" },
         ItemVerdict { id: "I6.2", title: "flip B2/A5 e M5 densa", status: Partial, evidence: "M5 denso T2 opt-in: 128 padrões, erro 0, bacia 0,00; A5 segue off (flip é HITL)" },
         ItemVerdict { id: "I7.1", title: "artefatos duráveis", status: Done, evidence: "data/aether_quasi_qi_report.json gerado pelo exemplo" },
         ItemVerdict { id: "I7.2", title: "memória do projeto", status: Done, evidence: "decisão gravada no neural-sgdb (autoridade 120)" },

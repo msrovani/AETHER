@@ -45,12 +45,12 @@
     {"id": "I5.2", "title": "arena de indução held-out", "status": "done", "evidence": "arena::tests::suite_aleatoria_nunca_erra_quando_age"},
     {"id": "I5.3", "title": "certificado 2-SAT/roof dual", "status": "done", "evidence": "two_sat: núcleo minimal sound + força bruta"},
     {"id": "I5.4", "title": "arena ARC-like tipada", "status": "partial", "evidence": "arc.rs: binário + 3 cores one-hot → CNF → DPLL → testemunho (20 testes, 0 erro); objetos/contagem não cobertos"},
-    {"id": "I6.1", "title": "F4 v3 com sanção 255", "status": "blocked", "evidence": "sanction::f4_v3_sanction → Blocked sem HITL"},
+    {"id": "I6.1", "title": "F4 v3 com sanção 255", "status": "no_go", "evidence": "probe v3 (não oficial): melhor 0,9366 < 0,974; teto união top20 = 140/142"},
     {"id": "I6.2", "title": "flip B2/A5 e M5 densa", "status": "partial", "evidence": "M5 denso T2 opt-in: 128 padrões, erro 0, bacia 0,00; A5 segue off (flip é HITL)"},
     {"id": "I7.1", "title": "artefatos duráveis", "status": "done", "evidence": "data/aether_quasi_qi_report.json gerado pelo exemplo"},
     {"id": "I7.2", "title": "memória do projeto", "status": "done", "evidence": "decisão gravada no neural-sgdb (autoridade 120)"},
     {"id": "I7.3", "title": "claims gate", "status": "done", "evidence": "nenhum número sem teste/artefato neste relatório"},
     {"id": "I7.4", "title": "roadmap", "status": "done", "evidence": "docs/AETHER_AGENT_ROADMAP.md atualizado"}
   ],
-  "summary": {"done": 21, "partial": 4, "no_go": 1, "blocked": 1, "total": 27}
+  "summary": {"done": 21, "partial": 4, "no_go": 2, "blocked": 0, "total": 27}
 }

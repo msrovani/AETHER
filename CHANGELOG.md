@@ -53,6 +53,11 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   AUC **raw 0,7050** vs **ZCA 0,6928** (IC do ZCA cobre 0,6909) →
   **INCONCLUSIVO**. Artefatos `data/aether_zca_corpus.json` e
   `data/aether_zca_donor.json`; probe `tools/zca_donor_probe.py`.
+- **Probe F4 v3 (essência)** (`tools/f4_v3_probe.py`): Qwen3-Embedding-0.6B no
+  conjunto congelado v2 com ouro por arquivo; melhor variante **0,9366** (denso
+  com instrução) contra gate **0,974** → **NO-GO**. O teto mostra que a união
+  BM25+dense top20 contém o gold em **140/142**: o gargalo é reranking, não
+  embedding. Artefato `data/aether_f4_v3_probe.json`.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall
