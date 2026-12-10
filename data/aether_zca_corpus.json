@@ -1,0 +1,14 @@
+{
+  "schema": "aether.zca_corpus/1",
+  "run_id": "0071b8904092b6a3469946da497864205b4058f39787dd0bee883e13061142c4",
+  "host": "ROCKY",
+  "dim": 768,
+  "corpora": [
+    {"corpus": "l2_wikidata", "path": "data/l2_wikidata.jsonl", "facts": 861, "meets_768": true},
+    {"corpus": "facts", "path": "data/facts.jsonl", "facts": 205, "meets_768": false},
+    {"corpus": "agent_facts", "path": "data/agent_facts.jsonl", "facts": 12, "meets_768": false}
+  ],
+  "status": "corpus_ok_donor_blocked",
+  "donor_available": false,
+  "note": "ZCA implementado e testado em src/quasi_qi/zca.rs; a re-medição semântica (AUC vs doador 0,6909) exige o modelo doador de embedding, ausente em .vega/models."
+}

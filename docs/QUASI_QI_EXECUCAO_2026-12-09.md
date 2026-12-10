@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **121 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **131 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -68,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `376a2179…9ab2` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `7a05929a…e235` | `cargo run --example quasi_qi_run` |
+| `data/aether_zca_corpus.json` | `d554c1b7…0923` | `cargo run --example zca_corpus_audit` |
 | `data/aether_curriculum_curve.json` | `5ef348cf…4b90` | `cargo run --example curriculum_curve` |
 | `data/aether_dimacs_external.json` | `22138c9f…83e4` | `cargo run --example dimacs_bench -- data/external/satlib` |
 
@@ -407,11 +408,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **121 testes** em `src/quasi_qi/`; **454/454** na suíte da biblioteca.
+- **131 testes** em `src/quasi_qi/`; **464/464** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **18 done · 6 partial · 1 no_go · 2 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `376a21792354f4fe9686e69eaf4291fca4d4878fc8ba8dd56f986663c9f99ab2`.
+  SHA-256 `7a05929a4d8c22638f954a04d769b49fbb265830c364bf58ebbfeb748cf9e235`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -590,3 +591,36 @@ Artefato: `data/aether_curriculum_curve.json` (run `df47e91a…`, SHA-256 `5ef34
 | `curva_e_deterministica` | mesma família ⇒ mesma curva | PASS |
 | `curva_go_na_familia_plantada` | cauda ≤0,7× sem lei, ≤ yoked, 0 inversões | PASS |
 | `warmup_total_nao_panica` | warmup ≥ instâncias | PASS |
+
+### 11.11 ZCA com guarda de posto (I5.0, caminho B)
+
+Implementado `src/quasi_qi/zca.rs`: branqueamento simétrico `W = V Λ^{-1/2} Vᵀ` com
+autovalores por Jacobi cíclico, recusa tipada quando `n_samples < dim` (a causa do NO-GO
+anterior) e regularização `ε` para autovalor nulo. `examples/zca_corpus_audit.rs` audita os
+corpora locais.
+
+| Medida | Valor |
+|---|---:|
+| maior corpus (`data/l2_wikidata.jsonl`) | **861 fatos** |
+| critério (`≥ dim = 768`) | satisfeito |
+| doador de embedding disponível | **não** (`.vega/models` só tem os Vega) |
+| status | `corpus_ok_donor_blocked` |
+
+O ZCA está pronto e testado; a re-medição semântica (AUC contra o doador **0,6909**) fica bloqueada
+pela ausência do modelo doador, não pelo corpus. Artefato: `data/aether_zca_corpus.json`
+(run `0071b890…`, SHA-256 `d554c1b7…0923`).
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `recusa_corpus_menor_que_a_dimensao` | `n < dim` ⇒ recusa tipada | PASS |
+| `recusa_corpus_vazio_e_dimensao_zero` | casos degenerados | PASS |
+| `recusa_dimensoes_misturadas_e_nao_finitas` | mistura e NaN | PASS |
+| `branqueia_para_covariancia_identidade` | diagonal ≈1 e fora ≈0 | PASS |
+| `media_transformada_e_aproximadamente_zero` | média removida | PASS |
+| `autovetores_sao_ortogonais` | `VᵀV = I` | PASS |
+| `reconstrucao_de_matriz_simetrica` | `A = V Λ Vᵀ` | PASS |
+| `epsilon_regulariza_autovalor_nulo` | rank 1 sem NaN | PASS |
+| `transform_valida_dimensao` | entrada/saída com `dim` | PASS |
+| `deterministico` | mesmo corpus ⇒ mesmo `Zca` | PASS |
+
+**Estado:** I5.0 continua `partial`: ZCA e corpus prontos; falta o doador para medir a AUC.

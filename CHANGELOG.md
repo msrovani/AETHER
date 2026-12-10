@@ -45,6 +45,11 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   braços e tamanho da biblioteca; 5 testes. Medido: cauda **7,30** (lei) vs
   **11,90** (sem) vs **9,30** (yoked), 0 inversões → **GO**; artefato
   `data/aether_curriculum_curve.json`.
+- **ZCA com guarda de posto** (`src/quasi_qi/zca.rs`): branqueamento simétrico
+  por Jacobi, recusa tipada de corpus rank-deficiente e regularização `ε`;
+  10 testes. Corpus auditado: **861 fatos ≥768** em `data/l2_wikidata.jsonl`,
+  mas o doador de embedding está ausente → AUC vs 0,6909 bloqueada;
+  artefato `data/aether_zca_corpus.json`.
 
 ### Medido
 
