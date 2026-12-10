@@ -55,6 +55,12 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall
   true; honeycomb 81 com bacia **0,00** (problema aberto, registrado). O A5
   permanece **off**; o flip do default é decisão HITL separada.
+- **Kernel WGSL de Langevin** (`src/core/gpu/langevin.rs` + `langevin.wgsl`,
+  feature `gpu`): um workgroup por partícula, RNG contra-campos e referência CPU
+  do mesmo algoritmo; **7 testes** na RTX 3050 (diff 2,05e-7). Medido: GPU
+  **2,859 ms** vs CPU **20,897 ms** = **7,3×**; candidatos da GPU → verificador:
+  64 = 18 certificados + 46 refutados, **0 unsound**. T2, nunca T0; artefato
+  `data/aether_langevin_gpu.json`.
 
 ### Medido
 

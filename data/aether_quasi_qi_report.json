@@ -37,9 +37,9 @@
     {"id": "I3.2", "title": "extração top-down tipo Stitch", "status": "no_go", "evidence": "MDL recusou a biblioteca medida (885,3 vs 16,0 bits); não é Stitch completo"},
     {"id": "I3.3", "title": "promoção e proveniência", "status": "done", "evidence": "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade"},
     {"id": "I3.4", "title": "currículo comprimido", "status": "done", "evidence": "curva 3 braços: cauda 7,30 vs 11,90, yoked 9,30, 0 inversões → GO"},
-    {"id": "I4.1", "title": "kernel WGSL de Langevin", "status": "partial", "evidence": "batch.rs = oráculo CPU determinístico; WGSL não implementado"},
+    {"id": "I4.1", "title": "kernel WGSL de Langevin", "status": "done", "evidence": "gpu::langevin na RTX 3050: 7 testes, diff 2,05e-7 vs CPU, 6,3–7,3× speedup"},
     {"id": "I4.2", "title": "PID de temperatura", "status": "done", "evidence": "pid.rs no oráculo: energia média −1,125 vs −0,3125 fixa; 7 testes"},
-    {"id": "I4.3", "title": "GPU → verificador", "status": "partial", "evidence": "verify.rs: 8 candidatos, 4 certificados, 4 refutados, unsound 0; fonte GPU pendente"},
+    {"id": "I4.3", "title": "GPU → verificador", "status": "done", "evidence": "64 candidatos da GPU: 18 certificados, 46 refutados, 0 unknown, 0 unsound"},
     {"id": "I5.0", "title": "parser e mapa semântico da borda", "status": "partial", "evidence": "ZCA com guarda de posto (10 testes); corpus 861 ≥768; doador ausente bloqueia a AUC"},
     {"id": "I5.1", "title": "contrato de resposta e ε", "status": "done", "evidence": "src/agent/answer_contract.rs (10 testes existentes)"},
     {"id": "I5.2", "title": "arena de indução held-out", "status": "done", "evidence": "arena::tests::suite_aleatoria_nunca_erra_quando_age"},
@@ -52,5 +52,5 @@
     {"id": "I7.3", "title": "claims gate", "status": "done", "evidence": "nenhum número sem teste/artefato neste relatório"},
     {"id": "I7.4", "title": "roadmap", "status": "done", "evidence": "docs/AETHER_AGENT_ROADMAP.md atualizado"}
   ],
-  "summary": {"done": 18, "partial": 7, "no_go": 1, "blocked": 1, "total": 27}
+  "summary": {"done": 20, "partial": 5, "no_go": 1, "blocked": 1, "total": 27}
 }

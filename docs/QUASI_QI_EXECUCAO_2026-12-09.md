@@ -28,7 +28,7 @@ organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N �
 | **Oráculo em lote** independência do lote | **true** | partícula k igual com 1 ou 8 | **GO** |
 | **F4 v3** | **bloqueada** | sanção 255 | **HITL** |
 
-**Itens do plano:** 18 `done`, 7 `partial`, 1 `no_go`, 1 `blocked` (27 no total).
+**Itens do plano:** 20 `done`, 5 `partial`, 1 `no_go`, 1 `blocked` (27 no total).
 
 O `NO-GO` é um resultado registrado, não um esconderijo: a biblioteca de macros medida
 custou mais bits do que as leis planas que substitui (1 uso verificado contra 6 definições).
@@ -68,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `b0d2df6d…c1c1` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `59e1e61d…a96c` | `cargo run --example quasi_qi_run` |
+| `data/aether_langevin_gpu.json` | `472e9c32…c22f` | `cargo run --release --features gpu --example langevin_gpu` |
 | `data/aether_m5_dense_t2.json` | `4c7dd80d…a382` | `AETHER_M5_DENSE=1 cargo run --example m5_dense_t2` |
 | `data/aether_zca_corpus.json` | `d554c1b7…0923` | `cargo run --example zca_corpus_audit` |
 | `data/aether_curriculum_curve.json` | `5ef348cf…4b90` | `cargo run --example curriculum_curve` |
@@ -411,9 +412,9 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 - **140 testes** em `src/quasi_qi/`; **473/473** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
-- Resumo dos 27 itens: **18 done · 7 partial · 1 no_go · 1 blocked**.
+- Resumo dos 27 itens: **20 done · 5 partial · 1 no_go · 1 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `b0d2df6dd1e5cbbd00887037a1eb74675e83b4dbd6264dc79e6e34fc92c9c1c1`.
+  SHA-256 `59e1e61d96c9d70d6319d34a18d15229d90b86bb13e7bbc27907987dcd00a96c`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -658,3 +659,38 @@ Artefato: `data/aether_m5_dense_t2.json` (run `94e18e75…`, SHA-256 `4c7dd80d�
 
 **Estado:** I6.2 passa a `partial`: M5 denso medido em T2 opt-in; o flip do A5 continua decisão
 HITL separada.
+
+### 11.13 Kernel WGSL de Langevin e GPU → verificador (I4.1/I4.3, lado A)
+
+Implementado `src/core/gpu/langevin.rs` + `langevin.wgsl` (feature `gpu`, **T2**): um workgroup
+por partícula, uma thread por spin, RNG contra-campos (`hash32`) e referência CPU
+[`cpu_reference`] com o mesmo algoritmo. O adaptador desta máquina é a
+**NVIDIA GeForce RTX 3050 6GB Laptop GPU** (`examples/gpu_status.rs`).
+
+| Medida | Valor |
+|---|---:|
+| maior diferença GPU×CPU (5 passos, J aleatório) | **2,05e-7** |
+| GPU (64 partículas × 200 passos × n=64) | **2,859 ms** |
+| CPU (mesma carga) | **20,897 ms** |
+| speedup | **7,3×** (bench isolado: 6,3×) |
+| candidatos da GPU verificados | 64 |
+| certificados / refutados / unknown | **18 / 46 / 0** |
+| certificados inválidos (`unsound`) | **0** |
+
+Buffers somam ~32 KB, muito abaixo do teto de 4,5 GB. A comparação ponto a ponto é feita em
+corrida curta: em 200 passos o sistema é caótico e trajetórias f32 divergem, o que não invalida o
+kernel. Artefato: `data/aether_langevin_gpu.json` (run `4c790f52…`, SHA-256 `472e9c32…c22f`).
+
+| Teste (feature `gpu`) | Valida | Parecer |
+|---|---|---|
+| `referencia_cpu_e_deterministica` | referência estável | PASS |
+| `uniforme_e_limitada_e_sensivel_a_chave` | RNG em `[0,1)` e sensível | PASS |
+| `hash_nao_e_identidade` | hash não trivial | PASS |
+| `gpu_bate_com_a_referencia_em_j_diagonal` | diff < 1e-5 | PASS |
+| `gpu_bate_com_a_referencia_em_j_aleatorio` | diff < 1e-2 | PASS |
+| `gpu_e_deterministica` | duas corridas idênticas | PASS |
+| `forma_invalida_recusa` | n>64 e partículas=0 | PASS |
+| `bench_gpu_vs_cpu` | speedup ≥2× (ignorado por padrão) | PASS 6,3× |
+
+**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **473/473**; com `--features gpu`
+somam-se 7 testes (1 bench ignorado).

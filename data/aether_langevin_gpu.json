@@ -1,0 +1,13 @@
+{
+  "schema": "aether.langevin_gpu/1",
+  "run_id": "4c790f52fd6f7fb059c7419b8656e2ccd96582467112adb9712ce2494fb243fe",
+  "host": "ROCKY",
+  "adapter": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+  "tier": "T2",
+  "config": {"n": 64, "particles": 64, "steps_match": 5, "steps_time": 200, "seed": 3, "dt": 0.05, "temp": 0.4, "a0": 1, "gamma": 0.35},
+  "gpu_vs_cpu": {"max_abs_diff": 0.00000020, "tolerance": 0.01, "matches": true},
+  "timing": {"gpu_ms": 2.8587, "cpu_ms": 20.8974, "speedup": 7.310},
+  "verifier": {"candidates": 64, "certified": 18, "refuted": 46, "unknown": 0, "unsound": 0, "solver_nodes": 1917},
+  "buffers_bytes": 49440,
+  "verdict": "GO"
+}
