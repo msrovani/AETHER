@@ -14,6 +14,7 @@
 
 pub mod arc;
 pub mod arena;
+pub mod dimacs;
 pub mod batch;
 pub mod gibbs;
 pub mod giso;
@@ -71,7 +72,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I1.1", title: "E1/G-ABD com yoked", status: Done, evidence: "examples/curriculum_harness.rs (yoked rigoroso) + instrument::e1_line" },
         ItemVerdict { id: "I1.2", title: "E2/G-ISO isomórfico e não-isomórfico", status: Done, evidence: "instrument::tests::transferencia_isomorfica_e_exata / familia_nao_isomorfica_abstem" },
         ItemVerdict { id: "I1.3", title: "E3/self-model calibrado", status: Done, evidence: "instrument::tests::self_model_* + e3_line" },
-        ItemVerdict { id: "I1.4", title: "benchmark externo declarado", status: Partial, evidence: "arena local implementada; gerador externo não declarado" },
+        ItemVerdict { id: "I1.4", title: "benchmark externo declarado", status: Done, evidence: "SATLIB uf20 externo: 5 SAT, 0 UNSAT, 0 unknown, 123 nós; parser+runner 12 testes" },
         ItemVerdict { id: "I2.1", title: "RG no laço M4", status: Partial, evidence: "rg_shadow no binário do organismo: 20 runs, 10 flips, 0,76 µs/quadro; CBF e p99 rigoroso pendentes" },
         ItemVerdict { id: "I2.2", title: "SINDy → lei no ledger", status: Done, evidence: "instrument::tests::lei_com_autoridade_120_nunca_aciona" },
         ItemVerdict { id: "I2.3", title: "Dreamer/AIF/CBF decidem", status: Done, evidence: "instrument::tests::incerteza_muda_a_escolha" },

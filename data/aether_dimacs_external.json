@@ -1,0 +1,15 @@
+{
+  "schema": "aether.dimacs_external/1",
+  "run_id": "cebf057e9ecbc97502d183b7110ebb3eb17d0dd5c24eed210d86c835da3bfc33",
+  "host": "ROCKY",
+  "source": "SATLIB uf20-91 via github.com/mitchellh/go-sat",
+  "node_cap": 20000,
+  "files": [
+    {"file": "uf20-01.cnf", "n": 20, "clauses": 91, "verdict": "sat", "nodes": 39},
+    {"file": "uf20-02.cnf", "n": 20, "clauses": 91, "verdict": "sat", "nodes": 34},
+    {"file": "uf20-03.cnf", "n": 20, "clauses": 91, "verdict": "sat", "nodes": 11},
+    {"file": "uf20-04.cnf", "n": 20, "clauses": 91, "verdict": "sat", "nodes": 7},
+    {"file": "uf20-05.cnf", "n": 20, "clauses": 91, "verdict": "sat", "nodes": 32}
+  ],
+  "summary": {"files": 5, "instances": 5, "sat": 5, "unsat": 0, "unknown": 0, "nodes": 123}
+}

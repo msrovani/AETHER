@@ -35,6 +35,11 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   (pistas + equivalências de simetria) → DPLL do núcleo → testemunho → grade,
   com validação em pistas reservadas, unicidade e abstenção tipada; 11 testes,
   0 resposta errada em 60 tarefas. É o recorte de restrição exata, não ARC livre.
+- **Benchmark externo DIMACS/SATLIB** (`src/quasi_qi/dimacs.rs` +
+  `examples/dimacs_bench.rs`): adaptador DIMACS com erros tipados e runner
+  SAT/UNSAT/`Unknown`/nós; 12 testes. Corpus `uf20-91` versionado em
+  `data/external/satlib/` (5 instâncias, README + SHA-256). Medido: 5 SAT,
+  0 UNSAT, 0 unknown, 123 nós; artefato `data/aether_dimacs_external.json`.
 
 ### Medido
 

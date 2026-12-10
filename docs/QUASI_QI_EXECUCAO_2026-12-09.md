@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **109 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **121 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -28,7 +28,7 @@ organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N �
 | **Oráculo em lote** independência do lote | **true** | partícula k igual com 1 ou 8 | **GO** |
 | **F4 v3** | **bloqueada** | sanção 255 | **HITL** |
 
-**Itens do plano:** 16 `done`, 8 `partial`, 1 `no_go`, 2 `blocked` (27 no total).
+**Itens do plano:** 17 `done`, 7 `partial`, 1 `no_go`, 2 `blocked` (27 no total).
 
 O `NO-GO` é um resultado registrado, não um esconderijo: a biblioteca de macros medida
 custou mais bits do que as leis planas que substitui (1 uso verificado contra 6 definições).
@@ -55,6 +55,7 @@ O caminho para reabrir é aumentar os usos held-out ou reduzir a linguagem de de
 | `src/quasi_qi/rg_shadow.rs` | laço-sombra do RG + monitor G-ISO | 12 |
 | `src/quasi_qi/giso.rs` | política G-ISO com verificação por instância | 10 |
 | `src/quasi_qi/arc.rs` | arena ARC-like tipada (grade→CNF→DPLL→testemunho) | 11 |
+| `src/quasi_qi/dimacs.rs` | adaptador DIMACS + runner de corpus externo | 12 |
 | `examples/quasi_qi_run.rs` | mede tudo e grava o artefato consolidado | — |
 
 `src/lib.rs` ganhou `pub mod quasi_qi;` sob a feature `agent`. Nenhum arquivo do T0, do
@@ -67,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `4486ed23…dfe0` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `2b49218a…c036` | `cargo run --example quasi_qi_run` |
+| `data/aether_dimacs_external.json` | `22138c9f…83e4` | `cargo run --example dimacs_bench -- data/external/satlib` |
 
 Cada um tem `.meta.json` com hash, data, host, baseline, HEAD e autoridade 120.
 
@@ -404,11 +406,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **109 testes** em `src/quasi_qi/`; **437/437** na suíte da biblioteca.
+- **121 testes** em `src/quasi_qi/`; **449/449** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
-- Resumo dos 27 itens: **16 done · 8 partial · 1 no_go · 2 blocked**.
+- Resumo dos 27 itens: **17 done · 7 partial · 1 no_go · 2 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `4486ed2369114ccd9f1d22b017f3e2abb1eff932b8c81701cf226265cac2dfe0`.
+  SHA-256 `2b49218a4402fd7b7b7464d81fc60ae62f28e76f8ea8e894c64745ff23d6c036`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -528,3 +530,38 @@ ARC livre continua fora.
 
 **Estado:** I5.4 continua `partial`: o caminho tipado existe e é sound nos testes, mas não cobre
 objetos, contagem ou regras locais de ARC; pixel nunca entra no T0.
+
+### 11.9 Benchmark externo DIMACS/SATLIB (I1.4, caminho B)
+
+O corpus externo é o **SATLIB `uf20-91`** (5 instâncias de 20 variáveis/91 cláusulas),
+versionado em `data/external/satlib/` com README e SHA-256 por arquivo. O adaptador
+`src/quasi_qi/dimacs.rs` traduz DIMACS para `Clause3` (tautologias descartadas, cláusula vazia
+contada como UNSAT, cláusula >3 literais é erro tipado, `%` encerra o arquivo) e o runner conta
+SAT/UNSAT/`Unknown`/nós.
+
+| Medida | Valor |
+|---|---:|
+| arquivos | 5 |
+| SAT | 5 |
+| UNSAT | 0 |
+| unknown | 0 |
+| nós de DPLL | 123 |
+
+Todas as `uf20` são satisfatíveis por construção; o caminho UNSAT é exercitado pela fixture
+interna de 2 variáveis. O artefato durável é `data/aether_dimacs_external.json`
+(run `cebf057e…`, SHA-256 `22138c9f…83e4`); o corpus em si é externo, fixado por hash.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `parseia_cabecalho_e_clausulas` | `p cnf n m` + literais | PASS |
+| `aceita_clausula_em_varias_linhas` | cláusula multi-linha | PASS |
+| `tautologia_e_descartada` | `x ∨ ¬x` não entra | PASS |
+| `clausula_larga_e_erro_tipado` | >3 literais recusa | PASS |
+| `literal_fora_do_intervalo_e_erro` | `1..=n` | PASS |
+| `sem_cabecalho_e_erro` | cabeçalho obrigatório | PASS |
+| `clausula_sem_terminador_e_erro` | falta de `0` | PASS |
+| `clausula_vazia_conta_como_unsat` | `0` sozinho | PASS |
+| `percentual_encerra_o_arquivo_sem_criar_clausula_vazia` | `%` final não vira cláusula | PASS |
+| `cabecalho_com_contagem_divergente_e_preservado` | contagem declarada ≠ real | PASS |
+| `runner_conta_sat_unsat_e_nos` | placar agregado | PASS |
+| `runner_e_deterministico` | mesma entrada ⇒ mesmo placar | PASS |
