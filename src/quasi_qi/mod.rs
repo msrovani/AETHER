@@ -19,6 +19,7 @@ pub mod batch;
 pub mod gibbs;
 pub mod giso;
 pub mod instrument;
+pub mod m5_dense;
 pub mod macro_lib;
 pub mod pid;
 pub mod rg_shadow;
@@ -91,7 +92,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I5.3", title: "certificado 2-SAT/roof dual", status: Done, evidence: "two_sat: núcleo minimal sound + força bruta" },
         ItemVerdict { id: "I5.4", title: "arena ARC-like tipada", status: Partial, evidence: "arc.rs: grade→CNF→DPLL→testemunho→grade (11 testes, 0 erro em 60 tarefas); ARC livre não coberto" },
         ItemVerdict { id: "I6.1", title: "F4 v3 com sanção 255", status: Blocked, evidence: "sanction::f4_v3_sanction → Blocked sem HITL" },
-        ItemVerdict { id: "I6.2", title: "flip B2/A5 e M5 densa", status: Blocked, evidence: "HITL + decisão separada" },
+        ItemVerdict { id: "I6.2", title: "flip B2/A5 e M5 densa", status: Partial, evidence: "M5 denso T2 opt-in: 128 padrões, erro 0, bacia 0,00; A5 segue off (flip é HITL)" },
         ItemVerdict { id: "I7.1", title: "artefatos duráveis", status: Done, evidence: "data/aether_quasi_qi_report.json gerado pelo exemplo" },
         ItemVerdict { id: "I7.2", title: "memória do projeto", status: Done, evidence: "decisão gravada no neural-sgdb (autoridade 120)" },
         ItemVerdict { id: "I7.3", title: "claims gate", status: Done, evidence: "nenhum número sem teste/artefato neste relatório" },

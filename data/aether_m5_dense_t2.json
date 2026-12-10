@@ -1,0 +1,12 @@
+{
+  "schema": "aether.m5_dense_t2/1",
+  "run_id": "94e18e757a888aab71a7e85012e5b34ed7f9037e59c91b206fe3d5925dee3ab5",
+  "host": "ROCKY",
+  "env": "AETHER_M5_DENSE",
+  "enabled": true,
+  "tier": "T2",
+  "a5_default": false,
+  "config": {"patterns": 128, "dim": 160, "lambda": 32, "iters": 40, "occlusion": 4, "seed": 24301},
+  "report": {"patterns": 128, "dim": 160, "mean_angular_err": 0.000000, "recalled": true, "latency_ms": 106.138, "honeycomb_capacity": 81, "honeycomb_basin": 0.0000},
+  "note": "opt-in T2; A5 permanece off; nada aqui roda no T0."
+}

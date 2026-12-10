@@ -46,11 +46,11 @@
     {"id": "I5.3", "title": "certificado 2-SAT/roof dual", "status": "done", "evidence": "two_sat: núcleo minimal sound + força bruta"},
     {"id": "I5.4", "title": "arena ARC-like tipada", "status": "partial", "evidence": "arc.rs: grade→CNF→DPLL→testemunho→grade (11 testes, 0 erro em 60 tarefas); ARC livre não coberto"},
     {"id": "I6.1", "title": "F4 v3 com sanção 255", "status": "blocked", "evidence": "sanction::f4_v3_sanction → Blocked sem HITL"},
-    {"id": "I6.2", "title": "flip B2/A5 e M5 densa", "status": "blocked", "evidence": "HITL + decisão separada"},
+    {"id": "I6.2", "title": "flip B2/A5 e M5 densa", "status": "partial", "evidence": "M5 denso T2 opt-in: 128 padrões, erro 0, bacia 0,00; A5 segue off (flip é HITL)"},
     {"id": "I7.1", "title": "artefatos duráveis", "status": "done", "evidence": "data/aether_quasi_qi_report.json gerado pelo exemplo"},
     {"id": "I7.2", "title": "memória do projeto", "status": "done", "evidence": "decisão gravada no neural-sgdb (autoridade 120)"},
     {"id": "I7.3", "title": "claims gate", "status": "done", "evidence": "nenhum número sem teste/artefato neste relatório"},
     {"id": "I7.4", "title": "roadmap", "status": "done", "evidence": "docs/AETHER_AGENT_ROADMAP.md atualizado"}
   ],
-  "summary": {"done": 18, "partial": 6, "no_go": 1, "blocked": 2, "total": 27}
+  "summary": {"done": 18, "partial": 7, "no_go": 1, "blocked": 1, "total": 27}
 }

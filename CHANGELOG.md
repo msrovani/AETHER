@@ -50,6 +50,11 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   10 testes. Corpus auditado: **861 fatos ≥768** em `data/l2_wikidata.jsonl`,
   mas o doador de embedding está ausente → AUC vs 0,6909 bloqueada;
   artefato `data/aether_zca_corpus.json`.
+- **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
+  `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
+  off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall
+  true; honeycomb 81 com bacia **0,00** (problema aberto, registrado). O A5
+  permanece **off**; o flip do default é decisão HITL separada.
 
 ### Medido
 

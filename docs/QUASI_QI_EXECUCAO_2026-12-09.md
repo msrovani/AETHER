@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **131 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **140 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -28,7 +28,7 @@ organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N �
 | **Oráculo em lote** independência do lote | **true** | partícula k igual com 1 ou 8 | **GO** |
 | **F4 v3** | **bloqueada** | sanção 255 | **HITL** |
 
-**Itens do plano:** 18 `done`, 6 `partial`, 1 `no_go`, 2 `blocked` (27 no total).
+**Itens do plano:** 18 `done`, 7 `partial`, 1 `no_go`, 1 `blocked` (27 no total).
 
 O `NO-GO` é um resultado registrado, não um esconderijo: a biblioteca de macros medida
 custou mais bits do que as leis planas que substitui (1 uso verificado contra 6 definições).
@@ -68,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `7a05929a…e235` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `b0d2df6d…c1c1` | `cargo run --example quasi_qi_run` |
+| `data/aether_m5_dense_t2.json` | `4c7dd80d…a382` | `AETHER_M5_DENSE=1 cargo run --example m5_dense_t2` |
 | `data/aether_zca_corpus.json` | `d554c1b7…0923` | `cargo run --example zca_corpus_audit` |
 | `data/aether_curriculum_curve.json` | `5ef348cf…4b90` | `cargo run --example curriculum_curve` |
 | `data/aether_dimacs_external.json` | `22138c9f…83e4` | `cargo run --example dimacs_bench -- data/external/satlib` |
@@ -408,11 +409,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **131 testes** em `src/quasi_qi/`; **464/464** na suíte da biblioteca.
+- **140 testes** em `src/quasi_qi/`; **473/473** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
-- Resumo dos 27 itens: **18 done · 6 partial · 1 no_go · 2 blocked**.
+- Resumo dos 27 itens: **18 done · 7 partial · 1 no_go · 1 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `7a05929a4d8c22638f954a04d769b49fbb265830c364bf58ebbfeb748cf9e235`.
+  SHA-256 `b0d2df6dd1e5cbbd00887037a1eb74675e83b4dbd6264dc79e6e34fc92c9c1c1`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -624,3 +625,36 @@ pela ausência do modelo doador, não pelo corpus. Artefato: `data/aether_zca_co
 | `deterministico` | mesmo corpus ⇒ mesmo `Zca` | PASS |
 
 **Estado:** I5.0 continua `partial`: ZCA e corpus prontos; falta o doador para medir a AUC.
+
+### 11.12 M5 denso como caminho T2 opt-in (I6.2, caminho C)
+
+Implementado `src/quasi_qi/m5_dense.rs` + `examples/m5_dense_t2.rs`: o modo denso
+(Modern Hopfield / DenseAM) só roda com `AETHER_M5_DENSE=1`; default off. O A5 continua
+**off** (feature `hier_moe` + env, `default_path=false`).
+
+| Medida (D=160, λ=32, 40 iterações) | Valor |
+|---|---:|
+| padrões armazenados | 128 |
+| erro angular médio (25% oculto) | **0,0000 rad** |
+| recall dentro de 0,15 rad | **true** |
+| latência (debug; não ranqueia) | 106,14 ms |
+| capacidade honeycomb | 81 |
+| bacia honeycomb (alvo `[0,0]`) | **0,00** |
+
+A bacia de alvo arbitrário é o problema aberto declarado; 0,00 é registrado, não promovido.
+Artefato: `data/aether_m5_dense_t2.json` (run `94e18e75…`, SHA-256 `4c7dd80d…a382`).
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `default_e_off` | sem flag não roda | PASS |
+| `flag_liga_apenas_valores_explicitos` | `1/yes/on` e não `2` | PASS |
+| `config_invalida_nao_roda` | P=0 recusa | PASS |
+| `recall_denso_supera_oito_padroes` | 64 padrões recuperados | PASS |
+| `recall_denso_escala_para_128_padroes` | 128 padrões recuperados | PASS |
+| `relatorio_e_deterministico_sem_a_latencia` | mesmos números | PASS |
+| `latencia_e_reportada` | finita e ≥0 | PASS |
+| `honeycomb_reporta_capacidade_e_bacia` | 81 e bacia em `[0,1]` | PASS |
+| `comparacao_de_ocultacao_e_reportada` | números medidos, sem afirmar monotonicidade | PASS |
+
+**Estado:** I6.2 passa a `partial`: M5 denso medido em T2 opt-in; o flip do A5 continua decisão
+HITL separada.
