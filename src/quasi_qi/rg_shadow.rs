@@ -268,16 +268,19 @@ impl RgCbf {
     }
 }
 
+/// Teto do banco de fontes verificadas do G-ISO.
+pub const GISO_SOURCE_BANK: usize = 4;
+
 /// Consome leituras do RG e aplica o caller G-ISO (I2.4).
 ///
-/// A primeira leitura com ordem ≥ [`RG_ORDER_MIN`] vira o domínio de origem;
-/// as seguintes tentam transferir a lei macro para o domínio corrente. A
-/// verificação por instância é a própria ordem macro do destino: se ela cai,
-/// o G-ISO **abstém** em vez de transplantar.
+/// Um banco de até [`GISO_SOURCE_BANK`] domínios de origem verificados é
+/// mantido; cada leitura usa a fonte **mais próxima**. A verificação por
+/// instância é a própria ordem macro do destino: se ela cai, o G-ISO **abstém**
+/// em vez de transplantar. O domínio só entra no banco **depois** de decidir,
+/// então a fonte nunca casa consigo mesma.
 #[derive(Clone, Debug, Default)]
 pub struct RgGisoMonitor {
-    source: Option<MacroSignature>,
-    source_order: f32,
+    sources: Vec<(MacroSignature, f32)>,
     transplanted: u64,
     abstained: u64,
     instance_rejected: u64,
@@ -310,13 +313,25 @@ impl RgGisoMonitor {
         self.instance_rejected
     }
 
+    /// Fontes no banco.
+    pub fn sources(&self) -> usize {
+        self.sources.len()
+    }
+
+    fn nearest(&self, target: &MacroSignature) -> Option<(MacroSignature, f32)> {
+        self.sources
+            .iter()
+            .map(|&(s, order)| (s, order, s.distance(target)))
+            .min_by(|a, b| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal))
+            .map(|(s, order, _)| (s, order))
+    }
+
     /// Processa uma leitura do RG.
     pub fn observe(&mut self, obs: &RgObservation) -> GisoDecision {
         let target = MacroSignature::from_parts(obs.signature, obs.macro_order, obs.alignment.abs());
-        let Some(source) = self.source else {
+        let Some((source, source_order)) = self.nearest(&target) else {
             if obs.macro_order >= RG_ORDER_MIN {
-                self.source = Some(target);
-                self.source_order = obs.macro_order;
+                self.sources.push((target, obs.macro_order));
             }
             let d = GisoDecision::Abstain {
                 reason: GisoAbstain::DomainTooFar,
@@ -326,7 +341,7 @@ impl RgGisoMonitor {
             return d;
         };
         let law = LawCandidate {
-            held_out_err: f64::from((1.0 - self.source_order).max(0.0)),
+            held_out_err: f64::from((1.0 - source_order).max(0.0)),
             active_terms: 4,
             samples: 16,
             residual: 0.25,
@@ -334,6 +349,13 @@ impl RgGisoMonitor {
         let terms = [(0u8, 1.0), (1, 1.0), (2, 1.0), (3, 1.0)];
         let verified = obs.macro_order >= RG_ORDER_MIN;
         let d = decide_with(&source, &target, &law, &terms, &[], |_| verified);
+        // Aprende o domínio verificado só depois de decidir (nunca casa consigo).
+        if verified
+            && self.sources.len() < GISO_SOURCE_BANK
+            && !self.sources.iter().any(|(s, _)| *s == target)
+        {
+            self.sources.push((target, obs.macro_order));
+        }
         match d {
             GisoDecision::Transplant { .. } => self.transplanted += 1,
             GisoDecision::Abstain {
@@ -364,8 +386,11 @@ impl RgGisoMonitor {
             None => "sem leitura".to_string(),
         };
         format!(
-            "giso: transplant={} abstain={} (instancia={}) | {last}",
-            self.transplanted, self.abstained, self.instance_rejected
+            "giso: transplant={} abstain={} (instancia={}) fontes={} | {last}",
+            self.transplanted,
+            self.abstained,
+            self.instance_rejected,
+            self.sources.len()
         )
     }
 }
@@ -527,6 +552,27 @@ mod tests {
         let mut c = RgCbf::new().expect("cbf");
         assert!(c.observe(-5.0));
         assert_eq!(c.max_us(), 0.0);
+    }
+
+    fn obs_with(sig_word: u16, order: f32) -> RgObservation {
+        RgObservation {
+            frame: 1,
+            macro_order: order,
+            alignment: 0.0,
+            signature: [sig_word, 0, 0, 0],
+            decision: RgDecision::Cite,
+            authority: RG_AUTH_CAP,
+            cost_us: 1.0,
+        }
+    }
+
+    #[test]
+    fn banco_de_fontes_respeita_o_teto() {
+        let mut m = RgGisoMonitor::new();
+        for k in 0..10u16 {
+            let _ = m.observe(&obs_with(k + 1, 0.9));
+        }
+        assert_eq!(m.sources(), GISO_SOURCE_BANK);
     }
 
     #[test]

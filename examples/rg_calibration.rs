@@ -23,7 +23,7 @@ use aether_engine::simulation::closed_loop_organism::{
 use aether_engine::simulation::panel::PanelSink;
 
 const PHASE_SECS: f64 = 2.0;
-const ROUNDS: usize = 4;
+const ROUNDS: usize = 10;
 const P99_DELTA_MAX_US: i64 = 50;
 
 struct NullPanel;

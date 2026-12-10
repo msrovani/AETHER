@@ -61,12 +61,14 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   **2,859 ms** vs CPU **20,897 ms** = **7,3×**; candidatos da GPU → verificador:
   64 = 18 certificados + 46 refutados, **0 unsound**. T2, nunca T0; artefato
   `data/aether_langevin_gpu.json`.
-- **CBF do laço-sombra e calibração de τ** (`RgCbf` em `rg_shadow`,
-  `calibrate_tau` em `giso`, `examples/rg_calibration.rs`): 6 testes. Medido com
-  desenho **pareado** no organismo: Δ p99 mediano **−69 µs** (limite +50), CBF
-  **0** violações (máx 0,800/100 µs), sombra **0,518 µs/quadro**; τ calibrado =
-  **no_go** (0,000) porque em todo τ com ≥8 pares há destino que falha a
-  verificação. **I2.1 GO**; I2.4 segue `partial`.
+- **CBF do laço-sombra, banco de fontes G-ISO e calibração de τ** (`RgCbf` e
+  `RgGisoMonitor` em `rg_shadow`, `calibrate_tau` em `giso`,
+  `examples/rg_calibration.rs`): 7 testes. Medido com desenho **pareado** de
+  **10 pares** no organismo: Δ p99 mediano **−21 µs** (limite +50), CBF **0**
+  violações (máx 0,742/100 µs), sombra **0,546 µs/quadro**; τ calibrado =
+  **no_go** (0,000) com 202 pares (distância 0,213/0,348/0,521) porque em todo τ
+  com ≥8 pares há destino que falha a verificação. **I2.1 GO**; I2.4 segue
+  `partial`. Com 4 pares o Δ oscilou entre −69 e +177 µs: ruído, não GO.
 
 ### Medido
 
