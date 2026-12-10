@@ -31,6 +31,10 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   verificação por instância antes de transplantar, autoridade 120 e 128 só com
   duas cadeias independentes (nunca 255); 12 testes. No organismo mediu
   0 transplantes / 18 abstenções com distância 0,410 > τ = 0,25 e 0 falso-act.
+- **Arena ARC-like tipada** (`src/quasi_qi/arc.rs`): grade binária parcial → CNF
+  (pistas + equivalências de simetria) → DPLL do núcleo → testemunho → grade,
+  com validação em pistas reservadas, unicidade e abstenção tipada; 11 testes,
+  0 resposta errada em 60 tarefas. É o recorte de restrição exata, não ARC livre.
 
 ### Medido
 

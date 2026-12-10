@@ -12,6 +12,7 @@
 //! Regra herdada do plano: artefato durável em `data/`, autoridade ≤120 para o
 //! agente, 255 só HITL, e nenhum número sem gate.
 
+pub mod arc;
 pub mod arena;
 pub mod batch;
 pub mod gibbs;
@@ -86,7 +87,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I5.1", title: "contrato de resposta e ε", status: Done, evidence: "src/agent/answer_contract.rs (10 testes existentes)" },
         ItemVerdict { id: "I5.2", title: "arena de indução held-out", status: Done, evidence: "arena::tests::suite_aleatoria_nunca_erra_quando_age" },
         ItemVerdict { id: "I5.3", title: "certificado 2-SAT/roof dual", status: Done, evidence: "two_sat: núcleo minimal sound + força bruta" },
-        ItemVerdict { id: "I5.4", title: "arena ARC-like tipada", status: Partial, evidence: "arena de transformações; não é ARC completo" },
+        ItemVerdict { id: "I5.4", title: "arena ARC-like tipada", status: Partial, evidence: "arc.rs: grade→CNF→DPLL→testemunho→grade (11 testes, 0 erro em 60 tarefas); ARC livre não coberto" },
         ItemVerdict { id: "I6.1", title: "F4 v3 com sanção 255", status: Blocked, evidence: "sanction::f4_v3_sanction → Blocked sem HITL" },
         ItemVerdict { id: "I6.2", title: "flip B2/A5 e M5 densa", status: Blocked, evidence: "HITL + decisão separada" },
         ItemVerdict { id: "I7.1", title: "artefatos duráveis", status: Done, evidence: "data/aether_quasi_qi_report.json gerado pelo exemplo" },

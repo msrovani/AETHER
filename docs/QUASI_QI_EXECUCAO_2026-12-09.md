@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **98 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **109 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -54,6 +54,7 @@ O caminho para reabrir é aumentar os usos held-out ou reduzir a linguagem de de
 | `src/quasi_qi/gibbs.rs` | oráculo block-Gibbs por grafo de fatores | 10 |
 | `src/quasi_qi/rg_shadow.rs` | laço-sombra do RG + monitor G-ISO | 12 |
 | `src/quasi_qi/giso.rs` | política G-ISO com verificação por instância | 10 |
+| `src/quasi_qi/arc.rs` | arena ARC-like tipada (grade→CNF→DPLL→testemunho) | 11 |
 | `examples/quasi_qi_run.rs` | mede tudo e grava o artefato consolidado | — |
 
 `src/lib.rs` ganhou `pub mod quasi_qi;` sob a feature `agent`. Nenhum arquivo do T0, do
@@ -66,7 +67,7 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `73116490…b04e` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `4486ed23…dfe0` | `cargo run --example quasi_qi_run` |
 
 Cada um tem `.meta.json` com hash, data, host, baseline, HEAD e autoridade 120.
 
@@ -403,11 +404,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **98 testes** em `src/quasi_qi/`; **426/426** na suíte da biblioteca.
+- **109 testes** em `src/quasi_qi/`; **437/437** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **16 done · 8 partial · 1 no_go · 2 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `731164902b3b79e1d625490fc42c291cb6ba0d53425d35e03d95511b3eeeb04e`.
+  SHA-256 `4486ed2369114ccd9f1d22b017f3e2abb1eff932b8c81701cf226265cac2dfe0`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -503,3 +504,27 @@ distâncias, ou a assinatura precisa ser mais estável. G-MORPH continua não fi
 
 **Estado:** I2.4 continua `partial` (G-ISO chamado em produção, mas 0 transplantes no regime;
 G-MORPH não fiado).
+
+### 11.8 Arena ARC-like tipada (I5.4, caminho B)
+
+Implementado `src/quasi_qi/arc.rs`: grade binária parcial → cláusulas (pistas + equivalências
+de simetria HFlip/VFlip/Rot180) → DPLL do núcleo → testemunho → grade completa, com validação em
+pistas reservadas, checagem de unicidade e abstenção tipada. É o recorte de **restrição exata**;
+ARC livre continua fora.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `completa_hflip` | simetria horizontal reconstrói a verdade | PASS |
+| `completa_vflip` | simetria vertical | PASS |
+| `completa_rot180` | rotação 180° | PASS |
+| `poucas_pistas_ambiguam` | órbita inteira liberada ⇒ `Ambiguous` | PASS |
+| `pistas_contraditorias_nao_tem_candidato` | pista + espelho opostos ⇒ `NoCandidate` | PASS |
+| `validacao_rejeita_hipotese_unica_errada` | única mas contradiz reserva ⇒ `ValidationFailed` | PASS |
+| `suite_aleatoria_nunca_responde_errado` | 60 tarefas, 0 resposta errada | PASS |
+| `teto_de_nos_vira_unknown` | teto 1 ⇒ `Unknown` | PASS |
+| `deterministico` | mesma tarefa ⇒ mesmo resultado | PASS |
+| `fora_dos_limites_e_none` | leitura fora da grade | PASS |
+| `codificacao_tem_pistas_e_equivalencias` | CNF contém as pistas | PASS |
+
+**Estado:** I5.4 continua `partial`: o caminho tipado existe e é sound nos testes, mas não cobre
+objetos, contagem ou regras locais de ARC; pixel nunca entra no T0.

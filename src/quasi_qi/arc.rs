@@ -1,0 +1,468 @@
+//! Arena ARC-like tipada (I5.4, caminho B).
+//!
+//! Tarefa de **restrição exata** sobre grade binária: completar um padrão que
+//! obedece a uma simetria (espelho horizontal/vertical ou rotação 180°). O
+//! caminho é o do núcleo:
+//!
+//! ```text
+//! grade com pistas → cláusulas (pistas + equivalências de simetria)
+//!   → DPLL com teto → testemunho → grade completa
+//!   → validação em pistas reservadas → unicidade → Solved | Ambiguous | NoCandidate
+//! ```
+//!
+//! Não é ARC livre: é o recorte que o certificado consegue cobrir hoje. Nada
+//! aqui roda no T0; pixel nunca entra no núcleo.
+
+use crate::agent::abstract_backtrack::{Dpll, Search};
+use crate::core::logic_pipeline::Clause3;
+
+/// Simetria exigida da grade.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Symmetry {
+    /// Espelho horizontal (colunas).
+    HFlip,
+    /// Espelho vertical (linhas).
+    VFlip,
+    /// Rotação de 180°.
+    Rot180,
+}
+
+impl Symmetry {
+    /// Rótulo estável.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::HFlip => "hflip",
+            Self::VFlip => "vflip",
+            Self::Rot180 => "rot180",
+        }
+    }
+
+    fn mirror(self, x: usize, y: usize, w: usize, h: usize) -> (usize, usize) {
+        match self {
+            Self::HFlip => (w - 1 - x, y),
+            Self::VFlip => (x, h - 1 - y),
+            Self::Rot180 => (w - 1 - x, h - 1 - y),
+        }
+    }
+}
+
+/// Grade binária parcial (`None` = célula desconhecida).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BinaryGrid {
+    /// Largura.
+    pub w: usize,
+    /// Altura.
+    pub h: usize,
+    /// Células em ordem de linha.
+    pub cells: Vec<Option<bool>>,
+}
+
+impl BinaryGrid {
+    /// Grade vazia `w × h`.
+    pub fn new(w: usize, h: usize) -> Self {
+        Self {
+            w,
+            h,
+            cells: vec![None; w * h],
+        }
+    }
+
+    /// Grade a partir de linhas (`true`/`false`/desconhecido).
+    pub fn from_rows(rows: &[&[Option<bool>]]) -> Self {
+        let h = rows.len();
+        let w = rows.first().map_or(0, |r| r.len());
+        let mut cells = Vec::with_capacity(w * h);
+        for row in rows {
+            assert_eq!(row.len(), w, "linhas de tamanhos diferentes");
+            cells.extend_from_slice(row);
+        }
+        Self { w, h, cells }
+    }
+
+    /// Leitura `(x, y)`; `None` fora dos limites ou desconhecida.
+    pub fn get(&self, x: usize, y: usize) -> Option<bool> {
+        if x < self.w && y < self.h {
+            self.cells[y * self.w + x]
+        } else {
+            None
+        }
+    }
+
+    /// Escrita `(x, y)`; ignorada fora dos limites.
+    pub fn set(&mut self, x: usize, y: usize, v: Option<bool>) {
+        if x < self.w && y < self.h {
+            self.cells[y * self.w + x] = v;
+        }
+    }
+
+    /// Células conhecidas.
+    pub fn known(&self) -> usize {
+        self.cells.iter().filter(|c| c.is_some()).count()
+    }
+}
+
+/// Tarefa da arena.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArcTask {
+    /// Largura.
+    pub w: usize,
+    /// Altura.
+    pub h: usize,
+    /// Simetria.
+    pub symmetry: Symmetry,
+    /// Pistas dadas ao resolvedor.
+    pub clues: BinaryGrid,
+    /// Pistas reservadas para validar a hipótese única: `(variável, valor)`.
+    pub validation: Vec<(usize, bool)>,
+    /// Solução completa (para o placar).
+    pub truth: Vec<bool>,
+}
+
+/// Resultado da arena.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ArcOutcome {
+    /// Hipótese única e validada.
+    Solved {
+        /// Grade completa.
+        grid: BinaryGrid,
+        /// Nós de DPLL.
+        nodes: usize,
+    },
+    /// Mais de uma solução: abstém.
+    Ambiguous {
+        /// Número de soluções encontradas (≥2).
+        solutions: usize,
+        /// Nós de DPLL.
+        nodes: usize,
+    },
+    /// Nenhuma solução com as pistas.
+    NoCandidate {
+        /// Nós de DPLL.
+        nodes: usize,
+    },
+    /// Única, mas contradiz a validação.
+    ValidationFailed {
+        /// Nós de DPLL.
+        nodes: usize,
+    },
+    /// Teto de nós esgotado.
+    Unknown {
+        /// Nós de DPLL.
+        nodes: usize,
+    },
+}
+
+impl ArcOutcome {
+    /// Houve resposta?
+    pub const fn answered(&self) -> bool {
+        matches!(self, Self::Solved { .. })
+    }
+}
+
+fn unit(v: usize, val: bool) -> Clause3 {
+    let s = if val { 1 } else { -1 };
+    Clause3::new2(v, s, v, s)
+}
+
+/// Codifica pistas e equivalências de simetria em CNF.
+pub fn encode(task: &ArcTask) -> Vec<Clause3> {
+    let (w, h) = (task.w, task.h);
+    let mut q = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            if let Some(v) = task.clues.get(x, y) {
+                q.push(unit(y * w + x, v));
+            }
+        }
+    }
+    for y in 0..h {
+        for x in 0..w {
+            let v = y * w + x;
+            let (mx, my) = task.symmetry.mirror(x, y, w, h);
+            let u = my * w + mx;
+            if u > v {
+                // v == u
+                q.push(Clause3::new2(v, -1, u, 1));
+                q.push(Clause3::new2(v, 1, u, -1));
+            }
+        }
+    }
+    q
+}
+
+fn grid_from_witness(wit: &[i8], w: usize, h: usize) -> BinaryGrid {
+    let mut g = BinaryGrid::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            g.set(x, y, Some(wit[y * w + x] > 0));
+        }
+    }
+    g
+}
+
+/// Resolve a tarefa com o DPLL do núcleo, valida e checa unicidade.
+pub fn solve_task(task: &ArcTask, node_cap: usize) -> ArcOutcome {
+    let n = task.w * task.h;
+    let base = encode(task);
+    let (r, wit, mut nodes) = Dpll::new(&base, n, node_cap).solve();
+    match r {
+        Search::Unsat => return ArcOutcome::NoCandidate { nodes },
+        Search::Unknown => return ArcOutcome::Unknown { nodes },
+        Search::Sat => {}
+    }
+    // Unicidade: forçar cada variável ao contrário; se alguma estende, há ≥2.
+    for v in 0..n {
+        let mut probe = base.clone();
+        probe.push(unit(v, wit[v] <= 0));
+        let (r2, _, used) = Dpll::new(&probe, n, node_cap).solve();
+        nodes += used;
+        match r2 {
+            Search::Sat => {
+                return ArcOutcome::Ambiguous {
+                    solutions: 2,
+                    nodes,
+                }
+            }
+            Search::Unknown => return ArcOutcome::Unknown { nodes },
+            Search::Unsat => {}
+        }
+    }
+    for &(v, want) in &task.validation {
+        if (wit[v] > 0) != want {
+            return ArcOutcome::ValidationFailed { nodes };
+        }
+    }
+    ArcOutcome::Solved {
+        grid: grid_from_witness(&wit, task.w, task.h),
+        nodes,
+    }
+}
+
+fn rng(seed: u64) -> impl FnMut() -> u64 {
+    let mut x = seed | 1;
+    move || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x
+    }
+}
+
+/// Gera uma tarefa simétrica com `hide` células escondidas e `validate` reservadas.
+pub fn generate_task(
+    seed: u64,
+    symmetry: Symmetry,
+    w: usize,
+    h: usize,
+    hide: usize,
+    validate: usize,
+) -> ArcTask {
+    let mut next = rng(seed);
+    let mut truth = vec![false; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let v = y * w + x;
+            let (mx, my) = symmetry.mirror(x, y, w, h);
+            let u = my * w + mx;
+            if v <= u {
+                let bit = next() & 1 == 1;
+                truth[v] = bit;
+                truth[u] = bit;
+            }
+        }
+    }
+    let mut clues = BinaryGrid::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            clues.set(x, y, Some(truth[y * w + x]));
+        }
+    }
+    // Órbitas da simetria: esconder **uma** célula de uma órbita mantém a
+    // outra como pista, então a órbita continua determinada (solução única).
+    let mut orbits: Vec<(usize, usize)> = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            let v = y * w + x;
+            let (mx, my) = symmetry.mirror(x, y, w, h);
+            let u = my * w + mx;
+            if v < u {
+                orbits.push((v, u));
+            }
+        }
+    }
+    for i in (1..orbits.len()).rev() {
+        let j = (next() as usize) % (i + 1);
+        orbits.swap(i, j);
+    }
+    let mut validation = Vec::new();
+    let mut used = 0usize;
+    for _ in 0..validate {
+        if used >= orbits.len() {
+            break;
+        }
+        let (v, _) = orbits[used];
+        used += 1;
+        validation.push((v, truth[v]));
+        clues.cells[v] = None;
+    }
+    for _ in 0..hide {
+        if used >= orbits.len() {
+            break;
+        }
+        let (v, _) = orbits[used];
+        used += 1;
+        clues.cells[v] = None;
+    }
+    ArcTask {
+        w,
+        h,
+        symmetry,
+        clues,
+        validation,
+        truth,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn full_truth(task: &ArcTask) -> BinaryGrid {
+        let mut g = BinaryGrid::new(task.w, task.h);
+        for y in 0..task.h {
+            for x in 0..task.w {
+                g.set(x, y, Some(task.truth[y * task.w + x]));
+            }
+        }
+        g
+    }
+
+    #[test]
+    fn completa_hflip() {
+        let t = generate_task(1, Symmetry::HFlip, 4, 4, 4, 1);
+        match solve_task(&t, 20_000) {
+            ArcOutcome::Solved { grid, .. } => assert_eq!(grid, full_truth(&t)),
+            other => panic!("esperava solução única, veio {other:?}"),
+        }
+    }
+
+    #[test]
+    fn completa_vflip() {
+        let t = generate_task(2, Symmetry::VFlip, 4, 4, 4, 1);
+        assert!(solve_task(&t, 20_000).answered());
+    }
+
+    #[test]
+    fn completa_rot180() {
+        let t = generate_task(3, Symmetry::Rot180, 4, 4, 4, 1);
+        assert!(solve_task(&t, 20_000).answered());
+    }
+
+    #[test]
+    fn poucas_pistas_ambiguam() {
+        let mut t = generate_task(4, Symmetry::HFlip, 4, 4, 0, 0);
+        // Libera uma órbita inteira: exatamente um grau de liberdade a mais.
+        'outer: for y in 0..t.h {
+            for x in 0..t.w {
+                let v = y * t.w + x;
+                let (mx, my) = t.symmetry.mirror(x, y, t.w, t.h);
+                let u = my * t.w + mx;
+                if v < u {
+                    t.clues.cells[v] = None;
+                    t.clues.cells[u] = None;
+                    break 'outer;
+                }
+            }
+        }
+        assert!(matches!(
+            solve_task(&t, 20_000),
+            ArcOutcome::Ambiguous { .. }
+        ));
+    }
+
+    #[test]
+    fn pistas_contraditorias_nao_tem_candidato() {
+        let clues = BinaryGrid::from_rows(&[
+            &[Some(true), None],
+            &[None, None],
+        ]);
+        let task = ArcTask {
+            w: 2,
+            h: 2,
+            symmetry: Symmetry::HFlip,
+            clues,
+            validation: Vec::new(),
+            truth: vec![true, true, true, true],
+        };
+        // HFlip exige (1,0) == (0,0) = true; contradição abaixo.
+        let mut task = task;
+        task.clues.set(1, 0, Some(false));
+        assert!(matches!(
+            solve_task(&task, 20_000),
+            ArcOutcome::NoCandidate { .. }
+        ));
+    }
+
+    #[test]
+    fn validacao_rejeita_hipotese_unica_errada() {
+        // HFlip 2×1: (0,0)=true, (1,0) escondido ⇒ única solução (1,0)=true.
+        let mut clues = BinaryGrid::new(2, 1);
+        clues.set(0, 0, Some(true));
+        let task = ArcTask {
+            w: 2,
+            h: 1,
+            symmetry: Symmetry::HFlip,
+            clues,
+            validation: vec![(1, false)], // validação diz o contrário
+            truth: vec![true, true],
+        };
+        assert!(matches!(
+            solve_task(&task, 20_000),
+            ArcOutcome::ValidationFailed { .. }
+        ));
+    }
+
+    #[test]
+    fn suite_aleatoria_nunca_responde_errado() {
+        let mut wrong = 0usize;
+        let mut answered = 0usize;
+        for i in 0..60u64 {
+            let sym = [Symmetry::HFlip, Symmetry::VFlip, Symmetry::Rot180][i as usize % 3];
+            let t = generate_task(0x100 + i, sym, 4, 4, 6, 1);
+            if let ArcOutcome::Solved { grid, .. } = solve_task(&t, 20_000) {
+                answered += 1;
+                if grid != full_truth(&t) {
+                    wrong += 1;
+                }
+            }
+        }
+        assert_eq!(wrong, 0, "a arena respondeu errado");
+        assert!(answered > 0, "a arena não respondeu nada");
+    }
+
+    #[test]
+    fn teto_de_nos_vira_unknown() {
+        let t = generate_task(5, Symmetry::HFlip, 6, 6, 30, 0);
+        assert!(matches!(solve_task(&t, 1), ArcOutcome::Unknown { .. }));
+    }
+
+    #[test]
+    fn deterministico() {
+        let t = generate_task(6, Symmetry::Rot180, 5, 5, 8, 1);
+        assert_eq!(solve_task(&t, 20_000), solve_task(&t, 20_000));
+    }
+
+    #[test]
+    fn fora_dos_limites_e_none() {
+        let g = BinaryGrid::new(2, 2);
+        assert_eq!(g.get(2, 0), None);
+        assert_eq!(g.get(0, 2), None);
+    }
+
+    #[test]
+    fn codificacao_tem_pistas_e_equivalencias() {
+        let t = generate_task(7, Symmetry::HFlip, 4, 4, 4, 1);
+        let q = encode(&t);
+        assert!(q.len() >= t.clues.known());
+    }
+}
