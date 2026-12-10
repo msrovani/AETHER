@@ -14,6 +14,7 @@
 
 pub mod arena;
 pub mod batch;
+pub mod gibbs;
 pub mod instrument;
 pub mod macro_lib;
 pub mod pid;

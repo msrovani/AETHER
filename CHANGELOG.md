@@ -19,6 +19,10 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   F4 v3 segue dependente de sanção HITL e A5 segue off.
 - **PID de temperatura** (`src/quasi_qi/pid.rs`) e **candidato→verificador**
   (`src/quasi_qi/verify.rs`): 13 testes novos, ainda no oráculo CPU e fora do T0.
+- **Oráculo block-Gibbs** (`src/quasi_qi/gibbs.rs`): grafo de fatores, enumeração
+  exata da condicional (k ≤ 12) e traço por varredura; 10 testes, incluindo a
+  conferência da distribuição de Boltzmann exata em bloco completo. O kernel
+  WGSL segue pendente.
 
 ### Medido
 

@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **66 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **76 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -51,6 +51,7 @@ O caminho para reabrir é aumentar os usos held-out ou reduzir a linguagem de de
 | `src/quasi_qi/batch.rs` | oráculo CPU determinístico do kernel em lote | 8 |
 | `src/quasi_qi/pid.rs` | PID de temperatura + corrida adaptativa no oráculo | 7 |
 | `src/quasi_qi/verify.rs` | candidato → verificador certificado | 6 |
+| `src/quasi_qi/gibbs.rs` | oráculo block-Gibbs por grafo de fatores | 10 |
 | `examples/quasi_qi_run.rs` | mede tudo e grava o artefato consolidado | — |
 
 `src/lib.rs` ganhou `pub mod quasi_qi;` sob a feature `agent`. Nenhum arquivo do T0, do
@@ -400,8 +401,32 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **66 testes** em `src/quasi_qi/`; **394/394** na suíte da biblioteca.
+- **76 testes** em `src/quasi_qi/`; **404/404** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **16 done · 8 partial · 1 no_go · 2 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
   SHA-256 `be115c1c7f30e6a391bf48a8e712c568974c24bb5ae7d38b525fca4647dc90f1`.
+
+### 11.5 Block-Gibbs (I4.1, lado B do caminho)
+
+Implementado `src/quasi_qi/gibbs.rs`: grafo de fatores com tabela de energia por
+escopo, amostragem block-Gibbs com enumeração exata da condicional (k ≤ 12) e
+traço por varredura. É o oráculo de referência do kernel WGSL; o kernel em si
+**não foi implementado** nesta sessão.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `tabela_errada_e_recusada` | fator com tabela de tamanho errado | PASS |
+| `energia_do_fator_segue_o_mask` | indexação bit a bit do escopo | PASS |
+| `energia_do_grafo_soma_fatores` | soma dos fatores | PASS |
+| `gibbs_e_deterministico` | mesma semente ⇒ mesmo estado/traço | PASS |
+| `bloco_completo_amostra_a_boltzmann_exata` | 4.000 amostras vs distribuição exata (<0,03) | PASS |
+| `temperatura_zero_escolhe_o_minimo_global_com_bloco_completo` | T=0 ⇒ argmin | PASS |
+| `baixa_temperatura_nao_piora_a_energia_ferromagnetica` | energia final ≤ inicial | PASS |
+| `traco_tem_uma_energia_por_varredura` | tamanho do traço | PASS |
+| `bloco_grande_demais_e_recusado` | teto de 12 variáveis | PASS |
+| `variavel_fora_do_grafo_e_recusada` | validação de escopo | PASS |
+
+**Estado:** I4.1 continua **partial** (oráculo pronto; kernel WGSL e PID no kernel
+pendentes). Nenhum adaptador wgpu foi compilado/validado nesta sessão, então o
+lado A não recebe número nem alegação.
