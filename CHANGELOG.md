@@ -69,6 +69,10 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   **no_go** (0,000) com 202 pares (distância 0,213/0,348/0,521) porque em todo τ
   com ≥8 pares há destino que falha a verificação. **I2.1 GO**; I2.4 segue
   `partial`. Com 4 pares o Δ oscilou entre −69 e +177 µs: ruído, não GO.
+- **Arena multicor (3 cores)** (`src/quasi_qi/arc.rs`): exatamente-uma cor por
+  célula em 3-CNF puro, simetria HFlip/VFlip/Rot180 e o mesmo laço de
+  testemunho/unicidade/validação; 9 testes novos (20 no total), 0 erro na suíte
+  multicor. Objetos e contagem de ARC continuam fora.
 
 ### Medido
 

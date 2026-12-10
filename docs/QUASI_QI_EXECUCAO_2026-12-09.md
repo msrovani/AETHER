@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **147 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **156 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -68,7 +68,7 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `5e8e302f…c995` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `88c1bf3b…d602` | `cargo run --example quasi_qi_run` |
 | `data/aether_rg_calibration.json` | `28c0bf5d…487c` | `cargo run --release --example rg_calibration` |
 | `data/aether_langevin_gpu.json` | `472e9c32…c22f` | `cargo run --release --features gpu --example langevin_gpu` |
 | `data/aether_m5_dense_t2.json` | `4c7dd80d…a382` | `AETHER_M5_DENSE=1 cargo run --example m5_dense_t2` |
@@ -411,11 +411,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **147 testes** em `src/quasi_qi/`; **480/480** na suíte da biblioteca.
+- **156 testes** em `src/quasi_qi/`; **489/489** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 4 partial · 1 no_go · 1 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `5e8e302fb04ed59cc19f44b48d545e21ca426a99fbc3080303f86942a0c9c995`.
+  SHA-256 `88c1bf3b3ad5904333d33e5edd3dc54fdcccf8abca3814511f56b3b13d3ad602`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -693,7 +693,7 @@ kernel. Artefato: `data/aether_langevin_gpu.json` (run `4c790f52…`, SHA-256 `4
 | `forma_invalida_recusa` | n>64 e partículas=0 | PASS |
 | `bench_gpu_vs_cpu` | speedup ≥2× (ignorado por padrão) | PASS 6,3× |
 
-**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **480/480**; com `--features gpu`
+**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **489/489**; com `--features gpu`
 somam-se 7 testes (1 bench ignorado).
 
 ### 11.14 p99 pareado, CBF e calibração de τ (I2.1/I2.4)
@@ -730,3 +730,24 @@ ordem macro. O G-ISO continua em τ=0,25 com verificação por instância, e I2.
 | `falso_candidato_limita_o_tau` | par falso em 0,32 trava τ < 0,32 | PASS |
 | `sem_pares_ou_poucas_tentativas_e_no_go` | amostra mínima | PASS |
 | `calibracao_e_deterministica` | mesma entrada ⇒ mesmo relatório | PASS |
+
+### 11.15 Arena multicor de 3 cores (I5.4, extensão)
+
+`arc.rs` ganhou `ColorGrid`/`ColorTask`/`ColorOutcome`: uma variável booleana por
+(célula, cor), **exatamente-uma** cor por célula em 3-CNF puro (uma cláusula ternária
+`a∨b∨c` e três binárias `¬a∨¬b`, `¬a∨¬c`, `¬b∨¬c`), equivalência de simetria por cor e o
+mesmo laço do núcleo: DPLL → testemunho → unicidade → validação → abstenção.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `completa_simetria_multicor` | HFlip/VFlip/Rot180 reconstroem a verdade | PASS |
+| `multicor_ambiguidade_abstem` | órbita liberada ⇒ `Ambiguous` | PASS |
+| `multicor_pistas_contraditorias_sem_candidato` | pista + espelho opostos | PASS |
+| `multicor_validacao_rejeita` | única mas contradiz reserva | PASS |
+| `multicor_suite_aleatoria_nunca_erra` | 40 tarefas, 0 resposta errada | PASS |
+| `multicor_deterministico` | mesma tarefa ⇒ mesmo resultado | PASS |
+| `exatamente_uma_cor_por_celula_na_codificacao` | cláusula ternária presente | PASS |
+| `multicor_fora_dos_limites_e_none` | leitura fora da grade | PASS |
+| `multicor_teto_de_nos_vira_unknown` | teto 1 ⇒ `Unknown` | PASS |
+
+**Estado:** I5.4 continua `partial`: o transdutor tipado cobre simetria binária e multicor; objetos, contagem e regras locais de ARC seguem fora. Nenhum pixel entra no T0.

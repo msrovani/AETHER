@@ -323,6 +323,276 @@ pub fn generate_task(
     }
 }
 
+/// Número de cores da arena multicor.
+pub const COLORS3: usize = 3;
+
+/// Grade parcial de 3 cores.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ColorGrid {
+    /// Largura.
+    pub w: usize,
+    /// Altura.
+    pub h: usize,
+    /// Células em ordem de linha (`None` = desconhecida).
+    pub cells: Vec<Option<u8>>,
+}
+
+impl ColorGrid {
+    /// Grade vazia.
+    pub fn new(w: usize, h: usize) -> Self {
+        Self {
+            w,
+            h,
+            cells: vec![None; w * h],
+        }
+    }
+
+    /// A partir de linhas.
+    pub fn from_rows(rows: &[&[Option<u8>]]) -> Self {
+        let h = rows.len();
+        let w = rows.first().map_or(0, |r| r.len());
+        let mut cells = Vec::with_capacity(w * h);
+        for row in rows {
+            assert_eq!(row.len(), w, "linhas de tamanhos diferentes");
+            cells.extend_from_slice(row);
+        }
+        Self { w, h, cells }
+    }
+
+    /// Leitura `(x, y)`; `None` fora ou desconhecida.
+    pub fn get(&self, x: usize, y: usize) -> Option<u8> {
+        if x < self.w && y < self.h {
+            self.cells[y * self.w + x]
+        } else {
+            None
+        }
+    }
+
+    /// Escrita `(x, y)`; ignorada fora.
+    pub fn set(&mut self, x: usize, y: usize, v: Option<u8>) {
+        if x < self.w && y < self.h {
+            self.cells[y * self.w + x] = v;
+        }
+    }
+
+    /// Células conhecidas.
+    pub fn known(&self) -> usize {
+        self.cells.iter().filter(|c| c.is_some()).count()
+    }
+}
+
+/// Tarefa multicor (3 cores).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ColorTask {
+    /// Largura.
+    pub w: usize,
+    /// Altura.
+    pub h: usize,
+    /// Simetria.
+    pub symmetry: Symmetry,
+    /// Pistas.
+    pub clues: ColorGrid,
+    /// Pistas reservadas `(célula, cor)`.
+    pub validation: Vec<(usize, u8)>,
+    /// Solução completa por célula.
+    pub truth: Vec<u8>,
+}
+
+/// Resultado da arena multicor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ColorOutcome {
+    /// Hipótese única e validada.
+    Solved {
+        /// Grade completa.
+        grid: ColorGrid,
+        /// Nós de DPLL.
+        nodes: usize,
+    },
+    /// Mais de uma solução.
+    Ambiguous {
+        /// Soluções encontradas (≥2).
+        solutions: usize,
+        /// Nós.
+        nodes: usize,
+    },
+    /// Nenhuma solução com as pistas.
+    NoCandidate {
+        /// Nós.
+        nodes: usize,
+    },
+    /// Única, mas contradiz a validação.
+    ValidationFailed {
+        /// Nós.
+        nodes: usize,
+    },
+    /// Teto de nós.
+    Unknown {
+        /// Nós.
+        nodes: usize,
+    },
+}
+
+impl ColorOutcome {
+    /// Houve resposta?
+    pub const fn answered(&self) -> bool {
+        matches!(self, Self::Solved { .. })
+    }
+}
+
+/// Codifica a tarefa multicor: exatamente-uma cor por célula + pistas + simetria.
+///
+/// Para 3 cores o exatamente-uma é 3-CNF puro: uma cláusula ternária
+/// (`a∨b∨c`) e três binárias (`¬a∨¬b`, `¬a∨¬c`, `¬b∨¬c`).
+pub fn encode_color(task: &ColorTask) -> Vec<Clause3> {
+    let (w, h) = (task.w, task.h);
+    let mut q = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            let base = (y * w + x) * COLORS3;
+            q.push(Clause3::new3(base, 1, base + 1, 1, base + 2, 1));
+            q.push(Clause3::new2(base, -1, base + 1, -1));
+            q.push(Clause3::new2(base, -1, base + 2, -1));
+            q.push(Clause3::new2(base + 1, -1, base + 2, -1));
+            if let Some(k) = task.clues.get(x, y) {
+                for c in 0..COLORS3 {
+                    q.push(unit(base + c, c == k as usize));
+                }
+            }
+        }
+    }
+    for y in 0..h {
+        for x in 0..w {
+            let v = y * w + x;
+            let (mx, my) = task.symmetry.mirror(x, y, w, h);
+            let u = my * w + mx;
+            if u > v {
+                for k in 0..COLORS3 {
+                    let a = v * COLORS3 + k;
+                    let b = u * COLORS3 + k;
+                    q.push(Clause3::new2(a, -1, b, 1));
+                    q.push(Clause3::new2(a, 1, b, -1));
+                }
+            }
+        }
+    }
+    q
+}
+
+fn color_of(wit: &[i8], cell: usize) -> u8 {
+    (0..COLORS3)
+        .find(|&c| wit[cell * COLORS3 + c] > 0)
+        .unwrap_or(0) as u8
+}
+
+/// Resolve a tarefa multicor com o DPLL do núcleo, valida e checa unicidade.
+pub fn solve_color_task(task: &ColorTask, node_cap: usize) -> ColorOutcome {
+    let n = task.w * task.h * COLORS3;
+    let base = encode_color(task);
+    let (r, wit, mut nodes) = Dpll::new(&base, n, node_cap).solve();
+    match r {
+        Search::Unsat => return ColorOutcome::NoCandidate { nodes },
+        Search::Unknown => return ColorOutcome::Unknown { nodes },
+        Search::Sat => {}
+    }
+    for v in 0..n {
+        let mut probe = base.clone();
+        probe.push(unit(v, wit[v] <= 0));
+        let (r2, _, used) = Dpll::new(&probe, n, node_cap).solve();
+        nodes += used;
+        match r2 {
+            Search::Sat => {
+                return ColorOutcome::Ambiguous {
+                    solutions: 2,
+                    nodes,
+                }
+            }
+            Search::Unknown => return ColorOutcome::Unknown { nodes },
+            Search::Unsat => {}
+        }
+    }
+    for &(cell, k) in &task.validation {
+        if color_of(&wit, cell) != k {
+            return ColorOutcome::ValidationFailed { nodes };
+        }
+    }
+    let mut grid = ColorGrid::new(task.w, task.h);
+    for cell in 0..task.w * task.h {
+        grid.cells[cell] = Some(color_of(&wit, cell));
+    }
+    ColorOutcome::Solved { grid, nodes }
+}
+
+/// Gera tarefa multicor simétrica com `hide` células escondidas e `validate` reservadas.
+pub fn generate_color_task(
+    seed: u64,
+    symmetry: Symmetry,
+    w: usize,
+    h: usize,
+    hide: usize,
+    validate: usize,
+) -> ColorTask {
+    let mut next = rng(seed);
+    let mut truth = vec![0u8; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let v = y * w + x;
+            let (mx, my) = symmetry.mirror(x, y, w, h);
+            let u = my * w + mx;
+            if v <= u {
+                let k = (next() % COLORS3 as u64) as u8;
+                truth[v] = k;
+                truth[u] = k;
+            }
+        }
+    }
+    let mut clues = ColorGrid::new(w, h);
+    for (cell, v) in truth.iter().enumerate() {
+        clues.cells[cell] = Some(*v);
+    }
+    let mut orbits: Vec<(usize, usize)> = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            let v = y * w + x;
+            let (mx, my) = symmetry.mirror(x, y, w, h);
+            let u = my * w + mx;
+            if v < u {
+                orbits.push((v, u));
+            }
+        }
+    }
+    for i in (1..orbits.len()).rev() {
+        let j = (next() as usize) % (i + 1);
+        orbits.swap(i, j);
+    }
+    let mut validation = Vec::new();
+    let mut used = 0usize;
+    for _ in 0..validate {
+        if used >= orbits.len() {
+            break;
+        }
+        let (v, _) = orbits[used];
+        used += 1;
+        validation.push((v, truth[v]));
+        clues.cells[v] = None;
+    }
+    for _ in 0..hide {
+        if used >= orbits.len() {
+            break;
+        }
+        let (v, _) = orbits[used];
+        used += 1;
+        clues.cells[v] = None;
+    }
+    ColorTask {
+        w,
+        h,
+        symmetry,
+        clues,
+        validation,
+        truth,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -464,5 +734,133 @@ mod tests {
         let t = generate_task(7, Symmetry::HFlip, 4, 4, 4, 1);
         let q = encode(&t);
         assert!(q.len() >= t.clues.known());
+    }
+
+    fn full_color_truth(task: &ColorTask) -> ColorGrid {
+        let mut g = ColorGrid::new(task.w, task.h);
+        for (cell, &k) in task.truth.iter().enumerate() {
+            g.cells[cell] = Some(k);
+        }
+        g
+    }
+
+    #[test]
+    fn completa_simetria_multicor() {
+        for (i, sym) in [Symmetry::HFlip, Symmetry::VFlip, Symmetry::Rot180]
+            .into_iter()
+            .enumerate()
+        {
+            let t = generate_color_task(0x300 + i as u64, sym, 4, 4, 4, 1);
+            match solve_color_task(&t, 50_000) {
+                ColorOutcome::Solved { grid, .. } => assert_eq!(grid, full_color_truth(&t)),
+                other => panic!("{sym:?}: esperava solução, veio {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn multicor_ambiguidade_abstem() {
+        let mut t = generate_color_task(9, Symmetry::HFlip, 4, 4, 0, 0);
+        'outer: for y in 0..t.h {
+            for x in 0..t.w {
+                let v = y * t.w + x;
+                let (mx, my) = t.symmetry.mirror(x, y, t.w, t.h);
+                let u = my * t.w + mx;
+                if v < u {
+                    t.clues.cells[v] = None;
+                    t.clues.cells[u] = None;
+                    break 'outer;
+                }
+            }
+        }
+        assert!(matches!(
+            solve_color_task(&t, 50_000),
+            ColorOutcome::Ambiguous { .. }
+        ));
+    }
+
+    #[test]
+    fn multicor_pistas_contraditorias_sem_candidato() {
+        let mut clues = ColorGrid::new(2, 1);
+        clues.set(0, 0, Some(0));
+        clues.set(1, 0, Some(1)); // HFlip exige a mesma cor
+        let task = ColorTask {
+            w: 2,
+            h: 1,
+            symmetry: Symmetry::HFlip,
+            clues,
+            validation: Vec::new(),
+            truth: vec![0, 0],
+        };
+        assert!(matches!(
+            solve_color_task(&task, 50_000),
+            ColorOutcome::NoCandidate { .. }
+        ));
+    }
+
+    #[test]
+    fn multicor_validacao_rejeita() {
+        let mut clues = ColorGrid::new(2, 1);
+        clues.set(0, 0, Some(0));
+        let task = ColorTask {
+            w: 2,
+            h: 1,
+            symmetry: Symmetry::HFlip,
+            clues,
+            validation: vec![(1, 1)],
+            truth: vec![0, 0],
+        };
+        assert!(matches!(
+            solve_color_task(&task, 50_000),
+            ColorOutcome::ValidationFailed { .. }
+        ));
+    }
+
+    #[test]
+    fn multicor_suite_aleatoria_nunca_erra() {
+        let mut wrong = 0usize;
+        let mut answered = 0usize;
+        for i in 0..40u64 {
+            let sym = [Symmetry::HFlip, Symmetry::VFlip, Symmetry::Rot180][i as usize % 3];
+            let t = generate_color_task(0x500 + i, sym, 3, 3, 3, 1);
+            if let ColorOutcome::Solved { grid, .. } = solve_color_task(&t, 50_000) {
+                answered += 1;
+                if grid != full_color_truth(&t) {
+                    wrong += 1;
+                }
+            }
+        }
+        assert_eq!(wrong, 0);
+        assert!(answered > 0);
+    }
+
+    #[test]
+    fn multicor_deterministico() {
+        let t = generate_color_task(11, Symmetry::Rot180, 4, 4, 3, 1);
+        assert_eq!(solve_color_task(&t, 50_000), solve_color_task(&t, 50_000));
+    }
+
+    #[test]
+    fn exatamente_uma_cor_por_celula_na_codificacao() {
+        let t = generate_color_task(12, Symmetry::HFlip, 2, 2, 0, 0);
+        let q = encode_color(&t);
+        assert!(q.len() >= 4 * 4);
+        assert!(q.iter().any(|c| c.len() == 3));
+    }
+
+    #[test]
+    fn multicor_fora_dos_limites_e_none() {
+        let g = ColorGrid::new(2, 2);
+        assert_eq!(g.get(2, 0), None);
+        assert_eq!(g.get(0, 2), None);
+    }
+
+    #[test]
+    fn multicor_teto_de_nos_vira_unknown() {
+        let t = generate_color_task(13, Symmetry::HFlip, 5, 5, 20, 0);
+        assert!(matches!(
+            solve_color_task(&t, 1),
+            ColorOutcome::Unknown { .. }
+        ));
     }
 }
