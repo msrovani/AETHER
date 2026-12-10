@@ -80,7 +80,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I3.1", title: "MDL v2 de macro-operadores", status: Done, evidence: "macro_lib::MacroCandidate (duas partes) + testes" },
         ItemVerdict { id: "I3.2", title: "extração top-down tipo Stitch", status: ItemStatus::NoGo, evidence: "MDL recusou a biblioteca medida (885,3 vs 16,0 bits); não é Stitch completo" },
         ItemVerdict { id: "I3.3", title: "promoção e proveniência", status: Done, evidence: "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade" },
-        ItemVerdict { id: "I3.4", title: "currículo comprimido", status: Partial, evidence: "sem artefato de curva nesta sessão" },
+        ItemVerdict { id: "I3.4", title: "currículo comprimido", status: Done, evidence: "curva 3 braços: cauda 7,30 vs 11,90, yoked 9,30, 0 inversões → GO" },
         ItemVerdict { id: "I4.1", title: "kernel WGSL de Langevin", status: Partial, evidence: "batch.rs = oráculo CPU determinístico; WGSL não implementado" },
         ItemVerdict { id: "I4.2", title: "PID de temperatura", status: Done, evidence: "pid.rs no oráculo: energia média −1,125 vs −0,3125 fixa; 7 testes" },
         ItemVerdict { id: "I4.3", title: "GPU → verificador", status: Partial, evidence: "verify.rs: 8 candidatos, 4 certificados, 4 refutados, unsound 0; fonte GPU pendente" },

@@ -369,6 +369,115 @@ pub fn measure_curriculum(
     rep
 }
 
+/// Curva por episódio com três braços e tamanho acumulado da biblioteca.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CurriculumCurve {
+    /// Nós por episódio com a biblioteca real.
+    pub with_library: Vec<usize>,
+    /// Nós por episódio sem biblioteca (ablação).
+    pub without_library: Vec<usize>,
+    /// Nós por episódio com biblioteca **yoked** (mesmo tamanho, irrelevante).
+    pub yoked: Vec<usize>,
+    /// Tamanho da biblioteca após cada episódio.
+    pub library_size: Vec<usize>,
+    /// Resolvidas com a biblioteca.
+    pub solved_with: usize,
+    /// Resolvidas sem a biblioteca.
+    pub solved_without: usize,
+    /// Resolvidas com a yoked.
+    pub solved_yoked: usize,
+    /// Inversões de resposta entre ablação e biblioteca (tem de ser 0).
+    pub answer_flips: usize,
+}
+
+impl CurriculumCurve {
+    /// Médias da cauda `(com, sem, yoked)`.
+    pub fn tail_means(&self) -> (f64, f64, f64) {
+        let half = self.with_library.len() / 2;
+        let mean = |v: &[usize]| {
+            let s = &v[half..];
+            if s.is_empty() {
+                0.0
+            } else {
+                s.iter().sum::<usize>() as f64 / s.len() as f64
+            }
+        };
+        (
+            mean(&self.with_library),
+            mean(&self.without_library),
+            mean(&self.yoked),
+        )
+    }
+
+    /// Critério do plano: cauda com lei ≤ 0,7× sem lei, não pior que yoked,
+    /// sem inversões.
+    pub fn go(&self) -> bool {
+        let (w, o, y) = self.tail_means();
+        w <= 0.7 * o && w <= y && self.answer_flips == 0
+    }
+}
+
+/// Mede a curva completa: ablação, biblioteca real e yoked por episódio.
+///
+/// O yoked é reconstruído a cada episódio a partir da biblioteca real: mesmas
+/// leis em número, variáveis permutadas e sinais sorteados (conhecimento
+/// irrelevante, controle conservador).
+pub fn measure_curriculum_yoked(
+    instances: &[Vec<Clause3>],
+    n: usize,
+    warmup: usize,
+    node_cap: usize,
+) -> CurriculumCurve {
+    assert!(n > 0, "n tem de ser > 0");
+    let mut lib = LawLibrary::new();
+    let mut rep = CurriculumCurve::default();
+    let perm: Vec<usize> = (0..n).map(|v| (v * 7 + 3) % n).collect();
+    let mut ystate = 0x7017_EDD1u64;
+    for (i, q) in instances.iter().enumerate() {
+        let (r0, _, n0) = Dpll::new(q, n, node_cap).solve();
+        rep.without_library.push(n0);
+        rep.solved_without += usize::from(r0 == Search::Sat);
+
+        let mut stats = Vec::with_capacity(lib.len());
+        for l in lib.laws() {
+            ystate ^= ystate << 13;
+            ystate ^= ystate >> 7;
+            ystate ^= ystate << 17;
+            stats.push(LawStat {
+                var: perm[l.var],
+                sign: if ystate & 1 == 1 { 1 } else { -1 },
+                support: l.support,
+            });
+        }
+        let yoked = LawLibrary::from_stats(stats);
+        let mut qy = q.clone();
+        qy.extend_from_slice(&yoked.verified_on(q, n, node_cap));
+        let (ry, _, ny) = Dpll::new(&qy, n, node_cap).solve();
+        rep.yoked.push(ny);
+        rep.solved_yoked += usize::from(ry == Search::Sat);
+
+        let (nodes, solved) = if i < warmup {
+            (n0, r0 == Search::Sat)
+        } else {
+            let pruned = lib.verified_on(q, n, node_cap);
+            let mut q2 = q.clone();
+            q2.extend_from_slice(&pruned);
+            let (r1, _, n1) = Dpll::new(&q2, n, node_cap).solve();
+            if (r0 == Search::Sat && r1 == Search::Unsat)
+                || (r0 == Search::Unsat && r1 == Search::Sat)
+            {
+                rep.answer_flips += 1;
+            }
+            (n1, r1 == Search::Sat)
+        };
+        rep.with_library.push(nodes);
+        rep.solved_with += usize::from(solved);
+        lib.observe(q, n, node_cap);
+        rep.library_size.push(lib.len());
+    }
+    rep
+}
+
 fn mix(h: &mut u64, v: u64) {
     *h ^= v;
     *h = h.wrapping_mul(0x100_0000_01b3);
@@ -619,4 +728,84 @@ pub fn measure_family(
     rep.law_mdl_bits = cand.mdl_bits();
     rep.law_raw_bits = cand.raw_bits();
     rep
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn planted_family(n: usize, m: usize, count: usize, seed: u64) -> Vec<Vec<Clause3>> {
+        let star: Vec<i8> = vec![-1; n];
+        let mut x = seed | 1;
+        let mut next = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        (0..count)
+            .map(|_| {
+                let mut q = Vec::with_capacity(m);
+                while q.len() < m {
+                    let a = (next() as usize) % n;
+                    let b = (next() as usize) % n;
+                    let c = (next() as usize) % n;
+                    let sa = if next() & 1 == 1 { 1 } else { -1 };
+                    let sb = if next() & 1 == 1 { 1 } else { -1 };
+                    let sc = if next() & 1 == 1 { 1 } else { -1 };
+                    let clause = Clause3::new3(a, sa, b, sb, c, sc);
+                    if clause.satisfied(&star) {
+                        q.push(clause);
+                    }
+                }
+                q
+            })
+            .collect()
+    }
+
+    #[test]
+    fn curva_tem_series_do_mesmo_tamanho() {
+        let fam = planted_family(12, 60, 6, 0xC0DE);
+        let c = measure_curriculum_yoked(&fam, 12, 2, LAW_NODE_CAP);
+        assert_eq!(c.with_library.len(), fam.len());
+        assert_eq!(c.without_library.len(), fam.len());
+        assert_eq!(c.yoked.len(), fam.len());
+        assert_eq!(c.library_size.len(), fam.len());
+    }
+
+    #[test]
+    fn biblioteca_cresce_monotonicamente() {
+        let fam = planted_family(12, 60, 6, 0xC0DE);
+        let c = measure_curriculum_yoked(&fam, 12, 2, LAW_NODE_CAP);
+        assert!(c.library_size.windows(2).all(|w| w[0] <= w[1]));
+        assert!(c.library_size.last().copied().unwrap_or(0) > 0);
+    }
+
+    #[test]
+    fn curva_e_deterministica() {
+        let fam = planted_family(12, 60, 6, 0xC0DE);
+        assert_eq!(
+            measure_curriculum_yoked(&fam, 12, 2, LAW_NODE_CAP),
+            measure_curriculum_yoked(&fam, 12, 2, LAW_NODE_CAP)
+        );
+    }
+
+    #[test]
+    fn curva_go_na_familia_plantada() {
+        let fam = planted_family(20, 200, 20, 0x5EED_1234);
+        let c = measure_curriculum_yoked(&fam, 20, 5, LAW_NODE_CAP);
+        let (w, o, y) = c.tail_means();
+        assert_eq!(c.answer_flips, 0, "poda não pode inverter resposta");
+        assert!(w <= 0.7 * o, "sem compressão: com={w:.1} sem={o:.1}");
+        assert!(w <= y, "yoked superou o real: com={w:.1} yoked={y:.1}");
+        assert!(c.go());
+    }
+
+    #[test]
+    fn warmup_total_nao_panica() {
+        let fam = planted_family(8, 20, 4, 0x1);
+        let c = measure_curriculum_yoked(&fam, 8, 99, LAW_NODE_CAP);
+        assert_eq!(c.with_library.len(), 4);
+        assert!(c.tail_means().1.is_finite());
+    }
 }

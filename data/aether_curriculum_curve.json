@@ -1,0 +1,20 @@
+{
+  "schema": "aether.curriculum_curve/1",
+  "run_id": "df47e91a2186cd9d5b10f8b2af3cff17dbdf6f3dcd0702760dbfc90f30145bb7",
+  "host": "ROCKY",
+  "seed": 0,
+  "family": "3sat_plantado",
+  "n": 20,
+  "instances": 20,
+  "warmup": 5,
+  "series": {
+    "with_library": [5, 12, 9, 15, 23, 5, 7, 10, 6, 12, 7, 7, 10, 5, 9, 7, 5, 8, 9, 6],
+    "without_library": [5, 12, 9, 15, 23, 9, 23, 12, 16, 20, 9, 15, 12, 7, 21, 9, 7, 18, 11, 10],
+    "yoked": [5, 10, 7, 13, 23, 5, 19, 10, 12, 20, 9, 9, 10, 5, 17, 7, 7, 10, 9, 10],
+    "library_size": [20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20]
+  },
+  "tail_means": {"with": 7.3000, "without": 11.9000, "yoked": 9.3000},
+  "solved": {"with": 20, "without": 20, "yoked": 20},
+  "answer_flips": 0,
+  "verdict": "GO"
+}

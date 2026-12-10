@@ -40,6 +40,11 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   SAT/UNSAT/`Unknown`/nós; 12 testes. Corpus `uf20-91` versionado em
   `data/external/satlib/` (5 instâncias, README + SHA-256). Medido: 5 SAT,
   0 UNSAT, 0 unknown, 123 nós; artefato `data/aether_dimacs_external.json`.
+- **Curva de currículo com yoked** (`measure_curriculum_yoked` em
+  `law_pruning` + `examples/curriculum_curve.rs`): séries por episódio dos três
+  braços e tamanho da biblioteca; 5 testes. Medido: cauda **7,30** (lei) vs
+  **11,90** (sem) vs **9,30** (yoked), 0 inversões → **GO**; artefato
+  `data/aether_curriculum_curve.json`.
 
 ### Medido
 

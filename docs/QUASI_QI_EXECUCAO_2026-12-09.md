@@ -28,7 +28,7 @@ organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N �
 | **Oráculo em lote** independência do lote | **true** | partícula k igual com 1 ou 8 | **GO** |
 | **F4 v3** | **bloqueada** | sanção 255 | **HITL** |
 
-**Itens do plano:** 17 `done`, 7 `partial`, 1 `no_go`, 2 `blocked` (27 no total).
+**Itens do plano:** 18 `done`, 6 `partial`, 1 `no_go`, 2 `blocked` (27 no total).
 
 O `NO-GO` é um resultado registrado, não um esconderijo: a biblioteca de macros medida
 custou mais bits do que as leis planas que substitui (1 uso verificado contra 6 definições).
@@ -68,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `2b49218a…c036` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `376a2179…9ab2` | `cargo run --example quasi_qi_run` |
+| `data/aether_curriculum_curve.json` | `5ef348cf…4b90` | `cargo run --example curriculum_curve` |
 | `data/aether_dimacs_external.json` | `22138c9f…83e4` | `cargo run --example dimacs_bench -- data/external/satlib` |
 
 Cada um tem `.meta.json` com hash, data, host, baseline, HEAD e autoridade 120.
@@ -406,11 +407,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **121 testes** em `src/quasi_qi/`; **449/449** na suíte da biblioteca.
+- **121 testes** em `src/quasi_qi/`; **454/454** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
-- Resumo dos 27 itens: **17 done · 7 partial · 1 no_go · 2 blocked**.
+- Resumo dos 27 itens: **18 done · 6 partial · 1 no_go · 2 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `2b49218a4402fd7b7b7464d81fc60ae62f28e76f8ea8e894c64745ff23d6c036`.
+  SHA-256 `376a21792354f4fe9686e69eaf4291fca4d4878fc8ba8dd56f986663c9f99ab2`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -565,3 +566,27 @@ interna de 2 variáveis. O artefato durável é `data/aether_dimacs_external.jso
 | `cabecalho_com_contagem_divergente_e_preservado` | contagem declarada ≠ real | PASS |
 | `runner_conta_sat_unsat_e_nos` | placar agregado | PASS |
 | `runner_e_deterministico` | mesma entrada ⇒ mesmo placar | PASS |
+
+### 11.10 Curva de currículo comprimido (I3.4, caminho A)
+
+`measure_curriculum_yoked` (em `src/agent/law_pruning.rs`) acrescenta o braço yoked por episódio
+e o tamanho acumulado da biblioteca, sem alterar `measure_curriculum`/`CurriculumReport`.
+`examples/curriculum_curve.rs` grava o artefato.
+
+| Medida (3-SAT plantado, n=20, 20 instâncias, warmup 5) | Valor |
+|---|---:|
+| cauda com biblioteca | 7,30 |
+| cauda sem biblioteca | 11,90 |
+| cauda yoked | 9,30 |
+| inversões de resposta | 0 |
+| veredito | **GO** |
+
+Artefato: `data/aether_curriculum_curve.json` (run `df47e91a…`, SHA-256 `5ef348cf…4b90`).
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `curva_tem_series_do_mesmo_tamanho` | quatro séries com um valor por episódio | PASS |
+| `biblioteca_cresce_monotonicamente` | tamanho acumulado não decresce | PASS |
+| `curva_e_deterministica` | mesma família ⇒ mesma curva | PASS |
+| `curva_go_na_familia_plantada` | cauda ≤0,7× sem lei, ≤ yoked, 0 inversões | PASS |
+| `warmup_total_nao_panica` | warmup ≥ instâncias | PASS |
