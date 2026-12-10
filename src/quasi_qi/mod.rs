@@ -86,7 +86,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I4.1", title: "kernel WGSL de Langevin", status: Done, evidence: "gpu::langevin na RTX 3050: 7 testes, diff 2,05e-7 vs CPU, 6,3–7,3× speedup" },
         ItemVerdict { id: "I4.2", title: "PID de temperatura", status: Done, evidence: "pid.rs no oráculo: energia média −1,125 vs −0,3125 fixa; 7 testes" },
         ItemVerdict { id: "I4.3", title: "GPU → verificador", status: Done, evidence: "64 candidatos da GPU: 18 certificados, 46 refutados, 0 unknown, 0 unsound" },
-        ItemVerdict { id: "I5.0", title: "parser e mapa semântico da borda", status: Partial, evidence: "ZCA com guarda de posto (10 testes); corpus 861 ≥768; doador ausente bloqueia a AUC" },
+        ItemVerdict { id: "I5.0", title: "parser e mapa semântico da borda", status: Partial, evidence: "Qwen3-0.6B 768d: AUC raw 0,705 vs ZCA 0,693 (IC cobre 0,6909) → inconclusivo; corpus 478 < 768" },
         ItemVerdict { id: "I5.1", title: "contrato de resposta e ε", status: Done, evidence: "src/agent/answer_contract.rs (10 testes existentes)" },
         ItemVerdict { id: "I5.2", title: "arena de indução held-out", status: Done, evidence: "arena::tests::suite_aleatoria_nunca_erra_quando_age" },
         ItemVerdict { id: "I5.3", title: "certificado 2-SAT/roof dual", status: Done, evidence: "two_sat: núcleo minimal sound + força bruta" },

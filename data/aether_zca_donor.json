@@ -1,0 +1,33 @@
+{
+  "schema": "aether.zca_donor/1",
+  "model_id": "Qwen/Qwen3-Embedding-0.6B",
+  "dim": 768,
+  "corpus": {
+    "path": "data/l2_wikidata.jsonl",
+    "facts": 478
+  },
+  "pairs": {
+    "path": "data/rounds/bg0_paws/facts.jsonl",
+    "n": 1000,
+    "train": 500,
+    "eval": 500,
+    "eval_positive": 206,
+    "eval_negative": 294
+  },
+  "reference_texts": 1478,
+  "auc": {
+    "raw": 0.7049567399775444,
+    "raw_ci95": [
+      0.6601410098522168,
+      0.751124865130219
+    ],
+    "zca": 0.6927877947295423,
+    "zca_ci95": [
+      0.6488362207407626,
+      0.7385378546599979
+    ],
+    "donor_baseline": 0.6909,
+    "baseline_inside_zca_ci": true
+  },
+  "verdict": "INCONCLUSIVO"
+}

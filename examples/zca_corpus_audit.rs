@@ -12,22 +12,29 @@ use std::path::Path;
 
 use aether_engine::core::canonical::{digest_hex, CanonicalHasher};
 
-fn count_lines(path: &Path) -> Option<usize> {
+fn count_lines(path: &Path, only_facts: bool) -> Option<usize> {
     let text = std::fs::read_to_string(path).ok()?;
-    Some(text.lines().filter(|l| !l.trim().is_empty()).count())
+    Some(
+        text.lines()
+            .filter(|l| {
+                let l = l.trim();
+                !l.is_empty() && (!only_facts || l.contains("\"kind\": \"fact\""))
+            })
+            .count(),
+    )
 }
 
 fn main() {
     let corpora = [
-        ("l2_wikidata", Path::new("data/l2_wikidata.jsonl")),
-        ("facts", Path::new("data/facts.jsonl")),
-        ("agent_facts", Path::new("data/agent_facts.jsonl")),
+        ("l2_wikidata", Path::new("data/l2_wikidata.jsonl"), true),
+        ("facts", Path::new("data/facts.jsonl"), false),
+        ("agent_facts", Path::new("data/agent_facts.jsonl"), false),
     ];
     let dim = 768usize;
     let mut rows = Vec::new();
     let mut best = 0usize;
-    for (name, path) in corpora {
-        let facts = count_lines(path).unwrap_or(0);
+    for (name, path, only_facts) in corpora {
+        let facts = count_lines(path, only_facts).unwrap_or(0);
         best = best.max(facts);
         rows.push(format!(
             "    {{\"corpus\": \"{name}\", \"path\": \"{}\", \"facts\": {facts}, \"meets_768\": {}}}",
@@ -54,7 +61,7 @@ fn main() {
     let host = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "local".into());
 
     let json = format!(
-        "{{\n  \"schema\": \"aether.zca_corpus/1\",\n  \"run_id\": \"{run_id}\",\n  \"host\": \"{host}\",\n  \"dim\": {dim},\n  \"corpora\": [\n{}\n  ],\n  \"status\": \"{status}\",\n  \"donor_available\": {},\n  \"note\": \"ZCA implementado e testado em src/quasi_qi/zca.rs; a re-medição semântica (AUC vs doador 0,6909) exige o modelo doador de embedding, ausente em .vega/models.\"\n}}\n",
+        "{{\n  \"schema\": \"aether.zca_corpus/1\",\n  \"run_id\": \"{run_id}\",\n  \"host\": \"{host}\",\n  \"dim\": {dim},\n  \"corpora\": [\n{}\n  ],\n  \"status\": \"{status}\",\n  \"donor_available\": {},\n  \"note\": \"Contagem corrigida: so linhas kind=fact entram (861 linhas nao sao 861 fatos). ZCA em src/quasi_qi/zca.rs; a AUC medida com Qwen3-Embedding-0.6B ficou inconclusiva (ZCA 0,693 vs raw 0,705; doador 0,6909 dentro do IC) e o corpus fica abaixo de 768.\"\n}}\n",
         rows.join(",\n"),
         !donor_blocked
     );

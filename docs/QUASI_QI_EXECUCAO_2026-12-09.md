@@ -68,11 +68,12 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `88c1bf3b…d602` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `a57fa8ba…2eaa` | `cargo run --example quasi_qi_run` |
 | `data/aether_rg_calibration.json` | `28c0bf5d…487c` | `cargo run --release --example rg_calibration` |
 | `data/aether_langevin_gpu.json` | `472e9c32…c22f` | `cargo run --release --features gpu --example langevin_gpu` |
 | `data/aether_m5_dense_t2.json` | `4c7dd80d…a382` | `AETHER_M5_DENSE=1 cargo run --example m5_dense_t2` |
-| `data/aether_zca_corpus.json` | `d554c1b7…0923` | `cargo run --example zca_corpus_audit` |
+| `data/aether_zca_corpus.json` | `2ebe255a…3d80` | `cargo run --example zca_corpus_audit` |
+| `data/aether_zca_donor.json` | `e78a4b5a…214b` | `python tools/zca_donor_probe.py --limit 1000` |
 | `data/aether_curriculum_curve.json` | `5ef348cf…4b90` | `cargo run --example curriculum_curve` |
 | `data/aether_dimacs_external.json` | `22138c9f…83e4` | `cargo run --example dimacs_bench -- data/external/satlib` |
 
@@ -415,7 +416,7 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 4 partial · 1 no_go · 1 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `88c1bf3b3ad5904333d33e5edd3dc54fdcccf8abca3814511f56b3b13d3ad602`.
+  SHA-256 `a57fa8ba78e819a665bdfeacdec9ce800a997113558c95dc376175a3f7462eaa`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -604,14 +605,15 @@ corpora locais.
 
 | Medida | Valor |
 |---|---:|
-| maior corpus (`data/l2_wikidata.jsonl`) | **861 fatos** |
-| critério (`≥ dim = 768`) | satisfeito |
-| doador de embedding disponível | **não** (`.vega/models` só tem os Vega) |
-| status | `corpus_ok_donor_blocked` |
+| maior corpus (`data/l2_wikidata.jsonl`, só `kind=fact`) | **478 fatos** |
+| critério (`≥ dim = 768`) | **não satisfeito** |
+| doador de embedding | Qwen3-Embedding-0.6B em `.vega/models` (Apache-2.0) |
+| status | `corpus_insufficient` |
 
-O ZCA está pronto e testado; a re-medição semântica (AUC contra o doador **0,6909**) fica bloqueada
-pela ausência do modelo doador, não pelo corpus. Artefato: `data/aether_zca_corpus.json`
-(run `0071b890…`, SHA-256 `d554c1b7…0923`).
+**Correção:** as 861 linhas do arquivo não são 861 fatos; só 478 têm `kind=fact`. O ZCA está
+pronto e testado, e a AUC com o doador foi medida (§11.16): inconclusiva. Como o corpus fica abaixo
+de 768, a referência do ZCA no probe usa a metade de treino dos pares, sem rótulos.
+Artefato: `data/aether_zca_corpus.json` (run `75097531…`, SHA-256 `2ebe255a…3d80`).
 
 | Teste | Valida | Parecer |
 |---|---|---|
@@ -751,3 +753,26 @@ mesmo laço do núcleo: DPLL → testemunho → unicidade → validação → ab
 | `multicor_teto_de_nos_vira_unknown` | teto 1 ⇒ `Unknown` | PASS |
 
 **Estado:** I5.4 continua `partial`: o transdutor tipado cobre simetria binária e multicor; objetos, contagem e regras locais de ARC seguem fora. Nenhum pixel entra no T0.
+
+### 11.16 Doador Qwen3-Embedding-0.6B e AUC real (I5.0)
+
+Runtime declarado: Python global 3.14 com **torch 2.15.0+cpu** e transformers 5.23.0 (o
+`.vega/venv` não tem interpretador e o `.venv-py` está vazio). Modelo
+**Qwen/Qwen3-Embedding-0.6B** (Apache-2.0) baixado em `.vega/models`. Probe
+`tools/zca_donor_probe.py`: split **held-out** (ZCA ajustado na metade de treino, sem rótulos;
+AUC só na metade de teste), 1.000 pares PAWS do B-G0 (500/500), 1.478 textos de referência
+(metade de treino + 478 fatos).
+
+| Medida (768d, última posição, normalizado) | Valor |
+|---|---:|
+| AUC raw | **0,7050** |
+| IC95 raw | [0,6601, 0,7511] |
+| AUC ZCA | **0,6928** |
+| IC95 ZCA | [0,6488, 0,7385] |
+| doador de linha de base | 0,6909 |
+| 0,6909 dentro do IC do ZCA? | **sim** |
+| veredito | **INCONCLUSIVO** |
+
+Leitura: o ZCA **não** melhorou a semântica medida (0,693 vs 0,705 raw) e o intervalo cobre o
+baseline; não há alegação de ganho. O próximo passo é corpus maior/assinatura mais estável, não
+baixar o critério. Artefato: `data/aether_zca_donor.json` (SHA-256 `e78a4b5a…214b`).

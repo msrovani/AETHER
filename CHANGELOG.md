@@ -47,9 +47,12 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   `data/aether_curriculum_curve.json`.
 - **ZCA com guarda de posto** (`src/quasi_qi/zca.rs`): branqueamento simétrico
   por Jacobi, recusa tipada de corpus rank-deficiente e regularização `ε`;
-  10 testes. Corpus auditado: **861 fatos ≥768** em `data/l2_wikidata.jsonl`,
-  mas o doador de embedding está ausente → AUC vs 0,6909 bloqueada;
-  artefato `data/aether_zca_corpus.json`.
+  10 testes. **Correção:** `data/l2_wikidata.jsonl` tem 861 linhas mas só
+  **478 fatos** (`kind=fact`) — abaixo de 768. Com o doador
+  Qwen3-Embedding-0.6B (768d, Apache) e split held-out de 1.000 pares PAWS:
+  AUC **raw 0,7050** vs **ZCA 0,6928** (IC do ZCA cobre 0,6909) →
+  **INCONCLUSIVO**. Artefatos `data/aether_zca_corpus.json` e
+  `data/aether_zca_donor.json`; probe `tools/zca_donor_probe.py`.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall
