@@ -32,7 +32,7 @@
     {"id": "I2.1", "title": "RG no laço M4", "status": "partial", "evidence": "rg_shadow no binário do organismo: 20 runs, 10 flips, 0,76 µs/quadro; CBF e p99 rigoroso pendentes"},
     {"id": "I2.2", "title": "SINDy → lei no ledger", "status": "done", "evidence": "instrument::tests::lei_com_autoridade_120_nunca_aciona"},
     {"id": "I2.3", "title": "Dreamer/AIF/CBF decidem", "status": "done", "evidence": "instrument::tests::incerteza_muda_a_escolha"},
-    {"id": "I2.4", "title": "G-ISO/G-MORPH em produção", "status": "partial", "evidence": "transferência testada; chamador de morfogênese não fiado"},
+    {"id": "I2.4", "title": "G-ISO/G-MORPH em produção", "status": "partial", "evidence": "G-ISO no binário: 18 abstenções, 0 transplantes, 0 falso-act (dist 0,410 > τ); G-MORPH não fiado"},
     {"id": "I3.1", "title": "MDL v2 de macro-operadores", "status": "done", "evidence": "macro_lib::MacroCandidate (duas partes) + testes"},
     {"id": "I3.2", "title": "extração top-down tipo Stitch", "status": "no_go", "evidence": "MDL recusou a biblioteca medida (885,3 vs 16,0 bits); não é Stitch completo"},
     {"id": "I3.3", "title": "promoção e proveniência", "status": "done", "evidence": "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade"},

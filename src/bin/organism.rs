@@ -21,7 +21,7 @@
 use std::time::Duration;
 
 #[cfg(feature = "agent")]
-use aether_engine::quasi_qi::rg_shadow::RgShadow;
+use aether_engine::quasi_qi::rg_shadow::{RgGisoMonitor, RgShadow};
 use aether_engine::simulation::closed_loop_organism::{ClosedLoopOrganism, OrganismConfig};
 use aether_engine::simulation::panel::PanelSink;
 
@@ -203,13 +203,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "agent")]
     if rg_shadow {
         let mut shadow = RgShadow::new(rg_every)?;
+        let mut giso = RgGisoMonitor::new();
         let mut frame_no = 0u64;
         organism.run_with(Some(duration), &mut plain, |frame| {
             frame_no += 1;
-            let _ = shadow.observe(frame_no, &frame.states);
+            if let Some(obs) = shadow.observe(frame_no, &frame.states) {
+                let _ = giso.observe(&obs);
+            }
         })?;
         let _ = plain.teardown();
         println!("\n{}", shadow.summary());
+        println!("{}", giso.summary());
         println!("simulação encerrada.");
         return Ok(());
     }

@@ -11,8 +11,10 @@
 use std::time::Instant;
 
 use crate::core::iso_transfer::MacroSignature;
+use crate::core::law_acceptance::LawCandidate;
 use crate::core::renormalization::RenormalizationHierarchy;
 use crate::error::Result;
+use crate::quasi_qi::giso::{decide_with, GisoAbstain, GisoDecision};
 
 /// Canais micro do RG no organismo.
 pub const RG_MICRO: usize = 64;
@@ -208,6 +210,108 @@ impl RgShadow {
     }
 }
 
+/// Consome leituras do RG e aplica o caller G-ISO (I2.4).
+///
+/// A primeira leitura com ordem ≥ [`RG_ORDER_MIN`] vira o domínio de origem;
+/// as seguintes tentam transferir a lei macro para o domínio corrente. A
+/// verificação por instância é a própria ordem macro do destino: se ela cai,
+/// o G-ISO **abstém** em vez de transplantar.
+#[derive(Clone, Debug, Default)]
+pub struct RgGisoMonitor {
+    source: Option<MacroSignature>,
+    source_order: f32,
+    transplanted: u64,
+    abstained: u64,
+    instance_rejected: u64,
+    last: Option<GisoDecision>,
+}
+
+impl RgGisoMonitor {
+    /// Monitor vazio.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Última decisão.
+    pub fn last(&self) -> Option<GisoDecision> {
+        self.last
+    }
+
+    /// Transplantes.
+    pub fn transplanted(&self) -> u64 {
+        self.transplanted
+    }
+
+    /// Abstenções.
+    pub fn abstained(&self) -> u64 {
+        self.abstained
+    }
+
+    /// Abstenções especificamente por falha de verificação na instância.
+    pub fn instance_rejected(&self) -> u64 {
+        self.instance_rejected
+    }
+
+    /// Processa uma leitura do RG.
+    pub fn observe(&mut self, obs: &RgObservation) -> GisoDecision {
+        let target = MacroSignature::from_parts(obs.signature, obs.macro_order, obs.alignment.abs());
+        let Some(source) = self.source else {
+            if obs.macro_order >= RG_ORDER_MIN {
+                self.source = Some(target);
+                self.source_order = obs.macro_order;
+            }
+            let d = GisoDecision::Abstain {
+                reason: GisoAbstain::DomainTooFar,
+                distance: 1.0,
+            };
+            self.last = Some(d);
+            return d;
+        };
+        let law = LawCandidate {
+            held_out_err: f64::from((1.0 - self.source_order).max(0.0)),
+            active_terms: 4,
+            samples: 16,
+            residual: 0.25,
+        };
+        let terms = [(0u8, 1.0), (1, 1.0), (2, 1.0), (3, 1.0)];
+        let verified = obs.macro_order >= RG_ORDER_MIN;
+        let d = decide_with(&source, &target, &law, &terms, &[], |_| verified);
+        match d {
+            GisoDecision::Transplant { .. } => self.transplanted += 1,
+            GisoDecision::Abstain {
+                reason: GisoAbstain::InstanceVerification,
+                ..
+            } => {
+                self.abstained += 1;
+                self.instance_rejected += 1;
+            }
+            GisoDecision::Abstain { .. } => self.abstained += 1,
+        }
+        self.last = Some(d);
+        d
+    }
+
+    /// Resumo de uma linha.
+    pub fn summary(&self) -> String {
+        let last = match self.last {
+            Some(GisoDecision::Transplant {
+                authority,
+                distance,
+                chains,
+                ..
+            }) => format!("transplant auth={authority} dist={distance:.3} chains={chains}"),
+            Some(GisoDecision::Abstain { reason, distance }) => {
+                format!("abstain {} dist={distance:.3}", reason.label())
+            }
+            None => "sem leitura".to_string(),
+        };
+        format!(
+            "giso: transplant={} abstain={} (instancia={}) | {last}",
+            self.transplanted, self.abstained, self.instance_rejected
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -324,5 +428,50 @@ mod tests {
     fn cadencia_zero_desliga() {
         let mut s = RgShadow::new(0).expect("sombra");
         assert!(s.observe(1, &uniform(RG_MICRO)).is_none());
+    }
+
+    #[test]
+    fn giso_so_liga_com_fonte_coerente_e_conta() {
+        let mut m = RgGisoMonitor::new();
+        let mut s = RgShadow::new(1).expect("sombra");
+        let o0 = s.observe(1, &incoherent(RG_MICRO)).expect("obs");
+        let d0 = m.observe(&o0);
+        assert!(matches!(
+            d0,
+            GisoDecision::Abstain {
+                reason: GisoAbstain::DomainTooFar,
+                ..
+            }
+        ));
+        assert_eq!(m.transplanted(), 0);
+        for f in 2..=6 {
+            let o = s.observe(f, &uniform(RG_MICRO)).expect("obs");
+            let d = m.observe(&o);
+            assert!(d.authority() <= 128);
+        }
+        assert_eq!(m.transplanted(), 4);
+        assert_eq!(m.abstained(), 0);
+    }
+
+    #[test]
+    fn giso_resumo_e_deterministico() {
+        let run = || {
+            let mut m = RgGisoMonitor::new();
+            let mut s = RgShadow::new(1).expect("sombra");
+            for (f, st) in [uniform(RG_MICRO), incoherent(RG_MICRO), uniform(RG_MICRO)]
+                .iter()
+                .enumerate()
+            {
+                let o = s.observe(f as u64 + 1, st).expect("obs");
+                let _ = m.observe(&o);
+            }
+            (
+                m.transplanted(),
+                m.abstained(),
+                m.instance_rejected(),
+                m.summary(),
+            )
+        };
+        assert_eq!(run(), run());
     }
 }

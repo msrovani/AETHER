@@ -27,6 +27,10 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   RG `64→16→4` a cada N quadros no binário do organismo, publicando ordem,
   assinatura e decisão `Cite`/`Abstain` com autoridade ≤120; 10 testes. O
   `step_into` do T0 não mudou.
+- **G-ISO como caller auditado** (`src/quasi_qi/giso.rs` + `RgGisoMonitor`):
+  verificação por instância antes de transplantar, autoridade 120 e 128 só com
+  duas cadeias independentes (nunca 255); 12 testes. No organismo mediu
+  0 transplantes / 18 abstenções com distância 0,410 > τ = 0,25 e 0 falso-act.
 
 ### Medido
 

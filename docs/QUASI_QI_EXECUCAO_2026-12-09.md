@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **86 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **98 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -52,6 +52,8 @@ O caminho para reabrir é aumentar os usos held-out ou reduzir a linguagem de de
 | `src/quasi_qi/pid.rs` | PID de temperatura + corrida adaptativa no oráculo | 7 |
 | `src/quasi_qi/verify.rs` | candidato → verificador certificado | 6 |
 | `src/quasi_qi/gibbs.rs` | oráculo block-Gibbs por grafo de fatores | 10 |
+| `src/quasi_qi/rg_shadow.rs` | laço-sombra do RG + monitor G-ISO | 12 |
+| `src/quasi_qi/giso.rs` | política G-ISO com verificação por instância | 10 |
 | `examples/quasi_qi_run.rs` | mede tudo e grava o artefato consolidado | — |
 
 `src/lib.rs` ganhou `pub mod quasi_qi;` sob a feature `agent`. Nenhum arquivo do T0, do
@@ -64,7 +66,7 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `7651d0a7…3aa0` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `73116490…b04e` | `cargo run --example quasi_qi_run` |
 
 Cada um tem `.meta.json` com hash, data, host, baseline, HEAD e autoridade 120.
 
@@ -401,11 +403,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **86 testes** em `src/quasi_qi/`; **414/414** na suíte da biblioteca.
+- **98 testes** em `src/quasi_qi/`; **426/426** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **16 done · 8 partial · 1 no_go · 2 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `7651d0a706ab894510fc2d71e1ad27aaafa0a51d8d508fc53290e5de23a7b3aa0`.
+  SHA-256 `731164902b3b79e1d625490fc42c291cb6ba0d53425d35e03d95511b3eeeb04e`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -464,3 +466,40 @@ isso I2.1 continua `partial`.
 | `nunca_promove_acima_de_120` | decisão só `Cite`/`Abstain`; auth ≤120 | PASS |
 | `estado_de_tamanho_errado_e_ignorado` | entrada inválida não roda | PASS |
 | `cadencia_zero_desliga` | `every=0` desliga | PASS |
+
+### 11.7 G-ISO como caller de produção (I2.4, caminho B)
+
+Implementado `src/quasi_qi/giso.rs` (política com verificação por instância e escada
+120 → 128, nunca 255) e `RgGisoMonitor` em `rg_shadow.rs`; o binário do organismo agora toma uma
+decisão G-ISO a cada leitura do RG.
+
+| Medida no organismo (2 s, 60 Hz, debug) | Valor |
+|---|---:|
+| leituras do RG | 19 |
+| transplantes G-ISO | **0** |
+| abstenções G-ISO | **18** |
+| abstenções por falha de instância | 0 |
+| distância da última decisão | **0,410** (τ = 0,25) |
+
+Leitura: o caller funciona e abstém corretamente; as assinaturas macro dos domínios observados
+estão a 0,410, acima do τ, então nenhuma lei é transplantada. **0 falso-act.** É um **NO-GO de
+transferência no regime medido**, não um bug: ou τ precisa ser recalibrado com a distribuição de
+distâncias, ou a assinatura precisa ser mais estável. G-MORPH continua não fiado.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `dominio_longe_abstem` | distância ≥ τ ⇒ `DomainTooFar` | PASS |
+| `perto_com_lei_boa_transplanta_em_120` | transferência com 1 cadeia | PASS |
+| `falha_de_verificacao_abstem_antes_de_agir` | sem prova na instância não age | PASS |
+| `duas_cadeias_promovem_a_128` | corroboração real | PASS |
+| `uma_cadeia_nao_promove` | teto 120 | PASS |
+| `mesma_cadeia_repetida_nao_promove` | independência de cadeia | PASS |
+| `lei_ruim_abstem` | held-out reprova | PASS |
+| `sem_termos_abstem` | lei vazia não transfere | PASS |
+| `autoridade_nunca_chega_a_255` | teto 128 | PASS |
+| `deterministico` | mesma entrada ⇒ mesma decisão | PASS |
+| `giso_so_liga_com_fonte_coerente_e_conta` | fonte e contadores | PASS |
+| `giso_resumo_e_deterministico` | resumo reprodutível | PASS |
+
+**Estado:** I2.4 continua `partial` (G-ISO chamado em produção, mas 0 transplantes no regime;
+G-MORPH não fiado).

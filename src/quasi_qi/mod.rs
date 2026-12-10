@@ -15,6 +15,7 @@
 pub mod arena;
 pub mod batch;
 pub mod gibbs;
+pub mod giso;
 pub mod instrument;
 pub mod macro_lib;
 pub mod pid;
@@ -73,7 +74,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I2.1", title: "RG no laço M4", status: Partial, evidence: "rg_shadow no binário do organismo: 20 runs, 10 flips, 0,76 µs/quadro; CBF e p99 rigoroso pendentes" },
         ItemVerdict { id: "I2.2", title: "SINDy → lei no ledger", status: Done, evidence: "instrument::tests::lei_com_autoridade_120_nunca_aciona" },
         ItemVerdict { id: "I2.3", title: "Dreamer/AIF/CBF decidem", status: Done, evidence: "instrument::tests::incerteza_muda_a_escolha" },
-        ItemVerdict { id: "I2.4", title: "G-ISO/G-MORPH em produção", status: Partial, evidence: "transferência testada; chamador de morfogênese não fiado" },
+        ItemVerdict { id: "I2.4", title: "G-ISO/G-MORPH em produção", status: Partial, evidence: "G-ISO no binário: 18 abstenções, 0 transplantes, 0 falso-act (dist 0,410 > τ); G-MORPH não fiado" },
         ItemVerdict { id: "I3.1", title: "MDL v2 de macro-operadores", status: Done, evidence: "macro_lib::MacroCandidate (duas partes) + testes" },
         ItemVerdict { id: "I3.2", title: "extração top-down tipo Stitch", status: ItemStatus::NoGo, evidence: "MDL recusou a biblioteca medida (885,3 vs 16,0 bits); não é Stitch completo" },
         ItemVerdict { id: "I3.3", title: "promoção e proveniência", status: Done, evidence: "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade" },
