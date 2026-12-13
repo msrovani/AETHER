@@ -68,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `daac8780…2122` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `0088ce4c…b334` | `cargo run --example quasi_qi_run` |
+| `data/aether_f4_v3_prf.json` | `478b8dfb…4ea2` | `python tools/f4_v3_prf.py --protocol-sha <sha>` |
 | `data/aether_e3_external_v2.json` | `53af281a…7e15` | `python tools/f4_v3_selfmodel_v2.py --protocol-sha <sha>` |
 | `data/aether_e3_external.json` | `e55cb36e…8a32` | `python tools/f4_v3_selfmodel.py --protocol-sha <sha>` |
 | `data/aether_e2_external.json` | `96da2217…bf9f` | `cargo run --release --example dimacs_transfer -- target` |
@@ -424,7 +425,7 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 4 partial · 2 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `daac8780dc7f82f7996205332f6f92eea40f6d5e69cca358693969fe86fa2122`.
+  SHA-256 `0088ce4c729fcc2ee4c342dc2b2acda798d99ee6e180860828529dd0f105b334`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -1239,3 +1240,23 @@ ordem macro.
 **Estado:** I2.4 sai de NO-GO para `partial`: o caminho independente existe e é testado, mas o
 monitor do organismo ainda usa a ordem macro (o laço-sombra não tem fórmula). Para `done` falta
 ligar o episódio ao laço de produção.
+
+### 11.37 PRF como seletor (I6.1)
+
+`tools/f4_v3_prf.py`: expansão por **pseudo-relevância** sobre o cache de embeddings, com β e k
+escolhidos no **treino** e reportados no teste. Duas famílias: densa (centróide dos top-k) e BM25
+(termos mais informativos dos top-k).
+
+| Medida | Valor |
+|---|---:|
+| baseline do ensemble (teste) | 0,9718 |
+| melhor ponto no treino | `bm25_prf`, k=3 |
+| **teste do melhor** | **0,9718** |
+| gate | 0,974 |
+| veredito | **NO-GO** |
+
+Leitura: PRF não acrescentou hit. A linha F4 v3 fica **esgotada** com cinco seletores medidos:
+denso 0,9366 · ensemble **0,9718** · MaxSim 0,8380 · reranker 0,9648 · PRF 0,9718, contra gate
+0,974. O teto de candidatos é **140/142**: o problema é seleção, e nenhum seletor simbólico barato
+chegou a 139. Artefato: `data/aether_f4_v3_prf.json` (SHA-256 `478b8dfb…4ea2`); protocolo
+`b6a39ede…25f0` registrado antes de medir.
