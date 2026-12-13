@@ -151,21 +151,18 @@ impl AetherDecisionPort {
     fn judge(
         &self,
         question: &str,
-        raw: &Value,
+        spec: &QuestionSpec,
         latch: &DegradationLatch,
         latched: bool,
         strikes: u32,
     ) -> Answer {
-        // Pergunta que não é objeto cai no spec vazio (sem certificado →
-        // abstém); nunca vira erro de contrato do lote inteiro.
-        let spec = QuestionSpec::parse(raw).unwrap_or_else(QuestionSpec::empty);
         // Certificado só vale se o servidor o viu no S0; o corpo declara no
         // máximo um digest, nunca a evidência.
         let has_cert = spec
             .cert_digest
             .as_deref()
             .is_some_and(|d| self.fresh_certs.contains(d));
-        let (chains, effective) = self.effective_authority(&spec, has_cert);
+        let (chains, effective) = self.effective_authority(spec, has_cert);
         let (mut verdict, mut reason) = match self.posture {
             None => (Verdict::Abstain, VerdictReason::NoEvidence),
             Some(posture) => {
@@ -206,7 +203,7 @@ impl AetherDecisionPort {
         .caps()
         .bits();
         let digest = decision_digest(
-            &spec,
+            spec,
             verdict,
             reason,
             posture.map_or(NO_POSTURE_CODE, |p| p.code()),
@@ -227,7 +224,7 @@ impl AetherDecisionPort {
             cap_mask,
             cert_digest: digest,
             declared_cert_digest: spec.cert_digest.clone(),
-            rationale: rationale(posture, &spec, effective, chains, latched),
+            rationale: rationale(posture, spec, effective, chains, latched),
             missing_evidence: missing,
             latched,
             strikes,
@@ -266,19 +263,29 @@ impl DecisionPort for AetherDecisionPort {
             return Err(DecisionError::Contract("questions vazio".into()));
         }
 
-        // Um request = no máximo um golpe no latch (o sinal mais grave).
-        let signal = questions
-            .values()
-            .find_map(QuestionSpec::parse)
-            .and_then(|s| s.signal);
-        if let Some(sig) = signal {
+        // Parse único por pergunta: o mesmo spec alimenta o sinal e o
+        // julgamento. Pergunta que não é objeto cai no spec vazio (sem
+        // certificado → abstém), nunca em erro de contrato do lote inteiro.
+        let specs: Vec<(&str, QuestionSpec)> = questions
+            .iter()
+            .map(|(q, raw)| {
+                (
+                    q.as_str(),
+                    QuestionSpec::parse(raw).unwrap_or_else(QuestionSpec::empty),
+                )
+            })
+            .collect();
+
+        // Um request = no máximo um golpe no latch. O sinal pode estar em
+        // QUALQUER pergunta (antes só a primeira era inspecionada).
+        if let Some(sig) = specs.iter().find_map(|(_, s)| s.signal) {
             lock_latch(&self.latch).observe(sig);
         }
 
         let latch_guard = lock_latch(&self.latch);
         let latched = latch_guard.mode() == Mode::Degraded;
         let strikes = latch_guard.strikes();
-        let answers: Vec<Answer> = questions
+        let answers: Vec<Answer> = specs
             .iter()
             .map(|(q, spec)| self.judge(q, spec, &latch_guard, latched, strikes))
             .collect();
@@ -758,6 +765,25 @@ mod tests {
         }
         assert!(hitl.reset_degradation());
         assert_eq!(lock_latch(&latch2).mode(), Mode::Nominal);
+    }
+
+    #[test]
+    fn sinal_da_segunda_pergunta_tambem_arma_o_latch() {
+        let (p, latch) = port(Some(SystemPosture::Normal), false);
+        let mut armed = act_spec();
+        armed["signal"] = json!("contradiction");
+        // "a" não tem sinal; "z" tem. A varredura não pode parar na primeira.
+        let questions = json!({
+            "a": {"subject": "x", "relation": "y"},
+            "z": armed,
+        });
+        for n in 1..3 {
+            let r = p.decide(&req(questions.clone())).expect("decide");
+            assert_eq!(r.answers[1].aether.as_ref().unwrap().strikes, n);
+        }
+        let r = p.decide(&req(questions)).expect("decide");
+        assert_eq!(r.answers[1].aether.as_ref().unwrap().reason, "latch");
+        assert_eq!(lock_latch(&latch).mode(), Mode::Degraded);
     }
 
     #[test]

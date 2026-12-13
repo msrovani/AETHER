@@ -699,6 +699,9 @@ struct Request {
 
 enum Reply {
     Json(u16, Json),
+    /// Corpo JSON já serializado: evita `serialize → parse → serialize` na
+    /// borda quando o payload nasce de um contrato `serde` (ex.: decisão).
+    JsonBytes(u16, Vec<u8>),
     Sse(Vec<String>),
 }
 
@@ -845,6 +848,7 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
 fn write_reply(stream: &mut TcpStream, reply: Reply) -> std::io::Result<()> {
     match reply {
         Reply::Json(status, body) => write_response(stream, status, &body),
+        Reply::JsonBytes(status, body) => write_response_raw(stream, status, &body),
         Reply::Sse(chunks) => {
             write!(
                 stream,
@@ -865,9 +869,8 @@ fn write_reply(stream: &mut TcpStream, reply: Reply) -> std::io::Result<()> {
     }
 }
 
-fn write_response(stream: &mut TcpStream, status: u16, body: &Json) -> std::io::Result<()> {
-    let text = body.to_text();
-    let reason = match status {
+fn reason_phrase(status: u16) -> &'static str {
+    match status {
         200 => "OK",
         204 => "No Content",
         400 => "Bad Request",
@@ -879,19 +882,35 @@ fn write_response(stream: &mut TcpStream, status: u16, body: &Json) -> std::io::
         500 => "Internal Server Error",
         503 => "Service Unavailable",
         _ => "OK",
-    };
+    }
+}
+
+/// Cabeçalho comum (a única diferença entre as respostas é o corpo).
+fn write_head(stream: &mut TcpStream, status: u16, content_length: usize) -> std::io::Result<()> {
     write!(
         stream,
-        "HTTP/1.1 {status} {reason}\r\n\
+        "HTTP/1.1 {status} {}\r\n\
          content-type: application/json; charset=utf-8\r\n\
-         content-length: {}\r\n\
+         content-length: {content_length}\r\n\
          connection: close\r\n\
          x-aether-version: {VERSION}\r\n\
          x-aether-edge: text-phase-hash-lossy\r\n\
          \r\n",
-        text.len()
-    )?;
+        reason_phrase(status)
+    )
+}
+
+fn write_response(stream: &mut TcpStream, status: u16, body: &Json) -> std::io::Result<()> {
+    let text = body.to_text();
+    write_head(stream, status, text.len())?;
     stream.write_all(text.as_bytes())?;
+    stream.flush()
+}
+
+/// Igual a [`write_response`], mas o corpo já é JSON válido em bytes.
+fn write_response_raw(stream: &mut TcpStream, status: u16, body: &[u8]) -> std::io::Result<()> {
+    write_head(stream, status, body.len())?;
+    stream.write_all(body)?;
     stream.flush()
 }
 
@@ -1932,13 +1951,16 @@ fn agent_route(
     };
     // T5: o agente tem o PRÓPRIO lock — `agent.run` (que pode falar rede via
     // MemoryExpert) nunca segura o lock do estado; solve do agente serializa
-    // apenas consigo mesmo.
-    let mut agent_shard = lock_state_agent(agent_mux);
-    let Some(agent) = agent_shard.as_mut() else {
-        return Reply::Json(503, error_json("agent_off", "agente indisponível"));
+    // apenas consigo mesmo. O guard morre neste bloco: telemetria e montagem
+    // da resposta não podem segurar o único shard do agente.
+    let (outcome, agent_metrics) = {
+        let mut agent_shard = lock_state_agent(agent_mux);
+        let Some(agent) = agent_shard.as_mut() else {
+            return Reply::Json(503, error_json("agent_off", "agente indisponível"));
+        };
+        let outcome = agent.run(&task);
+        (outcome, agent.metrics())
     };
-    let outcome = agent.run(&task);
-    let agent_metrics = agent.metrics();
     // Onda 3A (Fio 1): publica telemetria real na borda `T2` — supervisão
     // derivada dos contadores do agente + S0 do arquivo + tomadas.
     publish_telemetry(state, agent_metrics);
@@ -2894,10 +2916,8 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
 /// capacidade. `reset_degradation: true` só reabre o latch com HITL.
 fn decision_route(state: &Mutex<ApiState>, req: &Request, bound: Option<u64>) -> Reply {
     let body = &req.body;
-    let doc = match parse_json(body) {
-        Ok(v) => v,
-        Err(e) => return Reply::Json(e.0, e.1),
-    };
+    // Um parse só (serde): o `Json` caseiro da borda é consultado apenas para
+    // o campo extra `reset_degradation`, e só quando há HITL.
     let request: DecisionRequest = match serde_json::from_slice(body) {
         Ok(v) => v,
         Err(e) => return bad(&format!("decision request inválido: {e}")),
@@ -2950,7 +2970,7 @@ fn decision_route(state: &Mutex<ApiState>, req: &Request, bound: Option<u64>) ->
         hitl,
     )
     .with_fresh_certs(fresh_certs);
-    if hitl && doc.get("reset_degradation").and_then(Json::as_bool) == Some(true) {
+    if hitl && reset_degradation_requested(body) {
         port.reset_degradation();
     }
 
@@ -2983,10 +3003,17 @@ fn decision_route(state: &Mutex<ApiState>, req: &Request, bound: Option<u64>) ->
         Ok(v) => v,
         Err(e) => return bad(&format!("serialização da resposta: {e}")),
     };
-    match parse_json(&bytes) {
-        Ok(v) => Reply::Json(200, v),
-        Err(e) => Reply::Json(e.0, e.1),
-    }
+    // O corpo já é o JSON do contrato: não há motivo para parsear e
+    // re-serializar de novo antes de escrever o socket.
+    Reply::JsonBytes(200, bytes)
+}
+
+/// `reset_degradation: true` no corpo (só tem efeito com HITL).
+fn reset_degradation_requested(body: &[u8]) -> bool {
+    parse_json(body)
+        .ok()
+        .and_then(|doc| doc.get("reset_degradation").and_then(Json::as_bool))
+        .unwrap_or(false)
 }
 
 fn solve(body: &[u8]) -> Reply {

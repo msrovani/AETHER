@@ -47,7 +47,18 @@ pub fn has_probe_budget() -> bool {
 }
 
 /// Tenta consumir uma sonda; `false` quando esgotado.
+///
+/// A reserva é atômica: uma tentativa recusada **não** consome orçamento (o
+/// contador não pode passar do teto, mesmo com concorrência).
 pub fn try_probe() -> bool {
-    let prev = USED.fetch_add(1, Ordering::Relaxed);
-    prev < BUDGET.load(Ordering::Relaxed)
+    let mut used = USED.load(Ordering::Relaxed);
+    loop {
+        if used >= BUDGET.load(Ordering::Relaxed) {
+            return false;
+        }
+        match USED.compare_exchange_weak(used, used + 1, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return true,
+            Err(current) => used = current,
+        }
+    }
 }

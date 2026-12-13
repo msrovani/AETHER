@@ -20,6 +20,12 @@ use super::ExpertId;
 /// Número de especialistas conhecidos.
 const SLOTS: usize = 6;
 
+/// Teto de seleções pendentes antes de um `update`.
+///
+/// O EXP3 credita a janela recente; sem o teto, um processo que nunca chama
+/// `learn` (toda a borda HTTP) acumularia uma entrada por pick para sempre.
+const SELECTED_PENDING_MAX: usize = 256;
+
 /// Roteador MoE.
 #[derive(Debug)]
 pub struct MoERouter {
@@ -125,6 +131,12 @@ impl MoERouter {
             let prob = (score / total).max(1e-9);
             self.selected.push((expert_of(slot), prob));
             picks.push(slot);
+        }
+        // Servidor HTTP não chama `learn`: sem poda, `selected` cresce por pick.
+        // Mantém a janela mais recente (o EXP3 só credita o que ainda importa).
+        let excess = self.selected.len().saturating_sub(SELECTED_PENDING_MAX);
+        if excess > 0 {
+            self.selected.drain(..excess);
         }
         picks
     }
@@ -270,6 +282,20 @@ mod tests {
         assert!(router
             .select(&probes, 2, &[ExpertId::Transplant, ExpertId::Logic])
             .is_empty());
+    }
+
+    #[test]
+    fn selecoes_sem_update_ficam_limitadas() {
+        let mut router = MoERouter::new(7, None);
+        let probes = [1.0, 0.5, 0.2, 0.0, 0.0, 0.0];
+        for _ in 0..2_000 {
+            let _ = router.select(&probes, 2, &[]);
+        }
+        assert!(
+            router.selected.len() <= SELECTED_PENDING_MAX,
+            "selected cresceu sem update: {}",
+            router.selected.len()
+        );
     }
 
     #[test]
