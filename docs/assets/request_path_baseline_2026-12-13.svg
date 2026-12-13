@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="360" viewBox="0 0 920 360" role="img" aria-labelledby="title desc">
+  <title id="title">Baseline do caminho de requisição AETHER</title>
+  <desc id="desc">Latência p50 do laço agêntico por tarefa e vazão em equivalentes de token por segundo por regime do organismo, medidos em 2026-12-13.</desc>
+  <rect width="920" height="360" fill="#ffffff"/>
+  <text x="20" y="28" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="600" fill="#1f2933">Baseline do caminho de requisição AETHER — 2026-12-13</text>
+
+  <!-- painel esquerdo: agente p50 -->
+  <text x="120" y="62" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#243b53">Agente: latência p50 por tarefa (µs)</text>
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#334e68">
+    <text x="112" y="94" text-anchor="end">Fact (FHRR)</text>
+    <rect x="120" y="78" width="65.9" height="24" fill="#2f6f9f"/>
+    <text x="192" y="94" fill="#243b53">109,8</text>
+
+    <text x="112" y="138" text-anchor="end">Satisfy (SAT n=16)</text>
+    <rect x="120" y="122" width="298.4" height="24" fill="#2f6f9f"/>
+    <text x="425" y="138" fill="#243b53">497,4</text>
+
+    <text x="112" y="182" text-anchor="end">Optimize (QUBO n=16)</text>
+    <rect x="120" y="166" width="38.6" height="24" fill="#2f6f9f"/>
+    <text x="165" y="182" fill="#243b53">64,3</text>
+
+    <text x="112" y="226" text-anchor="end">Memory (SGDB mock)</text>
+    <rect x="120" y="210" width="1.3" height="24" fill="#2f6f9f"/>
+    <text x="128" y="226" fill="#243b53">2,1</text>
+  </g>
+  <line x1="120" y1="250" x2="420" y2="250" stroke="#9fb3c8" stroke-width="1"/>
+  <text x="120" y="266" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#627d98">escala 0–500 µs · n=500/200/100/200 · 3 execuções (mediana)</text>
+
+  <!-- painel direito: vazão -->
+  <text x="560" y="62" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#243b53">Organismo: vazão (eq-t/s × 10³)</text>
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#334e68">
+    <text x="552" y="94" text-anchor="end">Basal</text>
+    <rect x="560" y="78" width="277.6" height="24" fill="#b05a2a"/>
+    <text x="844" y="94" fill="#243b53">601,4</text>
+
+    <text x="552" y="138" text-anchor="end">Vigilante</text>
+    <rect x="560" y="122" width="160.1" height="24" fill="#b05a2a"/>
+    <text x="727" y="138" fill="#243b53">346,8</text>
+
+    <text x="552" y="182" text-anchor="end">Crítico</text>
+    <rect x="560" y="166" width="86.7" height="24" fill="#b05a2a"/>
+    <text x="653" y="182" fill="#243b53">187,9</text>
+  </g>
+  <line x1="560" y1="250" x2="860" y2="250" stroke="#9fb3c8" stroke-width="1"/>
+  <text x="560" y="266" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#627d98">escala 0–650 · 5 s por regime · hot-path allocs = 0</text>
+
+  <text x="20" y="308" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#627d98">Intel Core 7 240H (10C/16T, L2 9,5 MB agregada, L3 24 MB) · Windows NT 10.0.26300 · rustc 1.100.0 · release com target-cpu=native</text>
+  <text x="20" y="326" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#627d98">Latências variam com a carga da máquina: só o p50 pareado entre execuções intercaladas sustenta comparação. Vazão de 2026-12-13 não é comparável à de 2026-12-07 sem condições idênticas.</text>
+  <text x="20" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#627d98">Fonte: data/request_path_baseline_2026-12-13.json · examples/request_path_probe.rs · examples/agent_request_probe.rs · benches/throughput_tps.rs</text>
+</svg>

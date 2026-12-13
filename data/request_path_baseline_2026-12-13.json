@@ -1,0 +1,101 @@
+{
+  "schema": "aether_request_path_baseline/1",
+  "date": "2026-12-13",
+  "commit": "9eb2948f63a9e13fa28486af4c8cf7f6f8df78e2",
+  "tree": "dirty: 4 src files (auditoria anterior) + docs + examples/request_path_probe.rs + examples/agent_request_probe.rs",
+  "environment": {
+    "cpu": "Intel(R) Core(TM) 7 240H",
+    "cores": 10,
+    "logical_processors": 16,
+    "max_clock_mhz": 2500,
+    "l2_cache_kb_total": 9728,
+    "l3_cache_kb": 24576,
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "rustc": "1.100.0 (0ef1bc386 2026-11-09)",
+    "cargo": "1.100.0 (3acc79c0c 2026-11-05)",
+    "profile": "release/bench, rustflags = -C target-cpu=native"
+  },
+  "request_path_probe": {
+    "command": "cargo run --release --example request_path_probe --features api",
+    "runs": 3,
+    "provenance": "medido nesta sessao",
+    "decision_port_decide_8_questions_ns": {
+      "p50": [20200, 20200, 20100],
+      "p99": [36600, 35100, 32200],
+      "median_p50": 20200,
+      "median_p99": 35100
+    },
+    "json_parse_decision_response_ns": {
+      "p50": [35600, 36200, 36100],
+      "p99": [77900, 77300, 71700],
+      "median_p50": 36100,
+      "median_p99": 77300
+    },
+    "decision_response_bytes": [4964, 4978, 4964],
+    "router_selected_entries_after_10k_selects": 256,
+    "try_probe_budget_1": {"first": true, "second": false, "used": 1},
+    "measure_invariant_proof_latency_32_ns": {
+      "p50": [1800, 1800, 1800],
+      "p99": [2100, 2000, 2600],
+      "median_p50": 1800
+    }
+  },
+  "agent_probe": {
+    "command": "cargo run --release --example agent_request_probe --features api",
+    "runs": 3,
+    "provenance": "medido nesta sessao; SGDB em modo mock (sem rede real)",
+    "p50_ns": {
+      "Task::Fact (FHRR)": [109800, 111500, 108000],
+      "Task::Satisfy (SAT n=16)": [491100, 497400, 499000],
+      "Task::Optimize (QUBO n=16)": [61200, 64400, 64300],
+      "Task::Memory (SGDB mock)": [2200, 1900, 2100]
+    },
+    "median_p50_ns": {
+      "Task::Fact (FHRR)": 109800,
+      "Task::Satisfy (SAT n=16)": 497400,
+      "Task::Optimize (QUBO n=16)": 64300,
+      "Task::Memory (SGDB mock)": 2100
+    },
+    "last_outcome": {
+      "Task::Fact (FHRR)": {"action": "act", "steps": 1, "experts": ["transplant"], "authority": 128, "support": 1.0, "consensus": 1.0, "contradictions": 0},
+      "Task::Satisfy (SAT n=16)": {"action": "act", "steps": 1, "experts": ["logic"], "authority": 200, "support": 1.0, "consensus": 1.0, "contradictions": 0},
+      "Task::Optimize (QUBO n=16)": {"action": "cite", "steps": 1, "experts": ["solver"], "authority": 200, "support": 0.371, "consensus": 1.0, "contradictions": 0},
+      "Task::Memory (SGDB mock)": {"action": "abstain", "steps": 1, "experts": ["memory"], "authority": 0, "support": 0.0, "consensus": 0.0, "contradictions": 0}
+    }
+  },
+  "throughput_bench": {
+    "command": "cargo bench --bench throughput_tps --features m4",
+    "provenance": "medido nesta sessao; 5 s por regime",
+    "hot_path_allocations": 0,
+    "peak_heap_mb": 0.47,
+    "peak_rss_mb": 14.14,
+    "total_alloc_calls": 247,
+    "regimes": [
+      {"name": "Basal", "steps": 60, "p50_us": 173.4, "p95_us": 292.4, "p99_us": 464.4, "p99_9_us": 621.9, "cycles_per_s": 4698, "sop_per_s": 2.362e9, "eq_t_per_s": 6.014e5},
+      {"name": "Vigilante", "steps": 120, "p50_us": 322.5, "p95_us": 491.6, "p99_us": 551.1, "p99_9_us": 793.3, "cycles_per_s": 2709, "sop_per_s": 2.694e9, "eq_t_per_s": 3.468e5},
+      {"name": "Critico", "steps": 240, "p50_us": 562.9, "p95_us": 934.6, "p99_us": 1204.2, "p99_9_us": 1428.1, "cycles_per_s": 1468, "sop_per_s": 2.903e9, "eq_t_per_s": 1.879e5}
+    ]
+  },
+  "throughput_previous_artifact": {
+    "provenance": "target/aether_bench_throughput.json gerado em 2026-12-07 12:41 (NAO e comparavel sem condicoes identicas de maquina)",
+    "regimes": [
+      {"name": "Basal", "p50_us": 85.8, "p99_us": 206.4, "cycles_per_s": 10955.41, "eq_t_per_s": 1.40229268e6},
+      {"name": "Vigilante", "p50_us": 152.0, "p99_us": 267.2, "cycles_per_s": 6385.64, "eq_t_per_s": 8.1736229e5},
+      {"name": "Critico", "p50_us": 273.5, "p99_us": 455.7, "cycles_per_s": 3460.85, "eq_t_per_s": 4.4298856e5}
+    ]
+  },
+  "alloc_invariants": {
+    "command": "cargo test --release --features api --test alloc_invariants",
+    "tests": 5,
+    "passed": 5,
+    "failed": 0,
+    "provenance": "medido nesta sessao"
+  },
+  "cognitive_scorecard_previous_artifact": {
+    "provenance": "target/aether_scorecard.json gerado em 2026-12-08 00:59 (12 dimensoes, todas MEASURED)",
+    "quotient": 100.0,
+    "quotient_confidence_weighted": 100.0,
+    "real_coverage": 1.0,
+    "hot_path_bytes": 0
+  }
+}
