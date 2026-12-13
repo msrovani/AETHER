@@ -71,7 +71,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
     use ItemStatus::{Done, Partial};
     vec![
         ItemVerdict { id: "I1.0", title: "baseline dos artefatos E1/E2/E3", status: Done, evidence: "instrument: GateLine + exemplo gera data/aether_quasi_qi_report.json" },
-        ItemVerdict { id: "I1.1", title: "E1/G-ABD com yoked", status: Done, evidence: "examples/curriculum_harness.rs (yoked rigoroso) + instrument::e1_line" },
+        ItemVerdict { id: "I1.1", title: "E1/G-ABD com yoked", status: Done, evidence: "SATLIB externo (100 uf20): cauda 11,12 vs 22,80, yoked 12,16, 0 inversões → GO" },
         ItemVerdict { id: "I1.2", title: "E2/G-ISO isomórfico e não-isomórfico", status: Done, evidence: "instrument::tests::transferencia_isomorfica_e_exata / familia_nao_isomorfica_abstem" },
         ItemVerdict { id: "I1.3", title: "E3/self-model calibrado", status: Done, evidence: "instrument::tests::self_model_* + e3_line" },
         ItemVerdict { id: "I1.4", title: "benchmark externo declarado", status: Done, evidence: "SATLIB uf20 externo: 5 SAT, 0 UNSAT, 0 unknown, 123 nós; parser+runner 12 testes" },

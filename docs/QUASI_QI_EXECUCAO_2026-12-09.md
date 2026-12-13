@@ -68,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `1a087582…c38d` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `afafa43f…b33e` | `cargo run --example quasi_qi_run` |
+| `data/aether_e1_external.json` | `55bb2cff…65d4` | `cargo run --release --example dimacs_curriculum -- target` |
 | `data/aether_f4_v3_rerank.json` | `0b57d0bd…5471` | `python tools/f4_v3_rerank.py --protocol-sha <sha>` |
 | `data/aether_f4_v3_maxsim.json` | `dff6d373…c362` | `python tools/f4_v3_maxsim.py --protocol-sha <sha>` |
 | `data/aether_f4_v3_ensemble.json` | `11c8ab19…5c83` | `python tools/f4_v3_ensemble.py --protocol-sha <sha>` |
@@ -420,7 +421,7 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 4 partial · 2 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `1a0875827d54f1ec11f5df4f816dc463e5f5bac0fa86bfe14d0ebc04cc37c38d`.
+  SHA-256 `afafa43f618926906b949b290873c4422db5a11e33b93aa0841e29fb542ab33e`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -873,3 +874,22 @@ continua sendo o ensemble barato, **0,9718**, a 1 hit do gate. O custo de 28 min
 iterar mais variantes de reranker só paga com runtime GPU (torch CUDA), que este ambiente não
 tem. Artefato: `data/aether_f4_v3_rerank.json` (SHA-256 `0b57d0bd…5471`); protocolo
 `e939b8bc…3d55` registrado antes de medir.
+
+### 11.21 E1 externo em SATLIB `uf20-91` (T1)
+
+`examples/dimacs_curriculum.rs`: 100 instâncias externas do pacote oficial SATLIB
+`uf20-91` (1.000 extraídas em `target/`), `n=20`, warmup 10, com os três braços do currículo.
+
+| Medida | Valor |
+|---|---:|
+| cauda com lei | **11,12** |
+| cauda sem lei | **22,80** |
+| cauda yoked | **12,16** |
+| redução | **51,2%** |
+| inversões de resposta | 0 |
+| veredito | **GO** |
+
+Leitura: o E1, que era proxy em família plantada, **passa em instâncias externas** com controle
+yoked. É a primeira validação externa de que a biblioteca de leis comprime busca de verdade.
+Artefato: `data/aether_e1_external.json` (run `59c33fe6…`, SHA-256 `55bb2cff…65d4`), com o
+manifesto SHA-256 dos 100 arquivos usado.

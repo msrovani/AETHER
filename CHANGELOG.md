@@ -69,6 +69,10 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 - **Reranker cross-encoder (F4 v3)** (`tools/f4_v3_rerank.py`): Qwen3-Reranker-0.6B
   sobre o ensemble top10 (teto 141/142); hit@5 **0,9648** vs 0,9718 do ensemble →
   **NO-GO**. 28 min em CPU; iterar mais variantes exige runtime GPU.
+- **E1 externo (SATLIB uf20-91)** (`examples/dimacs_curriculum.rs`): 100
+  instâncias externas, três braços; cauda **11,12** (lei) vs **22,80** (sem) vs
+  **12,16** (yoked), 0 inversões → **GO** (−51,2%). Primeira validação externa do
+  instrumento E1; artefato `data/aether_e1_external.json`.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall

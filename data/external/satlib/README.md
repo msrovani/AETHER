@@ -16,3 +16,7 @@ São benchmark de pesquisa, mantidas aqui para reprodutibilidade offline do
 
 Todas são satisfatíveis por construção do benchmark; o caminho UNSAT é coberto
 pelas fixtures internas do módulo `quasi_qi::dimacs`.
+
+`uf20-06.cnf` … `uf20-09.cnf` foram adicionados depois; o manifesto completo (9
+arquivos) está em `SHA256SUMS`. Para o E1 externo usa-se o pacote oficial
+`uf20-91.tar.gz` (1.000 instâncias) do SATLIB, extraído em `target/`.
