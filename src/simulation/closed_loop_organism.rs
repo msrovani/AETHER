@@ -495,11 +495,11 @@ impl ClosedLoopOrganism {
                 .readout
                 .as_slice()
                 .ok_or_else(|| AetherError::Config("readout deve ser C-contíguo".into()))?;
-            // F16: 8 saídas desenroladas = 8 cadeias de acumulação independentes
+            // F16: 16 saídas desenroladas = 16 cadeias de acumulação independentes
             // (o laço original tinha uma cadeia serial de c_out·keep somas).
             // Cada `acc[t]` percorre (o,k) na MESMA ordem do original, então o
             // resultado é bit-a-bit idêntico.
-            const UNROLL: usize = 8;
+            const UNROLL: usize = 16;
             let ro_stride = c_out * keep;
             let full = n - n % UNROLL;
             let mut i = 0usize;

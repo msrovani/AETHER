@@ -66,13 +66,13 @@ aumenta a entropia).
 | G-MORPH | **pontos**: `new_basin_count`/`take` em `MorphogeneticField`; gate `g_morph_basin_gate` | `src/morphogenesis.rs:363`, memória SB-5 |
 | G-ABD | **pontos de integração mapeados** (não laço fechado): `abstain` terminal; SelfField E4; `LyapunovCbf`/`EmaActuator` ← `epistemic_uncertainty`; pontos `daemon.rs:588-605`, `self_field.rs:533-546` | memória (POSICIONAMENTO CORRIGIDO), audit |
 | L6 (LinUCB) | RG macro como feature do router (gate `linucb_rg_signature_gate`) | memória SB-3 |
-| Fios de otimização aprovados (F1–F7, F16, F17, F18) | energia incremental (F1), single FFT (F2), `step_into` zero-alloc (F3), readout vetorizado (F16), presolve trail zero-alloc (F17), busy_work boot + batching outbox (F18) | `docs/AUDIT_CORE_EXTREMO_2026-11-24.md` §3–F18 |
+| Fios de otimização aprovados (F1–F7, F16, F17, F18) | energia incremental (F1, SC-1), single FFT na entropia (F2, SC-2), `step_into` zero-alloc (F3), readout vetorizado com `UNROLL=16` (F16), presolve trail/pq zero-alloc (F17, SC-3), busy_work no boot + outbox em batches (F18, SC-4) | `docs/REGRAS_IMPL_SAT_2026-11-24.md` (SC-1…SC-4), `CHANGELOG.md` Sprint C |
 
 ## 4. Limites (itens do item 4, com status atualizado)
 
 | # | Limite | Diagnóstico | Status |
 |---|---|---|---|
-| 4.1a | Solver domina o orçamento (57,5 de 81,3 µs) | O(8N)×O(N) no polish; energia 2–3× por quadro | Otimizações aprovadas (F1, F5 pendente) |
+| 4.1a | Solver domina o orçamento (57,5 de 81,3 µs) | O(8N)×O(N) no polish; energia 2–3× por quadro | F1, F2, F3, F16 (UNROLL=16), F17, F18 implementados (Sprint C); F5 (lazy-update do `descend`) pendente |
 | 4.1b | Teto rígido: N≤512, L2 1,25 MB, 0 alloc | Contrato inegociável | — (regra) |
 | 4.1c | E2 pendente (8,2–21 µs vs 4,07) | G3b não fechado | Pendente (fora do T0 ou ≤4,07 µs) |
 | 4.2 | Motores cognitivos fora do laço (RG, Koopman/SINDy, Dreamer, AIF, CBF = 0 µs no ciclo) | Gap de integração | Pendente (F1) |
@@ -89,7 +89,7 @@ aumenta a entropia).
 
 | Limite | Ação | Gate / evidência |
 |---|---|---|
-| 4.1a | energia incremental no solver (F1); lazy-update no descend (F5); single FFT (F2); readout vetorizado (F16) | `E6-mod2`, `E6-mod2b`, medido A/B com `hot_path_bytes = 0`, bit-a-idência do trace H(t) |
+| 4.1a | energia incremental no solver (F1, **feito** SC-1); lazy-update no descend (F5, **pendente**); single FFT (F2, **feito** SC-2); readout vetorizado (F16, **feito** com UNROLL=16) | `E6-mod2`, `E6-mod2b`, medido A/B com `hot_path_bytes = 0`, bit-a-idência do trace H(t); F5: gate MEASURED com h adversarial |
 | 4.1b/4.1c | nada dentro do contrato; E2 ≤ 4,07 µs (G3b); o que exceder roda fora do T0 | Gates `E6-mod*` (0 alloc, teto N≤512) e G3b |
 | 4.2 | fibração do M4: RG/SINDy/Dreamer/AIF/CBF entram no laço sem alterar 81,3 µs (custo só se importar) | F1–F7; laço abdutivo cabe nos ~16,5 ms livres ou assíncrono (A4) |
 | 4.2a | G-ABD: ciclo abstain → hipótese (auth 60/96) → ação epistêmica de menor custo → re-observar → registrar desfecho; anti-loop via `max_probes_per_window`/`cost_ceiling` | G-ABD: false-act=0; artefato JSON; sem loop |
