@@ -1,0 +1,52 @@
+{
+  "schema": "aether.e3_external/2",
+  "dataset": "data/embed_eval_set_v2.jsonl",
+  "dataset_sha256": "c422a1a00fc18c9335b437f507f8bf250f8df2a1689f3ef2f2259c7fad0f3397",
+  "protocol_sha256": "0737686fe5615c36e7e9f7a78880e637f013e05674bbea4e5d4aa983a4b41e86",
+  "split": {
+    "train": 71,
+    "test": 71
+  },
+  "top1_accuracy": 0.7676056338028169,
+  "models": {
+    "temperature": {
+      "param": 0.08511278195488721,
+      "train_log_loss": 0.4749,
+      "test_ece": 0.091,
+      "threshold": 0.51,
+      "test_reward": 37.0,
+      "regret": 17.0
+    },
+    "beta": {
+      "param": [
+        3.3370363719521383,
+        4.2024171542550155,
+        0.1805462524448226
+      ],
+      "train_log_loss": 0.4967,
+      "test_ece": 0.1247,
+      "threshold": 0.0,
+      "test_reward": 37.0,
+      "regret": 17.0
+    },
+    "isotonic": {
+      "param": [
+        0.5002626891402402,
+        0.586682074041192
+      ],
+      "train_log_loss": 0.4119,
+      "test_ece": 0.053,
+      "threshold": 0.01,
+      "test_reward": 38.0,
+      "regret": 16.0
+    }
+  },
+  "selected_by_train_logloss": "isotonic",
+  "fixed_reward": 37.0,
+  "oracle_reward": 54.0,
+  "fixed_regret": 17.0,
+  "gate": {
+    "ece_max": 0.1
+  },
+  "verdict": "GO"
+}

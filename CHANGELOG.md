@@ -83,6 +83,10 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   recuperação nos pares PAWS; ECE bruto 0,2238 → calibrado **0,1089** (>0,10) e
   arrependimento guiado = fixo (**17 vs 17**) → **NO-GO**. O E3 interno era
   proxy otimista; I1.3 passa a `partial`.
+- **E3 v2 (recalibração pré-registrada)** (`tools/f4_v3_selfmodel_v2.py`):
+  temperatura/beta/isotônico, escolha por log-loss de treino; isotônico escolhido
+  com ECE **0,053** e arrependimento **16 < 17** → **GO**, mas ganho de política
+  marginal (38 vs 37; oráculo 54). I1.3 volta a `done` com a ressalva.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall

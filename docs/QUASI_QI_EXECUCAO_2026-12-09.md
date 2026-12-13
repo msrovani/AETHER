@@ -28,7 +28,7 @@ organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N �
 | **Oráculo em lote** independência do lote | **true** | partícula k igual com 1 ou 8 | **GO** |
 | **F4 v3** | **bloqueada** | sanção 255 | **HITL** |
 
-**Itens do plano:** 20 `done`, 5 `partial`, 2 `no_go`, 0 `blocked` (27 no total).
+**Itens do plano:** 21 `done`, 4 `partial`, 2 `no_go`, 0 `blocked` (27 no total).
 
 O `NO-GO` é um resultado registrado, não um esconderijo: a biblioteca de macros medida
 custou mais bits do que as leis planas que substitui (1 uso verificado contra 6 definições).
@@ -68,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `f1d1884f…c935` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `a75ab196…6eaf` | `cargo run --example quasi_qi_run` |
+| `data/aether_e3_external_v2.json` | `53af281a…7e15` | `python tools/f4_v3_selfmodel_v2.py --protocol-sha <sha>` |
 | `data/aether_e3_external.json` | `e55cb36e…8a32` | `python tools/f4_v3_selfmodel.py --protocol-sha <sha>` |
 | `data/aether_e2_external.json` | `96da2217…bf9f` | `cargo run --release --example dimacs_transfer -- target` |
 | `data/aether_e1_external.json` | `55bb2cff…65d4` | `cargo run --release --example dimacs_curriculum -- target` |
@@ -421,9 +422,9 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 - **156 testes** em `src/quasi_qi/`; **489/489** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
-- Resumo dos 27 itens: **20 done · 5 partial · 2 no_go · 0 blocked**.
+- Resumo dos 27 itens: **21 done · 4 partial · 2 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `f1d1884f0c285a1c06d6431a238f4e6a551a9997cf138d683cc3d70cf9d2c935`.
+  SHA-256 `a75ab196ed7a3e68a3547dc40bd55f72a2a379df9e25a1573271c1d76bb6eaf1`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -937,3 +938,22 @@ Split par/ímpar; protocolo `10108e0d…` registrado antes.
 Leitura: a calibração reduz o ECE, mas não o suficiente, e a política guiada não supera a fixa.
 O E3 interno (ECE 0,0485) era proxy otimista; no dado externo o critério não fecha. **I1.3 passa a
 `partial`.** Artefato: `data/aether_e3_external.json` (SHA-256 `e55cb36e…8a32`).
+
+### 11.24 E3 v2: recalibração pré-registrada (T1)
+
+`tools/f4_v3_selfmodel_v2.py`: grid de temperatura 0,01–10, três calibradores (temperatura,
+beta, isotônico), escolha por **log-loss de treino** e só então leitura no teste; limiar também
+escolhido no treino. Protocolo `0737686f…` registrado antes.
+
+| Calibrador | ECE teste | Limiar | Recompensa | Arrependimento |
+|---|---:|---:|---:|---:|
+| temperatura | 0,0910 | 0,51 | 37 | 17 |
+| beta | 0,1247 | 0,00 | 37 | 17 |
+| **isotônico** (escolhido) | **0,0530** | 0,01 | **38** | **16** |
+| fixo | — | — | 37 | 17 |
+| oráculo | — | — | 54 | 0 |
+
+Leitura: o ECE cai para **0,053** com o calibrador escolhido no treino e o arrependimento fica **1
+ponto** abaixo do fixo. O critério é cumprido, mas o ganho de política é marginal (38 vs 37 de 54):
+a calibração é boa, a seletividade ainda é fraca. **I1.3 volta a `done` com a ressalva.** Artefato:
+`data/aether_e3_external_v2.json` (SHA-256 `53af281a…7e15`).
