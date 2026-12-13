@@ -106,6 +106,10 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 - **Verificador independente e regras locais (I5.4)**: `verify_{binary,color,objects}`
   rechecam sem DPLL; `GravityDown` e `MajorityNeighbor` entram no DSL da arena;
   8 testes.
+- **Prior MDL e seletor pass@2 (I5.4 A)**: `Program` composicional (≤2), custo
+  MDL e seletor que devolve a moda + o mais provável discordante; 6 testes. Na
+  suíte, pass@2 ≥ pass@1; caso construído mostra pass@1 perdendo e pass@2
+  cobrindo.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall

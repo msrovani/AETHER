@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **179 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **185 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -420,11 +420,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **179 testes** em `src/quasi_qi/`; **512/512** na suíte da biblioteca.
+- **185 testes** em `src/quasi_qi/`; **518/518** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 5 partial · 1 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `53dddb6f0016effd91ad0704d21b5c5355abc8728f287189cc9ec888862fa103`.
+  SHA-256 `7bdfb6a0b6b5072ab4f784c95895dfb63810e76c96af7b5b4d071bce86d2222e`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -703,7 +703,7 @@ kernel. Artefato: `data/aether_langevin_gpu.json` (run `4c790f52…`, SHA-256 `4
 | `forma_invalida_recusa` | n>64 e partículas=0 | PASS |
 | `bench_gpu_vs_cpu` | speedup ≥2× (ignorado por padrão) | PASS 6,3× |
 
-**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **512/512**; com `--features gpu`
+**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **518/518**; com `--features gpu`
 somam-se 7 testes (1 bench ignorado).
 
 ### 11.14 p99 pareado, CBF e calibração de τ (I2.1/I2.4)
@@ -1033,8 +1033,26 @@ descrição GO, busca NO-GO.
 | `maioria_de_vizinhos_corrige_buraco` | maioria estrita | PASS |
 | `maioria_induzida_em_grade_binaria` | indução com abstenção | PASS |
 
-**Estado:** I5.4 segue `partial`: ARC livre (objetos arbitrários, regras contextuais, pass@2) não
-coberto. Nenhum pixel entra no T0.
+**Estado:** I5.4 segue `partial`: ARC livre (objetos arbitrários, regras contextuais) não coberto.
+
+### 11.30 Prior MDL e seletor pass@2 (I5.4 A)
+
+`arena.rs` ganhou `Program` (composição de até 2 transformações), `program_space`, prior MDL
+(`cost = 16 bits por primitiva`, 24 com par de cores) e `induce_pass2`: filtra por treino e
+validação, ordena por custo e devolve o palpite de maior prior **mais** o mais provável que
+**discorda** dele. `run_pass2_suite` mede pass@1 e pass@2.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `programa_curto_custa_menos` | prior favorece programa curto | PASS |
+| `pass2_cobre_o_que_pass1_perde` | caso construído: 1º erra, 2º acerta | PASS |
+| `pass2_sem_candidato_abstem` | nenhum programa consistente | PASS |
+| `pass2_validacao_rejeita_abstem` | validação elimina todos | PASS |
+| `pass2_maior_ou_igual_pass1_na_suite` | 40 tarefas: pass@2 ≥ pass@1 | PASS |
+| `pass2_e_deterministico` | mesma tarefa ⇒ mesmo par | PASS |
+
+**Estado:** I5.4 continua `partial`; pass@2 está implementado sobre o DSL atual, mas objetos
+arbitrários e regras contextuais de ARC-AGI-2 seguem fora. Nenhum pixel entra no T0.
 
 ### 11.26 Biblioteca de macros reaberta (I3.2)
 

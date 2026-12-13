@@ -91,7 +91,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I5.1", title: "contrato de resposta e ε", status: Done, evidence: "src/agent/answer_contract.rs (10 testes existentes)" },
         ItemVerdict { id: "I5.2", title: "arena de indução held-out", status: Done, evidence: "arena::tests::suite_aleatoria_nunca_erra_quando_age" },
         ItemVerdict { id: "I5.3", title: "certificado 2-SAT/roof dual", status: Done, evidence: "two_sat: núcleo minimal sound + força bruta" },
-        ItemVerdict { id: "I5.4", title: "arena ARC-like tipada", status: Partial, evidence: "arc binário+multicor, objetos+contagem, verificador independente e Gravity/Majority no DSL; ARC livre não coberto" },
+        ItemVerdict { id: "I5.4", title: "arena ARC-like tipada", status: Partial, evidence: "arc binário+multicor, objetos+contagem, verificador independente, Gravity/Majority e pass@2 com prior MDL; ARC livre não coberto" },
         ItemVerdict { id: "I6.1", title: "F4 v3 com sanção 255", status: ItemStatus::NoGo, evidence: "probe v3: denso 0,9366; ensemble 0,9718 (1 hit); MaxSim 0,838; rerank 0,9648; teto união 140/142" },
         ItemVerdict { id: "I6.2", title: "flip B2/A5 e M5 densa", status: Partial, evidence: "M5 denso T2 opt-in: 128 padrões, erro 0, bacia 0,00; A5 segue off (flip é HITL)" },
         ItemVerdict { id: "I7.1", title: "artefatos duráveis", status: Done, evidence: "data/aether_quasi_qi_report.json gerado pelo exemplo" },

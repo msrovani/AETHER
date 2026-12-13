@@ -313,6 +313,138 @@ pub fn induce(task: &Task) -> Induction {
     induce_over(task, &space)
 }
 
+/// Programa composicional de até 2 transformações.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Program {
+    /// Operações em ordem de aplicação.
+    pub ops: Vec<Transform>,
+}
+
+impl Program {
+    /// Aplica a composição.
+    pub fn apply(&self, g: &Grid) -> Grid {
+        self.ops
+            .iter()
+            .fold(g.clone(), |acc, t| t.apply(&acc))
+    }
+
+    /// Custo MDL: 16 bits por primitiva, 24 se ela carrega par de cores.
+    pub fn cost(&self) -> u32 {
+        self.ops
+            .iter()
+            .map(|t| match t {
+                Transform::ColorSwap(..) => 24,
+                _ => 16,
+            })
+            .sum()
+    }
+}
+
+/// Espaço de programas: profundidade 1 + composições de profundidade 2.
+pub fn program_space(task: &Task, max_depth: usize) -> Vec<Program> {
+    let base = candidate_space(task);
+    let mut out: Vec<Program> = base.iter().map(|&t| Program { ops: vec![t] }).collect();
+    if max_depth >= 2 {
+        for &a in &base {
+            for &b in &base {
+                if a != b {
+                    out.push(Program { ops: vec![a, b] });
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Resultado do seletor pass@2.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pass2Outcome {
+    /// Dois palpites (o segundo discorda do primeiro quando possível).
+    Attempts {
+        /// Palpite de maior prior.
+        first: Grid,
+        /// Palpite seguinte mais provável que discorda.
+        second: Grid,
+    },
+    /// Abstenção tipada.
+    Abstain(AbstainReason),
+}
+
+fn program_ok(p: &Program, pairs: &[Example]) -> bool {
+    pairs.iter().all(|(i, o)| p.apply(i) == *o)
+}
+
+/// pass@2 sobre um espaço explícito de programas.
+pub fn induce_pass2_over(task: &Task, space: &[Program]) -> Pass2Outcome {
+    let fitting: Vec<&Program> = space.iter().filter(|p| program_ok(p, &task.train)).collect();
+    if fitting.is_empty() {
+        return Pass2Outcome::Abstain(AbstainReason::NoCandidate);
+    }
+    let validated: Vec<&Program> = fitting
+        .into_iter()
+        .filter(|p| program_ok(p, &task.validation))
+        .collect();
+    if validated.is_empty() {
+        return Pass2Outcome::Abstain(AbstainReason::ValidationFailed);
+    }
+    let mut ranked = validated;
+    ranked.sort_by_key(|p| p.cost());
+    let mut attempts: Vec<Grid> = Vec::new();
+    for p in ranked {
+        let out = p.apply(&task.test.0);
+        if !attempts.contains(&out) {
+            attempts.push(out);
+        }
+        if attempts.len() == 2 {
+            break;
+        }
+    }
+    let first = attempts[0].clone();
+    let second = attempts.get(1).cloned().unwrap_or_else(|| first.clone());
+    Pass2Outcome::Attempts { first, second }
+}
+
+/// pass@2 com o espaço completo (profundidade ≤2).
+pub fn induce_pass2(task: &Task) -> Pass2Outcome {
+    let space = program_space(task, 2);
+    induce_pass2_over(task, &space)
+}
+
+/// Placar do pass@2.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pass2Report {
+    /// Tarefas.
+    pub tasks: usize,
+    /// Acertos do primeiro palpite.
+    pub pass1: usize,
+    /// Acertos de algum dos dois.
+    pub pass2: usize,
+    /// Abstenções.
+    pub abstained: usize,
+}
+
+/// Roda a suíte com o seletor pass@2.
+pub fn run_pass2_suite(tasks: &[Task]) -> Pass2Report {
+    let mut rep = Pass2Report {
+        tasks: tasks.len(),
+        ..Default::default()
+    };
+    for task in tasks {
+        match induce_pass2(task) {
+            Pass2Outcome::Attempts { first, second } => {
+                if first == task.test.1 {
+                    rep.pass1 += 1;
+                }
+                if first == task.test.1 || second == task.test.1 {
+                    rep.pass2 += 1;
+                }
+            }
+            Pass2Outcome::Abstain(_) => rep.abstained += 1,
+        }
+    }
+    rep
+}
+
 /// Placar da arena.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ArenaReport {
@@ -594,5 +726,115 @@ mod tests {
     fn deterministico() {
         let task = generate_task(42, Transform::Rot90, 5, 5);
         assert_eq!(induce(&task), induce(&task));
+    }
+
+    #[test]
+    fn programa_curto_custa_menos() {
+        let p1 = Program {
+            ops: vec![Transform::HFlip],
+        };
+        let p2 = Program {
+            ops: vec![Transform::HFlip, Transform::VFlip],
+        };
+        let color = Program {
+            ops: vec![Transform::ColorSwap(1, 2)],
+        };
+        assert!(p1.cost() < p2.cost());
+        assert!(color.cost() > p1.cost());
+    }
+
+    #[test]
+    fn pass2_cobre_o_que_pass1_perde() {
+        // Treino simétrico: HFlip e VFlip concordam; teste assimétrico separa.
+        let sym = g(&[&[1, 2, 1], &[3, 4, 3], &[1, 2, 1]]);
+        let asym = g(&[&[1, 2, 3], &[4, 5, 6]]);
+        let ex = (sym.clone(), sym.hflip());
+        let task = Task {
+            train: vec![ex.clone()],
+            validation: vec![ex],
+            test: (asym.clone(), asym.vflip()),
+        };
+        let space = [
+            Program {
+                ops: vec![Transform::HFlip],
+            },
+            Program {
+                ops: vec![Transform::VFlip],
+            },
+        ];
+        match induce_pass2_over(&task, &space) {
+            Pass2Outcome::Attempts { first, second } => {
+                assert_eq!(first, asym.hflip());
+                assert_eq!(second, asym.vflip());
+                assert_ne!(first, second);
+                assert_ne!(first, task.test.1, "pass@1 perde");
+                assert_eq!(second, task.test.1, "pass@2 cobre");
+            }
+            other => panic!("esperava dois palpites, veio {other:?}"),
+        }
+    }
+
+    #[test]
+    fn pass2_sem_candidato_abstem() {
+        let a = g(&[&[1, 2], &[3, 4]]);
+        let task = Task {
+            train: vec![(a.clone(), a.hflip()), (a.clone(), a.vflip())],
+            validation: Vec::new(),
+            test: (a.clone(), a),
+        };
+        let space = [
+            Program {
+                ops: vec![Transform::HFlip],
+            },
+            Program {
+                ops: vec![Transform::VFlip],
+            },
+        ];
+        assert_eq!(
+            induce_pass2_over(&task, &space),
+            Pass2Outcome::Abstain(AbstainReason::NoCandidate)
+        );
+    }
+
+    #[test]
+    fn pass2_validacao_rejeita_abstem() {
+        let a = g(&[&[1, 2, 3], &[4, 5, 6]]);
+        let task = Task {
+            train: vec![(a.clone(), a.hflip())],
+            validation: vec![(a.clone(), a.vflip())],
+            test: (a.clone(), a),
+        };
+        let space = [Program {
+            ops: vec![Transform::HFlip],
+        }];
+        assert_eq!(
+            induce_pass2_over(&task, &space),
+            Pass2Outcome::Abstain(AbstainReason::ValidationFailed)
+        );
+    }
+
+    #[test]
+    fn pass2_maior_ou_igual_pass1_na_suite() {
+        let transforms = [
+            Transform::Identity,
+            Transform::HFlip,
+            Transform::VFlip,
+            Transform::Rot90,
+            Transform::GravityDown,
+        ];
+        let tasks: Vec<Task> = (0..40)
+            .map(|i| generate_task(0xF00 + i as u64, transforms[i % transforms.len()], 4, 4))
+            .collect();
+        let rep = run_pass2_suite(&tasks);
+        assert_eq!(rep.tasks, 40);
+        assert!(rep.pass2 >= rep.pass1);
+        assert!(rep.pass1 + rep.abstained <= rep.tasks);
+        assert!(rep.pass2 + rep.abstained <= rep.tasks);
+    }
+
+    #[test]
+    fn pass2_e_deterministico() {
+        let task = generate_task(7, Transform::Rot180, 4, 4);
+        assert_eq!(induce_pass2(&task), induce_pass2(&task));
     }
 }
