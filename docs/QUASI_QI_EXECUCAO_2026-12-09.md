@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **188 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **196 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -28,7 +28,7 @@ organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N �
 | **Oráculo em lote** independência do lote | **true** | partícula k igual com 1 ou 8 | **GO** |
 | **F4 v3** | **bloqueada** | sanção 255 | **HITL** |
 
-**Itens do plano:** 21 `done`, 5 `partial`, 1 `no_go`, 0 `blocked` (27 no total).
+**Itens do plano:** 21 `done`, 4 `partial`, 2 `no_go`, 0 `blocked` (27 no total).
 
 O `NO-GO` é um resultado registrado, não um esconderijo: a biblioteca de macros medida
 custou mais bits do que as leis planas que substitui (1 uso verificado contra 6 definições).
@@ -420,11 +420,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **188 testes** em `src/quasi_qi/`; **522/522** na suíte da biblioteca.
+- **196 testes** em `src/quasi_qi/`; **530/530** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
-- Resumo dos 27 itens: **21 done · 5 partial · 1 no_go · 0 blocked**.
+- Resumo dos 27 itens: **21 done · 4 partial · 2 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `6b95ffc73c24e99c6c96aaad5dd6d3ba587ac3634d023455a8b732b24ba1559e`.
+  SHA-256 `08a6f9621b1247e87e9f5e2fad060befa577d008655349055b2cbc406e277516`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -703,7 +703,7 @@ kernel. Artefato: `data/aether_langevin_gpu.json` (run `4c790f52…`, SHA-256 `4
 | `forma_invalida_recusa` | n>64 e partículas=0 | PASS |
 | `bench_gpu_vs_cpu` | speedup ≥2× (ignorado por padrão) | PASS 6,3× |
 
-**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **522/522**; com `--features gpu`
+**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **530/530**; com `--features gpu`
 somam-se 7 testes (1 bench ignorado).
 
 ### 11.14 p99 pareado, CBF e calibração de τ (I2.1/I2.4)
@@ -1075,6 +1075,53 @@ segue `partial`** (descrição GO, busca NO-GO).
 | `ordem_prioriza_variaveis_frequentes` | mais macros primeiro | PASS |
 | `ordem_guiada_nao_aumenta_nos` | 134 ≤ 134 | PASS |
 | `ordem_e_deterministica` | mesma entrada ⇒ mesma ordem | PASS |
+
+### 11.32 Lote 2026-12-13: reescrita, regras contextuais e fecho do I2.4
+
+#### a) Reescrita por eliminação de variável (I3.2 B)
+
+`eliminate_var` (resolução de Davis–Putnam com teto e erro tipado), `rewrite_with_macros`
+(elimina variáveis de macro com coeficiente ±1), `reconstruct` (o testemunho reduzido é estendido
+pela própria invariante) e `measure_rewrite`.
+
+| Medida (família exatamente-uma, 30 held-out) | Valor |
+|---|---:|
+| instâncias reescritas | 30 |
+| variáveis eliminadas | 99 |
+| nós antes / depois | **130 / 249** |
+| resolvidas antes / depois | 30 / 30 |
+| `unsound` | **0** |
+
+Leitura: a reescrita é sound e reconstrói o testemunho, mas **aumentou** os nós. Eliminação reduz
+variáveis, não busca. A linha de busca acumula três NO-GOs medidos (seleção 0, branching 134→134,
+reescrita 130→249) contra um GO de descrição (448 vs 9.600 bits). I3.2 segue `partial`.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `eliminacao_preserva_satisfatibilidade` | equisatisfatível por força bruta | PASS |
+| `eliminacao_em_cadeia_prova_unsat` | resolvente vazio | PASS |
+| `reescrita_por_macro_e_sound_e_medida` | 0 divergências; direção registrada | PASS |
+
+#### b) Regras contextuais no DSL (I5.4 C)
+
+`FillEnclosed(cor)` (preenche fundo fechado não alcançável pela borda) e `KeepLargest` (mantém o
+maior componente) entraram no espaço de hipóteses; a cor do preenchimento é gerada a partir das
+cores presentes na tarefa.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `preenche_regiao_fechada` | anel fechado enche; aberto não | PASS |
+| `mantem_maior_objeto` | só o maior componente fica | PASS |
+| `preenchimento_de_regiao_fechada_e_induzido` | indução única em 3 pares | PASS |
+| `manter_maior_objeto_e_induzido` | indução única em 3 pares | PASS |
+
+#### c) I2.4 fecha como NO-GO
+
+A verificação do `RgGisoMonitor` usa `macro_order ≥ 0,8`, que é o **mesmo fator** do gate de τ: o
+veredito não é independente do gate. O teste `verificacao_do_monitor_usa_a_ordem_do_destino`
+torna a circularidade explícita (mesma assinatura, ordem baixa ⇒ `InstanceVerification`). Sem
+episódios com a fórmula de destino, não há como provar transferência; o item fica **NO-GO** em
+vez de parcial perpétuo.
 
 ### 11.26 Biblioteca de macros reaberta (I3.2)
 

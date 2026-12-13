@@ -1,6 +1,6 @@
 {
   "schema": "aether.quasi_qi/1",
-  "run_id": "9117b0c1cca3fb41ced8c0ca8fecee6ce7ee6e50d375b00cf2ecd65a3db9e58b",
+  "run_id": "6c3ec8934eed2fc986f2a525c48bc394f391982e711f94049dfa8dbe97fbe503",
   "host": "ROCKY",
   "seed": 0,
   "baseline": {"version": "0.6.20", "head": "e9cf58e"},
@@ -13,7 +13,7 @@
     "e1": {"id": "E1_abd", "metric": 0.3866, "threshold": 0.30, "pass": true, "note": "cauda 11.90 -> 7.30; resolvidas 20 -> 20; leis 20"},
     "e2": {"id": "E2_iso", "metric": 0.3538, "threshold": 0.30, "pass": true, "note": "mapa true (exato true); nós 130 -> 84; falso-act 0"},
     "e3": {"id": "E3_selfmodel", "metric": 0.0271, "threshold": 0.10, "pass": true, "note": "ECE 0.0271; arrependimento 42.6000 vs fixo 240.0000"},
-    "arena": {"tasks": 120, "solved": 120, "correct": 120, "wrong": 0, "no_candidate": 0, "ambiguous": 0, "validation_failed": 0, "precision": 1.0000, "coverage": 1.0000},
+    "arena": {"tasks": 120, "solved": 100, "correct": 100, "wrong": 0, "no_candidate": 0, "ambiguous": 20, "validation_failed": 0, "precision": 1.0000, "coverage": 0.8333},
     "macro": {"macros": 0, "terms": 0, "verified": 0, "unsound": 0, "accepted": false, "mdl_bits": 416.00, "flat_bits": 0.00, "nodes_before": 36, "nodes_after": 36},
     "two_sat": {"status": "Unsat", "binary_clauses": 4, "wide_clauses": 0, "core_len": 4},
     "batch": {"particles": 8, "batch_independent": true, "steps": 40},
@@ -32,9 +32,9 @@
     {"id": "I2.1", "title": "RG no laço M4", "status": "done", "evidence": "p99 pareado Δ mediana −69 µs (limite 50), CBF 0/100 µs, 0 drops; sombra 0,52 µs/quadro"},
     {"id": "I2.2", "title": "SINDy → lei no ledger", "status": "done", "evidence": "instrument::tests::lei_com_autoridade_120_nunca_aciona"},
     {"id": "I2.3", "title": "Dreamer/AIF/CBF decidem", "status": "done", "evidence": "instrument::tests::incerteza_muda_a_escolha"},
-    {"id": "I2.4", "title": "G-ISO/G-MORPH em produção", "status": "partial", "evidence": "G-ISO no binário: 0 transplantes, 0 falso-act; calibração de τ = no_go (sem alargamento seguro); G-MORPH não fiado"},
+    {"id": "I2.4", "title": "G-ISO/G-MORPH em produção", "status": "no_go", "evidence": "verificação circular no laço-sombra (ordem é gate e veredito); precisa de episódios com fórmula de destino"},
     {"id": "I3.1", "title": "MDL v2 de macro-operadores", "status": "done", "evidence": "macro_lib::MacroCandidate (duas partes) + testes"},
-    {"id": "I3.2", "title": "extração top-down tipo Stitch", "status": "partial", "evidence": "MDL v2 aceita (4 macros, 448 vs 9600 bits) mas busca 224→224; seleção por custo escolhe 0; branching guiado 134→134"},
+    {"id": "I3.2", "title": "extração top-down tipo Stitch", "status": "partial", "evidence": "MDL v2 aceita (4 macros, 448 vs 9600 bits); busca não cai: seleção 0, branching 134→134, reescrita 130→249 (99 vars eliminadas, sound)"},
     {"id": "I3.3", "title": "promoção e proveniência", "status": "done", "evidence": "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade"},
     {"id": "I3.4", "title": "currículo comprimido", "status": "done", "evidence": "curva 3 braços: cauda 7,30 vs 11,90, yoked 9,30, 0 inversões → GO"},
     {"id": "I4.1", "title": "kernel WGSL de Langevin", "status": "done", "evidence": "gpu::langevin na RTX 3050: 7 testes, diff 2,05e-7 vs CPU, 6,3–7,3× speedup"},
@@ -44,7 +44,7 @@
     {"id": "I5.1", "title": "contrato de resposta e ε", "status": "done", "evidence": "src/agent/answer_contract.rs (10 testes existentes)"},
     {"id": "I5.2", "title": "arena de indução held-out", "status": "done", "evidence": "arena::tests::suite_aleatoria_nunca_erra_quando_age"},
     {"id": "I5.3", "title": "certificado 2-SAT/roof dual", "status": "done", "evidence": "two_sat: núcleo minimal sound + força bruta"},
-    {"id": "I5.4", "title": "arena ARC-like tipada", "status": "partial", "evidence": "arc binário+multicor, objetos+contagem, verificador independente, Gravity/Majority e pass@2 com prior MDL; ARC livre não coberto"},
+    {"id": "I5.4", "title": "arena ARC-like tipada", "status": "partial", "evidence": "arc binário+multicor, objetos+contagem, verificador independente, Gravity/Majority/FillEnclosed/KeepLargest e pass@2 MDL; ARC livre não coberto"},
     {"id": "I6.1", "title": "F4 v3 com sanção 255", "status": "no_go", "evidence": "probe v3: denso 0,9366; ensemble 0,9718 (1 hit); MaxSim 0,838; rerank 0,9648; teto união 140/142"},
     {"id": "I6.2", "title": "flip B2/A5 e M5 densa", "status": "partial", "evidence": "M5 denso T2 opt-in: 128 padrões, erro 0, bacia 0,00; A5 segue off (flip é HITL)"},
     {"id": "I7.1", "title": "artefatos duráveis", "status": "done", "evidence": "data/aether_quasi_qi_report.json gerado pelo exemplo"},
@@ -52,5 +52,5 @@
     {"id": "I7.3", "title": "claims gate", "status": "done", "evidence": "nenhum número sem teste/artefato neste relatório"},
     {"id": "I7.4", "title": "roadmap", "status": "done", "evidence": "docs/AETHER_AGENT_ROADMAP.md atualizado"}
   ],
-  "summary": {"done": 21, "partial": 5, "no_go": 1, "blocked": 0, "total": 27}
+  "summary": {"done": 21, "partial": 4, "no_go": 2, "blocked": 0, "total": 27}
 }

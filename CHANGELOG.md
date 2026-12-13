@@ -113,6 +113,14 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 - **Macro como heurística de ramificação (I3.2 B)**: `Dpll::with_order` e
   `branching_order` por participação em invariantes; na família estrutural
   **134→134 nós** (sem ganho). 4 testes; I3.2 segue `partial`.
+- **Reescrita por macro (I3.2 B)**: `eliminate_var` (Davis–Putnam com teto) +
+  `rewrite_with_macros` + reconstrução pela invariante; sound (0 divergências),
+  mas nós **130→249** na família estrutural. Eliminação reduz variáveis, não
+  busca.
+- **Regras contextuais (I5.4 C)**: `FillEnclosed(cor)` e `KeepLargest` no DSL
+  da arena; 4 testes de aplicação e indução.
+- **I2.4 fechado como NO-GO**: a verificação do monitor usa a mesma ordem macro
+  do gate de τ; sem fórmula de destino não há prova de transferência.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall

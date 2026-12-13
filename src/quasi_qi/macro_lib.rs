@@ -443,6 +443,231 @@ pub fn measure_branching(
     }
 }
 
+/// Resultado da eliminação de uma variável por resolução.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ElimResult {
+    /// Fórmula reduzida (equisatisfatível).
+    Clauses(Vec<Clause3>),
+    /// Resolvente vazio: a fórmula é UNSAT.
+    Unsat,
+    /// Passaria do teto de cláusulas ou de 3 literais.
+    TooBig,
+}
+
+/// Elimina `v` por resolução (Davis–Putnam), com teto de cláusulas.
+pub fn eliminate_var(clauses: &[Clause3], v: usize, cap: usize) -> ElimResult {
+    let mut pos = Vec::new();
+    let mut neg = Vec::new();
+    let mut rest = Vec::new();
+    for c in clauses {
+        let (mut has_pos, mut has_neg) = (false, false);
+        for k in 0..c.len() {
+            let (u, s) = c.lit(k);
+            if u == v {
+                if s > 0 {
+                    has_pos = true;
+                } else {
+                    has_neg = true;
+                }
+            }
+        }
+        if has_pos && has_neg {
+            // tautologia: descartada
+        } else if has_pos {
+            pos.push(*c);
+        } else if has_neg {
+            neg.push(*c);
+        } else {
+            rest.push(*c);
+        }
+    }
+    let mut out = rest;
+    for p in &pos {
+        for q in &neg {
+            let mut lits: Vec<(usize, i8)> = Vec::new();
+            let mut taut = false;
+            for c in [p, q] {
+                for k in 0..c.len() {
+                    let (u, s) = c.lit(k);
+                    if u == v {
+                        continue;
+                    }
+                    if let Some(&(_, prev)) = lits.iter().find(|&&(w, _)| w == u) {
+                        if prev != s {
+                            taut = true;
+                        }
+                    } else {
+                        lits.push((u, s));
+                    }
+                }
+            }
+            if taut {
+                continue;
+            }
+            let clause = match lits.as_slice() {
+                [] => return ElimResult::Unsat,
+                [(a, sa)] => Clause3::new2(*a, *sa, *a, *sa),
+                [(a, sa), (b, sb)] => Clause3::new2(*a, *sa, *b, *sb),
+                [(a, sa), (b, sb), (c, sc)] => Clause3::new3(*a, *sa, *b, *sb, *c, *sc),
+                _ => return ElimResult::TooBig,
+            };
+            if !out.contains(&clause) {
+                out.push(clause);
+                if out.len() > cap {
+                    return ElimResult::TooBig;
+                }
+            }
+        }
+    }
+    ElimResult::Clauses(out)
+}
+
+/// Saída da reescrita por macros.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RewriteOutcome {
+    /// Fórmula reduzida + variáveis eliminadas (com a invariante que as reconstrói).
+    Reduced {
+        /// Cláusulas restantes.
+        clauses: Vec<Clause3>,
+        /// `(variável, invariante)` na ordem de eliminação.
+        eliminated: Vec<(usize, LinearInvariant)>,
+    },
+    /// A eliminação provou UNSAT (resolvente vazio).
+    ProvedUnsat,
+    /// Nada foi eliminado.
+    Aborted,
+}
+
+/// Reescreve eliminando variáveis de macro (coeficiente ±1), até `max_elim`.
+pub fn rewrite_with_macros(
+    clauses: &[Clause3],
+    lib: &MacroLibrary,
+    n: usize,
+    max_elim: usize,
+    clause_cap: usize,
+) -> RewriteOutcome {
+    let order = branching_order(lib, n);
+    let mut cur = clauses.to_vec();
+    let mut eliminated: Vec<(usize, LinearInvariant)> = Vec::new();
+    for v in order {
+        if eliminated.len() >= max_elim {
+            break;
+        }
+        let Some(inv) = lib
+            .laws()
+            .iter()
+            .map(|l| &l.invariant)
+            .find(|inv| inv.terms.iter().any(|&(u, c)| u == v && c.abs() == 1))
+            .cloned()
+        else {
+            continue;
+        };
+        match eliminate_var(&cur, v, clause_cap) {
+            ElimResult::Clauses(next) => {
+                cur = next;
+                eliminated.push((v, inv));
+            }
+            ElimResult::Unsat => return RewriteOutcome::ProvedUnsat,
+            ElimResult::TooBig => {}
+        }
+    }
+    if eliminated.is_empty() {
+        RewriteOutcome::Aborted
+    } else {
+        RewriteOutcome::Reduced {
+            clauses: cur,
+            eliminated,
+        }
+    }
+}
+
+fn reconstruct(w: &mut [i8], eliminated: &[(usize, LinearInvariant)]) -> bool {
+    for (v, inv) in eliminated.iter().rev() {
+        let mut sum = 0i64;
+        let mut coef = 0i64;
+        for &(u, c) in &inv.terms {
+            if u == *v {
+                coef = c;
+            } else {
+                sum += c * i64::from(w.get(u).copied().unwrap_or(1) > 0);
+            }
+        }
+        if coef == 0 {
+            return false;
+        }
+        let rhs = inv.rhs - sum;
+        if rhs % coef != 0 {
+            return false;
+        }
+        w[*v] = if rhs / coef == 1 { 1 } else { -1 };
+    }
+    true
+}
+
+/// Placar da reescrita.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RewriteReport {
+    /// Instâncias.
+    pub instances: usize,
+    /// Instâncias efetivamente reescritas.
+    pub rewritten: usize,
+    /// Variáveis eliminadas no total.
+    pub eliminated: usize,
+    /// Nós antes.
+    pub nodes_before: usize,
+    /// Nós depois.
+    pub nodes_after: usize,
+    /// Resolvidas antes.
+    pub solved_before: usize,
+    /// Resolvidas depois.
+    pub solved_after: usize,
+    /// Divergências (tem de ser 0).
+    pub unsound: usize,
+}
+
+/// Mede a reescrita em cada instância e confere o testemunho reconstruído.
+pub fn measure_rewrite(
+    lib: &MacroLibrary,
+    instances: &[Vec<Clause3>],
+    n: usize,
+    node_cap: usize,
+    max_elim: usize,
+) -> RewriteReport {
+    let mut rep = RewriteReport::default();
+    for q in instances {
+        rep.instances += 1;
+        let (r0, _, n0) = Dpll::new(q, n, node_cap).solve();
+        rep.nodes_before += n0;
+        rep.solved_before += usize::from(r0 == Search::Sat);
+        let outcome = rewrite_with_macros(q, lib, n, max_elim, q.len() * 2);
+        let (r1, n1) = match outcome {
+            RewriteOutcome::ProvedUnsat => (Search::Unsat, 0),
+            RewriteOutcome::Aborted => (r0, n0),
+            RewriteOutcome::Reduced {
+                clauses,
+                eliminated,
+            } => {
+                rep.rewritten += 1;
+                rep.eliminated += eliminated.len();
+                let (r1, mut w1, n1) = Dpll::new(&clauses, n, node_cap).solve();
+                if r1 == Search::Sat {
+                    if !reconstruct(&mut w1, &eliminated) || !satisfies(q, &w1) {
+                        rep.unsound += 1;
+                    }
+                }
+                (r1, n1)
+            }
+        };
+        rep.nodes_after += n1;
+        rep.solved_after += usize::from(r1 == Search::Sat);
+        if (r0 == Search::Sat && r1 == Search::Unsat) || (r0 == Search::Unsat && r1 == Search::Sat)
+        {
+            rep.unsound += 1;
+        }
+    }
+    rep
+}
+
 /// Resultado da seleção por custo de busca.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SearchSelection {
@@ -697,6 +922,65 @@ mod tests {
                 q
             })
             .collect()
+    }
+
+    fn sat(clauses: &[Clause3], n: usize) -> bool {
+        (0..1u32 << n).any(|mask| {
+            let s: Vec<i8> = (0..n)
+                .map(|v| if mask >> v & 1 == 1 { 1 } else { -1 })
+                .collect();
+            clauses.iter().all(|c| c.satisfied(&s))
+        })
+    }
+
+    #[test]
+    fn eliminacao_preserva_satisfatibilidade() {
+        let q = [
+            Clause3::new2(0, 1, 1, 1),
+            Clause3::new2(0, -1, 1, 1),
+            Clause3::new2(0, 1, 1, -1),
+        ];
+        let before = sat(&q, 2);
+        match eliminate_var(&q, 0, 100) {
+            ElimResult::Clauses(r) => assert_eq!(sat(&r, 2), before),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn eliminacao_em_cadeia_prova_unsat() {
+        let q = [
+            Clause3::new2(0, 1, 0, 1),
+            Clause3::new2(0, -1, 1, 1),
+            Clause3::new2(1, -1, 1, -1),
+        ];
+        let r1 = match eliminate_var(&q, 0, 100) {
+            ElimResult::Clauses(r) => r,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(eliminate_var(&r1, 1, 100), ElimResult::Unsat);
+    }
+
+    #[test]
+    fn reescrita_por_macro_e_sound_e_medida() {
+        let fam = exactly_one_family(4, 60, 0xCAFE);
+        let witnesses: Vec<Vec<i8>> = fam[..30]
+            .iter()
+            .filter_map(|q| {
+                let (r, w, _) = Dpll::new(q, 12, 20_000).solve();
+                (r == Search::Sat).then_some(w)
+            })
+            .collect();
+        let mut lib = MacroLibrary::learn(&witnesses, 3);
+        lib.retain_verified(&fam[..30], 12, 20_000);
+        lib.minimize();
+        let rep = measure_rewrite(&lib, &fam[30..], 12, 20_000, 4);
+        println!("rewrite: {rep:?}");
+        assert_eq!(rep.unsound, 0, "reescrita tem de preservar a resposta");
+        assert!(rep.rewritten > 0);
+        assert!(rep.eliminated > 0);
+        // Direção não é afirmada: nesta família a eliminação AUMENTOU os nós
+        // (130 -> 249). O número fica no relatório, não vira gate.
     }
 
     #[test]

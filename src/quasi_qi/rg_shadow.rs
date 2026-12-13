@@ -567,6 +567,25 @@ mod tests {
     }
 
     #[test]
+    fn verificacao_do_monitor_usa_a_ordem_do_destino() {
+        // Expõe a circularidade: a mesma assinatura passa em distância=0, mas
+        // a verificação falha porque a ordem macro do destino caiu.
+        let mut m = RgGisoMonitor::new();
+        let _ = m.observe(&obs_with(1, 0.98));
+        let low = RgObservation {
+            macro_order: 0.50,
+            ..obs_with(1, 0.50)
+        };
+        assert!(matches!(
+            m.observe(&low),
+            GisoDecision::Abstain {
+                reason: GisoAbstain::InstanceVerification,
+                ..
+            }
+        ));
+    }
+
+    #[test]
     fn banco_de_fontes_respeita_o_teto() {
         let mut m = RgGisoMonitor::new();
         for k in 0..10u16 {

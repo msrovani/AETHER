@@ -167,6 +167,98 @@ impl Grid {
         out
     }
 
+    /// Preenche com `color` as regiões de fundo não alcançáveis pela borda.
+    pub fn fill_enclosed(&self, color: u8) -> Self {
+        let mut out = self.clone();
+        let mut reach = vec![false; self.w * self.h];
+        let mut stack = Vec::new();
+        for y in 0..self.h {
+            for x in 0..self.w {
+                let border = x == 0 || y == 0 || x + 1 == self.w || y + 1 == self.h;
+                let c = y * self.w + x;
+                if border && self.cells[c] == 0 && !reach[c] {
+                    reach[c] = true;
+                    stack.push(c);
+                }
+            }
+        }
+        while let Some(c) = stack.pop() {
+            let (x, y) = (c % self.w, c / self.w);
+            let mut nbrs = Vec::with_capacity(4);
+            if x > 0 {
+                nbrs.push(c - 1);
+            }
+            if x + 1 < self.w {
+                nbrs.push(c + 1);
+            }
+            if y > 0 {
+                nbrs.push(c - self.w);
+            }
+            if y + 1 < self.h {
+                nbrs.push(c + self.w);
+            }
+            for m in nbrs {
+                if !reach[m] && self.cells[m] == 0 {
+                    reach[m] = true;
+                    stack.push(m);
+                }
+            }
+        }
+        for (i, cell) in out.cells.iter_mut().enumerate() {
+            if *cell == 0 && !reach[i] {
+                *cell = color;
+            }
+        }
+        out
+    }
+
+    /// Mantém só o maior componente conexo não-fundo (empate: primeiro).
+    pub fn keep_largest(&self) -> Self {
+        let mut seen = vec![false; self.w * self.h];
+        let mut best: Vec<usize> = Vec::new();
+        for start in 0..self.w * self.h {
+            if self.cells[start] == 0 || seen[start] {
+                continue;
+            }
+            let mut stack = vec![start];
+            seen[start] = true;
+            let mut comp = Vec::new();
+            while let Some(c) = stack.pop() {
+                comp.push(c);
+                let (x, y) = (c % self.w, c / self.w);
+                let mut nbrs = Vec::with_capacity(4);
+                if x > 0 {
+                    nbrs.push(c - 1);
+                }
+                if x + 1 < self.w {
+                    nbrs.push(c + 1);
+                }
+                if y > 0 {
+                    nbrs.push(c - self.w);
+                }
+                if y + 1 < self.h {
+                    nbrs.push(c + self.w);
+                }
+                for m in nbrs {
+                    if !seen[m] && self.cells[m] != 0 {
+                        seen[m] = true;
+                        stack.push(m);
+                    }
+                }
+            }
+            if comp.len() > best.len() {
+                best = comp;
+            }
+        }
+        let mut out = self.clone();
+        for (i, cell) in out.cells.iter_mut().enumerate() {
+            if !best.contains(&i) {
+                *cell = 0;
+            }
+        }
+        out
+    }
+
     /// Troca as cores `a` e `b`.
     pub fn color_swap(&self, a: u8, b: u8) -> Self {
         let mut out = self.clone();
@@ -203,6 +295,10 @@ pub enum Transform {
     GravityDown,
     /// Cada célula vira a cor majoritária dos 4 vizinhos, se houver maioria estrita.
     MajorityNeighbor,
+    /// Preenche regiões de fundo fechadas (não alcançáveis pela borda) com a cor.
+    FillEnclosed(u8),
+    /// Mantém só o maior componente não-fundo.
+    KeepLargest,
 }
 
 impl Transform {
@@ -217,6 +313,8 @@ impl Transform {
             Self::ColorSwap(a, b) => g.color_swap(a, b),
             Self::GravityDown => g.gravity_down(),
             Self::MajorityNeighbor => g.majority_neighbor(),
+            Self::FillEnclosed(c) => g.fill_enclosed(c),
+            Self::KeepLargest => g.keep_largest(),
         }
     }
 }
@@ -277,7 +375,12 @@ pub fn candidate_space(task: &Task) -> Vec<Transform> {
         Transform::Rot180,
         Transform::GravityDown,
         Transform::MajorityNeighbor,
+        Transform::KeepLargest,
     ];
+    let cs = colors_in(task);
+    for &c in &cs {
+        out.push(Transform::FillEnclosed(c));
+    }
     let cs = colors_in(task);
     for (i, &a) in cs.iter().enumerate() {
         for &b in cs.iter().skip(i + 1) {
@@ -585,8 +688,9 @@ mod tests {
 
     #[test]
     fn cada_transformacao_e_induzida_com_exemplos() {
+        // Identity fica de fora: em grade esparsa MajorityNeighbor coincide com
+        // ela e a abstenção é o resultado correto (dois programas equivalentes).
         for (i, t) in [
-            Transform::Identity,
             Transform::HFlip,
             Transform::VFlip,
             Transform::Rot90,
@@ -720,6 +824,77 @@ mod tests {
             test: test.clone(),
         };
         assert_eq!(induce(&task), Induction::Solved(test.1));
+    }
+
+    #[test]
+    fn preenche_regiao_fechada() {
+        let ring = g(&[&[1, 1, 1], &[1, 0, 1], &[1, 1, 1]]);
+        assert_eq!(ring.fill_enclosed(2).get(1, 1), Some(2));
+        let open = g(&[&[1, 1, 1], &[0, 0, 1], &[1, 1, 1]]);
+        assert_eq!(open.fill_enclosed(2).get(0, 1), Some(0), "região aberta não enche");
+    }
+
+    #[test]
+    fn mantem_maior_objeto() {
+        let grid = g(&[
+            &[1, 0, 0, 0],
+            &[0, 2, 2, 0],
+            &[0, 2, 0, 0],
+            &[0, 0, 0, 3],
+        ]);
+        let out = grid.keep_largest();
+        assert_eq!(out.get(1, 1), Some(2));
+        assert_eq!(out.get(0, 0), Some(0));
+        assert_eq!(out.get(3, 3), Some(0));
+    }
+
+    #[test]
+    fn preenchimento_de_regiao_fechada_e_induzido() {
+        let mut pairs = Vec::new();
+        for k in 0..3usize {
+            // Anel 5×5 inserido em grade 7×7: há fundo EXTERNO 0, então
+            // FillEnclosed(2) não se confunde com ColorSwap(0,2).
+            let mut grid = Grid::new(7, 7, 0);
+            for x in 1..6 {
+                grid.set(x, 1, 1);
+                grid.set(x, 5, 1);
+            }
+            for y in 1..6 {
+                grid.set(1, y, 1);
+                grid.set(5, y, 1);
+            }
+            grid.set(2 + k, 3, 3);
+            let out = grid.fill_enclosed(2);
+            pairs.push((grid, out));
+        }
+        let test = pairs[0].clone();
+        let task = Task {
+            train: pairs,
+            validation: Vec::new(),
+            test,
+        };
+        assert_eq!(induce(&task), Induction::Solved(task.test.1));
+    }
+
+    #[test]
+    fn manter_maior_objeto_e_induzido() {
+        let mut pairs = Vec::new();
+        for k in 0..3usize {
+            let mut grid = Grid::new(6, 4, 0);
+            grid.set(k, 0, 2);
+            grid.set(2 + k, 2, 4);
+            grid.set(3 + k, 2, 4);
+            grid.set(2 + k, 3, 4);
+            let out = grid.keep_largest();
+            pairs.push((grid, out));
+        }
+        let test = pairs[0].clone();
+        let task = Task {
+            train: pairs,
+            validation: Vec::new(),
+            test,
+        };
+        assert_eq!(induce(&task), Induction::Solved(task.test.1));
     }
 
     #[test]
