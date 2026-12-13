@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **156 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **165 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -420,11 +420,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **156 testes** em `src/quasi_qi/`; **489/489** na suíte da biblioteca.
+- **165 testes** em `src/quasi_qi/`; **498/498** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 4 partial · 2 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `a75ab196ed7a3e68a3547dc40bd55f72a2a379df9e25a1573271c1d76bb6eaf1`.
+  SHA-256 `3eb6719589a4837ef3a7bc8191b612bc8a28be775025ac4c71d5f18d65848507`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -703,7 +703,7 @@ kernel. Artefato: `data/aether_langevin_gpu.json` (run `4c790f52…`, SHA-256 `4
 | `forma_invalida_recusa` | n>64 e partículas=0 | PASS |
 | `bench_gpu_vs_cpu` | speedup ≥2× (ignorado por padrão) | PASS 6,3× |
 
-**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **489/489**; com `--features gpu`
+**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **498/498**; com `--features gpu`
 somam-se 7 testes (1 bench ignorado).
 
 ### 11.14 p99 pareado, CBF e calibração de τ (I2.1/I2.4)
@@ -957,3 +957,26 @@ Leitura: o ECE cai para **0,053** com o calibrador escolhido no treino e o arrep
 ponto** abaixo do fixo. O critério é cumprido, mas o ganho de política é marginal (38 vs 37 de 54):
 a calibração é boa, a seletividade ainda é fraca. **I1.3 volta a `done` com a ressalva.** Artefato:
 `data/aether_e3_external_v2.json` (SHA-256 `53af281a…7e15`).
+
+### 11.25 Arena de objetos (I5.4)
+
+`src/quasi_qi/objects.rs`: a percepção extrai **componentes conexos** (4-vizinhança) e a
+**adjacência 8-vizinha**; cada objeto vira uma variável booleana (cor 1/2) e o problema é
+**2-coloração de grafo com nós pré-coloridos**, resolvida pelo DPLL do núcleo com testemunho,
+unicidade, validação e abstenção. A parte não-booleana fica na percepção; o núcleo certifica a
+combinatória.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `extrai_componentes_conexos` | componentes maximais | PASS |
+| `adjacencia_diagonal_conta` | contato diagonal vira aresta | PASS |
+| `resolve_tarefa_bipartida` | grafo conexo + 1 pré-colorido ⇒ único | PASS |
+| `triangulo_e_unsat` | ciclo ímpar ⇒ `NoCandidate` | PASS |
+| `validacao_rejeita` | única contradiz reserva | PASS |
+| `sem_restricao_ambiguam` | sem aresta nem pista ⇒ `Ambiguous` | PASS |
+| `render_usa_fundo_zero` | fundo permanece 0 | PASS |
+| `deterministico` | mesma tarefa ⇒ mesmo resultado | PASS |
+| `suite_aleatoria_nunca_responde_errado` | 40 tarefas, 0 resposta errada | PASS |
+
+**Estado:** I5.4 continua `partial`: simetria binária/multicor e objetos via grafo estão cobertos;
+contagem de objetos e regras locais de ARC seguem fora. Nenhum pixel entra no T0.
