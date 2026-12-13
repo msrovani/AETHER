@@ -96,6 +96,10 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   pós-verificação; na família exatamente-uma (100 instâncias) manteve **4
   macros** com `held_out_err` 0 e MDL **448 vs 9.600 bits** → aceita. Mas nós
   **224→224**: sem compressão de busca. Sai de NO-GO para `partial`.
+- **Contagem exata na arena de objetos (I5.4)**: contador sequencial de Sinz em
+  3-CNF para `exatamente k`, com auxiliares e at-most/at-least; 4 testes
+  (incluindo C(4,2)=6 conferido por força bruta). Regras locais de ARC seguem
+  fora.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall

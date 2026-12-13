@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **166 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **170 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -420,11 +420,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **166 testes** em `src/quasi_qi/`; **499/499** na suíte da biblioteca.
+- **170 testes** em `src/quasi_qi/`; **503/503** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 5 partial · 1 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `3a52c3beff877d2ce03e4fa2275accdfb0a81c875dbb6f81929a6d2fa8bc6b38`.
+  SHA-256 `2b43c06f8fb2a557e44c0357e8620243fe7b3e9c90209048e3162f7851593cb7`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -703,7 +703,7 @@ kernel. Artefato: `data/aether_langevin_gpu.json` (run `4c790f52…`, SHA-256 `4
 | `forma_invalida_recusa` | n>64 e partículas=0 | PASS |
 | `bench_gpu_vs_cpu` | speedup ≥2× (ignorado por padrão) | PASS 6,3× |
 
-**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **499/499**; com `--features gpu`
+**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **503/503**; com `--features gpu`
 somam-se 7 testes (1 bench ignorado).
 
 ### 11.14 p99 pareado, CBF e calibração de τ (I2.1/I2.4)
@@ -979,7 +979,23 @@ combinatória.
 | `suite_aleatoria_nunca_responde_errado` | 40 tarefas, 0 resposta errada | PASS |
 
 **Estado:** I5.4 continua `partial`: simetria binária/multicor e objetos via grafo estão cobertos;
-contagem de objetos e regras locais de ARC seguem fora. Nenhum pixel entra no T0.
+regras locais de ARC seguem fora. Nenhum pixel entra no T0.
+
+### 11.27 Contagem exata na arena de objetos (I5.4)
+
+`src/quasi_qi/objects.rs` ganhou a restrição de cardinalidade `exactly_color1` com **contador
+sequencial de Sinz** em 3-CNF (auxiliares `s[i][j]`, at-most-k e at-least-k por negação). O solver
+passa a usar `encode_with_vars`, e o número total de variáveis inclui as auxiliares.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `contador_exatamente_k_e_sound` | 4 objetos, k=2 ⇒ 6 atribuições (força bruta) | PASS |
+| `contador_contradiz_precoloracao` | k=0 com pré-colorido ⇒ `NoCandidate` | PASS |
+| `contador_fecha_unicidade` | adjacência + k=1 + pré-colorido ⇒ `Solved` | PASS |
+| `contador_k_fora_da_faixa_nao_panica` | k > n satura | PASS |
+
+**Estado:** I5.4 continua `partial`: simetria, objetos e contagem cobertos; regras locais de ARC e a
+curva de candidatos ainda não.
 
 ### 11.26 Biblioteca de macros reaberta (I3.2)
 

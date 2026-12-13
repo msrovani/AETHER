@@ -29,6 +29,8 @@ pub struct ObjectTask {
     pub precolored: Vec<(usize, u8)>,
     /// Objetos escondidos (sem restrição direta).
     pub hidden: Vec<usize>,
+    /// Quantos objetos devem ter cor 1 (restrição de cardinalidade).
+    pub exactly_color1: Option<usize>,
     /// Pistas reservadas `(objeto, cor)` para validar.
     pub validation: Vec<(usize, u8)>,
     /// Coloracão verdadeira por objeto.
@@ -165,8 +167,54 @@ pub fn object_adjacency(
     edges
 }
 
-/// Codifica pré-coloração e adjacência (XOR entre vizinhos).
-pub fn encode(task: &ObjectTask) -> Vec<Clause3> {
+/// Contador sequencial (Sinz) de "no máximo `k`" literais verdadeiros.
+///
+/// Auxiliares ficam em `next..`; devolve o novo topo. Cláusulas têm até 3
+/// literais, então cabem no [`Clause3`].
+fn at_most_k(
+    lits: &[(usize, i8)],
+    k: usize,
+    next: &mut usize,
+    q: &mut Vec<Clause3>,
+) {
+    let m = lits.len();
+    if k >= m {
+        return;
+    }
+    if k == 0 {
+        for &(v, s) in lits {
+            q.push(Clause3::new2(v, -s, v, -s));
+        }
+        return;
+    }
+    let mut s = vec![vec![usize::MAX; k + 1]; m];
+    for row in s.iter_mut().take(m) {
+        for slot in row.iter_mut().skip(1) {
+            *slot = *next;
+            *next += 1;
+        }
+    }
+    for (i, &(v, sg)) in lits.iter().enumerate() {
+        q.push(Clause3::new2(v, -sg, s[i][1], 1));
+    }
+    for i in 1..m {
+        q.push(Clause3::new2(s[i - 1][1], -1, s[i][1], 1));
+    }
+    for i in 1..m {
+        for j in 2..=k {
+            let (v, sg) = lits[i];
+            q.push(Clause3::new3(v, -sg, s[i - 1][j - 1], -1, s[i][j], 1));
+            q.push(Clause3::new2(s[i - 1][j], -1, s[i][j], 1));
+        }
+    }
+    for i in 1..m {
+        let (v, sg) = lits[i];
+        q.push(Clause3::new2(v, -sg, s[i - 1][k], -1));
+    }
+}
+
+/// Codifica a tarefa e devolve também o número total de variáveis (com auxiliares).
+pub fn encode_with_vars(task: &ObjectTask) -> (Vec<Clause3>, usize) {
     let mut q = Vec::new();
     for &(o, c) in &task.precolored {
         q.push(unit(o, c == 1));
@@ -175,7 +223,21 @@ pub fn encode(task: &ObjectTask) -> Vec<Clause3> {
         q.push(Clause3::new2(a, 1, b, 1));
         q.push(Clause3::new2(a, -1, b, -1));
     }
-    q
+    let n = task.objects.len();
+    let mut next = n;
+    if let Some(k) = task.exactly_color1 {
+        let k = k.min(n);
+        let pos: Vec<(usize, i8)> = (0..n).map(|o| (o, 1)).collect();
+        at_most_k(&pos, k, &mut next, &mut q);
+        let neg: Vec<(usize, i8)> = pos.iter().map(|&(v, s)| (v, -s)).collect();
+        at_most_k(&neg, n - k, &mut next, &mut q);
+    }
+    (q, next)
+}
+
+/// Codifica pré-coloração, adjacência e cardinalidade.
+pub fn encode(task: &ObjectTask) -> Vec<Clause3> {
+    encode_with_vars(task).0
 }
 
 /// Renderiza a grade com fundo 0.
@@ -196,8 +258,8 @@ pub fn solve_task(task: &ObjectTask, node_cap: usize) -> ObjectOutcome {
     if n == 0 {
         return ObjectOutcome::NoCandidate { nodes: 0 };
     }
-    let base = encode(task);
-    let (r, wit, mut nodes) = Dpll::new(&base, n, node_cap).solve();
+    let (base, total_vars) = encode_with_vars(task);
+    let (r, wit, mut nodes) = Dpll::new(&base, total_vars, node_cap).solve();
     match r {
         Search::Unsat => return ObjectOutcome::NoCandidate { nodes },
         Search::Unknown => return ObjectOutcome::Unknown { nodes },
@@ -206,7 +268,7 @@ pub fn solve_task(task: &ObjectTask, node_cap: usize) -> ObjectOutcome {
     for v in 0..n {
         let mut probe = base.clone();
         probe.push(unit(v, wit[v] <= 0));
-        let (r2, _, used) = Dpll::new(&probe, n, node_cap).solve();
+        let (r2, _, used) = Dpll::new(&probe, total_vars, node_cap).solve();
         nodes += used;
         match r2 {
             Search::Sat => return ObjectOutcome::Ambiguous { solutions: 2, nodes },
@@ -341,6 +403,7 @@ pub fn generate_task(
         adjacency,
         precolored,
         hidden,
+        exactly_color1: None,
         validation,
         truth,
     }
@@ -359,6 +422,7 @@ mod tests {
             adjacency,
             precolored: pre,
             hidden: Vec::new(),
+            exactly_color1: None,
             validation: val,
             truth,
         }
@@ -487,6 +551,77 @@ mod tests {
     fn deterministico() {
         let t = generate_task(11, 5, 5, 3, 1, 1, 1);
         assert_eq!(solve_task(&t, 20_000), solve_task(&t, 20_000));
+    }
+
+    #[test]
+    fn contador_exatamente_k_e_sound() {
+        // 4 objetos livres, exatamente 2 com cor 1 ⇒ C(4,2) = 6 atribuições.
+        let mut t = task_with(
+            vec![vec![0], vec![1], vec![2], vec![3]],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            vec![1, 1, 1, 1],
+        );
+        t.exactly_color1 = Some(2);
+        let (q, n) = encode_with_vars(&t);
+        let mut count = 0;
+        for mask in 0..16u32 {
+            let mut probe = q.clone();
+            for b in 0..4 {
+                probe.push(unit(b, mask >> b & 1 == 1));
+            }
+            if Dpll::new(&probe, n, 20_000).solve().0 == Search::Sat {
+                count += 1;
+            }
+        }
+        assert_eq!(count, 6);
+    }
+
+    #[test]
+    fn contador_contradiz_precoloracao() {
+        let mut t = task_with(
+            vec![vec![0], vec![1]],
+            Vec::new(),
+            vec![(0, 1)],
+            Vec::new(),
+            vec![1, 2],
+        );
+        t.exactly_color1 = Some(0);
+        assert!(matches!(
+            solve_task(&t, 20_000),
+            ObjectOutcome::NoCandidate { .. }
+        ));
+    }
+
+    #[test]
+    fn contador_fecha_unicidade() {
+        // 2 objetos adjacentes + exatamente 1 cor 1 + objeto 0 fixo em 1 ⇒ único.
+        let mut t = task_with(
+            vec![vec![0], vec![1]],
+            vec![(0, 1)],
+            vec![(0, 1)],
+            Vec::new(),
+            vec![1, 2],
+        );
+        t.exactly_color1 = Some(1);
+        assert!(matches!(
+            solve_task(&t, 20_000),
+            ObjectOutcome::Solved { .. }
+        ));
+    }
+
+    #[test]
+    fn contador_k_fora_da_faixa_nao_panica() {
+        let mut t = task_with(
+            vec![vec![0], vec![1], vec![2]],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            vec![1, 1, 1],
+        );
+        t.exactly_color1 = Some(99);
+        assert!(solve_task(&t, 20_000).answered());
     }
 
     #[test]
