@@ -1,0 +1,49 @@
+{
+  "schema": "aether.f4_v3_maxsim/1",
+  "dataset": "data/embed_eval_set_v2.jsonl",
+  "dataset_sha256": "c422a1a00fc18c9335b437f507f8bf250f8df2a1689f3ef2f2259c7fad0f3397",
+  "protocol_sha256": "ba39e6eb92ad7ee6255f9e0cf00c31bae20ffc778f4ca0ac7851556f5a296f18",
+  "model_id": "Qwen/Qwen3-Embedding-0.6B",
+  "dim": 768,
+  "doc_max_len": 192,
+  "query_max_len": 64,
+  "candidates": {
+    "union_top": 20,
+    "mean": 34.32
+  },
+  "hit5": 0.838,
+  "misses": 23,
+  "miss_ids": [
+    "f01",
+    "f05",
+    "f06",
+    "f07",
+    "f08",
+    "f09",
+    "f10",
+    "f11",
+    "f12",
+    "f17",
+    "f21",
+    "d06",
+    "d14",
+    "d24",
+    "d43",
+    "d44",
+    "d45",
+    "d82",
+    "d95",
+    "d96",
+    "d99",
+    "d110",
+    "d111"
+  ],
+  "baselines": {
+    "dense_instr": 0.9366,
+    "ensemble_test_half": 0.9718,
+    "ceiling_union20": "140/142"
+  },
+  "gate": 0.974,
+  "verdict": "NO-GO",
+  "elapsed_s": 0.54
+}

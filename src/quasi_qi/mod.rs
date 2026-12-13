@@ -91,7 +91,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I5.2", title: "arena de indução held-out", status: Done, evidence: "arena::tests::suite_aleatoria_nunca_erra_quando_age" },
         ItemVerdict { id: "I5.3", title: "certificado 2-SAT/roof dual", status: Done, evidence: "two_sat: núcleo minimal sound + força bruta" },
         ItemVerdict { id: "I5.4", title: "arena ARC-like tipada", status: Partial, evidence: "arc.rs: binário + 3 cores one-hot → CNF → DPLL → testemunho (20 testes, 0 erro); objetos/contagem não cobertos" },
-        ItemVerdict { id: "I6.1", title: "F4 v3 com sanção 255", status: ItemStatus::NoGo, evidence: "probe v3: denso 0,9366; ensemble 0,9718 no teste (1 hit do gate); teto união top20 = 140/142" },
+        ItemVerdict { id: "I6.1", title: "F4 v3 com sanção 255", status: ItemStatus::NoGo, evidence: "probe v3: denso 0,9366; ensemble 0,9718 (1 hit); MaxSim 0,838 NO-GO; teto união 140/142" },
         ItemVerdict { id: "I6.2", title: "flip B2/A5 e M5 densa", status: Partial, evidence: "M5 denso T2 opt-in: 128 padrões, erro 0, bacia 0,00; A5 segue off (flip é HITL)" },
         ItemVerdict { id: "I7.1", title: "artefatos duráveis", status: Done, evidence: "data/aether_quasi_qi_report.json gerado pelo exemplo" },
         ItemVerdict { id: "I7.2", title: "memória do projeto", status: Done, evidence: "decisão gravada no neural-sgdb (autoridade 120)" },

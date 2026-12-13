@@ -62,6 +62,10 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   treino e reportados no teste; melhor **0,9718** (dense_instr 0,8 + BM25 0,2),
   **1 hit** abaixo do gate 0,974; baselines no teste: denso 0,9437, BM25 0,8732,
   RRF 0,9014. Artefato `data/aether_f4_v3_ensemble.json`.
+- **MaxSim (F4 v3)** (`tools/f4_v3_maxsim.py`): late interaction sobre os
+  estados de token do Qwen3 na união top20; **0,8380** de hit@5 (23 misses) →
+  **NO-GO**, abaixo do denso pooled (0,9366) e do ensemble (0,9718). Artefato
+  `data/aether_f4_v3_maxsim.json`.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall
