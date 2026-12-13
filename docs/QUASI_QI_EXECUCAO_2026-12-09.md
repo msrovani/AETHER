@@ -28,7 +28,7 @@ organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N �
 | **Oráculo em lote** independência do lote | **true** | partícula k igual com 1 ou 8 | **GO** |
 | **F4 v3** | **bloqueada** | sanção 255 | **HITL** |
 
-**Itens do plano:** 21 `done`, 4 `partial`, 2 `no_go`, 0 `blocked` (27 no total).
+**Itens do plano:** 21 `done`, 3 `partial`, 3 `no_go`, 0 `blocked` (27 no total).
 
 O `NO-GO` é um resultado registrado, não um esconderijo: a biblioteca de macros medida
 custou mais bits do que as leis planas que substitui (1 uso verificado contra 6 definições).
@@ -68,7 +68,7 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `a75ab196…6eaf` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `f61e5fa0…3a9a` | `cargo run --example quasi_qi_run` |
 | `data/aether_e3_external_v2.json` | `53af281a…7e15` | `python tools/f4_v3_selfmodel_v2.py --protocol-sha <sha>` |
 | `data/aether_e3_external.json` | `e55cb36e…8a32` | `python tools/f4_v3_selfmodel.py --protocol-sha <sha>` |
 | `data/aether_e2_external.json` | `96da2217…bf9f` | `cargo run --release --example dimacs_transfer -- target` |
@@ -422,9 +422,9 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 - **196 testes** em `src/quasi_qi/`; **530/530** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
-- Resumo dos 27 itens: **21 done · 4 partial · 2 no_go · 0 blocked**.
+- Resumo dos 27 itens: **21 done · 3 partial · 3 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `08a6f9621b1247e87e9f5e2fad060befa577d008655349055b2cbc406e277516`.
+  SHA-256 `f61e5fa0d084be3c27848e7b5b792e27d4f2ddff1dc8b261da84d0c87ace3a9a`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -1150,3 +1150,23 @@ Leitura: a biblioteca agora é sound, minimal e aceita pelo MDL. Mas o invariant
 além da propagação de unidades das próprias cláusulas (224 → 224): o GO de I3.2 (redução de
 profundidade de busca ≥30% contra yoked) continua **não cumprido**. O item sai de **NO-GO para
 `partial`**, com a parte de descrição resolvida e a de busca reprovada.
+
+### 11.33 Doador em escala e temperamento espectral (I5.0)
+
+Duas medições, ambas com protocolo registrado antes:
+
+**a) 5.000 pares PAWS (2.500 held-out), Qwen3-Embedding-0.6B 768d:**
+
+| | AUC | IC95 |
+|---|---:|---|
+| raw | 0,6892 | [0,6674; 0,7097] |
+| ZCA | 0,6866 | [0,6653; 0,7071] |
+| baseline do doador | 0,6909 | **dentro** do IC do ZCA |
+
+**b) SpecTemp (`Λ^{−α}`) + métricas** (1.000 pares; α e métrica escolhidos no **treino** entre 15
+pontos): melhor ponto α=0, Canberra → teste **0,7075**, IC [0,6604; 0,7547], baseline **dentro**.
+
+Leitura: não há separação do baseline. O 0,705 de 1.000 pares não se sustentou em 2.500; o ZCA não
+melhora; o temperamento espectral também não. **I5.0 vira NO-GO** para a alegação do mapa
+semântico do doador. O próximo passo, se houver, é um embedding melhor (outro doador ou treino),
+não mais pós-processamento.

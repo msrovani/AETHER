@@ -1,0 +1,194 @@
+{
+  "schema": "aether.f4_v3_spectral/1",
+  "protocol_sha256": "b8d9c0332d425c79b92a61be34a532964d3d3409185fe716d8b307714859c32a",
+  "model_id": "Qwen/Qwen3-Embedding-0.6B",
+  "dim": 768,
+  "pairs": {
+    "n": 1000,
+    "train": 500,
+    "eval": 500
+  },
+  "reference_texts": 1478,
+  "selection": "melhor AUC de TREINO entre 15 pontos; teste reportado uma vez",
+  "best": {
+    "alpha": 0.0,
+    "metric": "canberra",
+    "train_auc": 0.6994,
+    "test_auc": 0.7075,
+    "ci95": [
+      0.6604,
+      0.7547
+    ],
+    "baseline_inside_ci": true
+  },
+  "points": [
+    {
+      "alpha": 0.0,
+      "metric": "cos",
+      "train_auc": 0.6976,
+      "test_auc": 0.7053,
+      "ci95": [
+        0.6593,
+        0.7528
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 0.0,
+      "metric": "l1",
+      "train_auc": 0.6985,
+      "test_auc": 0.7058,
+      "ci95": [
+        0.66,
+        0.7531
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 0.0,
+      "metric": "canberra",
+      "train_auc": 0.6994,
+      "test_auc": 0.7075,
+      "ci95": [
+        0.6604,
+        0.7547
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 0.25,
+      "metric": "cos",
+      "train_auc": 0.6952,
+      "test_auc": 0.6994,
+      "ci95": [
+        0.6553,
+        0.747
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 0.25,
+      "metric": "l1",
+      "train_auc": 0.6961,
+      "test_auc": 0.6995,
+      "ci95": [
+        0.6554,
+        0.7478
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 0.25,
+      "metric": "canberra",
+      "train_auc": 0.6919,
+      "test_auc": 0.7034,
+      "ci95": [
+        0.6596,
+        0.7511
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 0.5,
+      "metric": "cos",
+      "train_auc": 0.6941,
+      "test_auc": 0.6928,
+      "ci95": [
+        0.6501,
+        0.7401
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 0.5,
+      "metric": "l1",
+      "train_auc": 0.6938,
+      "test_auc": 0.6933,
+      "ci95": [
+        0.6507,
+        0.7409
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 0.5,
+      "metric": "canberra",
+      "train_auc": 0.6894,
+      "test_auc": 0.697,
+      "ci95": [
+        0.6514,
+        0.7432
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 0.75,
+      "metric": "cos",
+      "train_auc": 0.6927,
+      "test_auc": 0.6884,
+      "ci95": [
+        0.6449,
+        0.7349
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 0.75,
+      "metric": "l1",
+      "train_auc": 0.693,
+      "test_auc": 0.6883,
+      "ci95": [
+        0.6446,
+        0.7357
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 0.75,
+      "metric": "canberra",
+      "train_auc": 0.6886,
+      "test_auc": 0.6891,
+      "ci95": [
+        0.6427,
+        0.736
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 1.0,
+      "metric": "cos",
+      "train_auc": 0.693,
+      "test_auc": 0.6837,
+      "ci95": [
+        0.6389,
+        0.7292
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 1.0,
+      "metric": "l1",
+      "train_auc": 0.6928,
+      "test_auc": 0.6843,
+      "ci95": [
+        0.6397,
+        0.7295
+      ],
+      "baseline_inside_ci": true
+    },
+    {
+      "alpha": 1.0,
+      "metric": "canberra",
+      "train_auc": 0.6902,
+      "test_auc": 0.6841,
+      "ci95": [
+        0.6385,
+        0.7299
+      ],
+      "baseline_inside_ci": true
+    }
+  ],
+  "baseline": 0.6909,
+  "gate": 0.73,
+  "verdict": "NO-GO"
+}

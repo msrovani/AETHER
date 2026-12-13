@@ -121,6 +121,9 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   da arena; 4 testes de aplicação e indução.
 - **I2.4 fechado como NO-GO**: a verificação do monitor usa a mesma ordem macro
   do gate de τ; sem fórmula de destino não há prova de transferência.
+- **Doador em escala e SpecTemp (I5.0)**: 5.000 pares PAWS → raw **0,6892**,
+  ZCA **0,6866** (IC cobre 0,6909); SpecTemp/Canberra no melhor ponto de treino
+  → teste 0,7075 (IC cobre). Sem separação do baseline: I5.0 vira **NO-GO**.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall
