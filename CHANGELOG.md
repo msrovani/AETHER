@@ -73,6 +73,12 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   instâncias externas, três braços; cauda **11,12** (lei) vs **22,80** (sem) vs
   **12,16** (yoked), 0 inversões → **GO** (−51,2%). Primeira validação externa do
   instrumento E1; artefato `data/aether_e1_external.json`.
+- **E2 externo com varredura de suporte** (`examples/dimacs_transfer.rs` +
+  `measure_transfer_with_support`): 20 A, B isomórfico e controle de 20
+  distintas. Suporte 0,9 (default) = 0 leis/0%; 0,5 = 12 leis/**51,2%**;
+  0,0 = 40 leis/**54,7%**; **0 falso-act** em todos. O filtro 0,9 é o bloqueio
+  externo; o default não foi alterado (decisão separada). Artefato
+  `data/aether_e2_external.json`.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall

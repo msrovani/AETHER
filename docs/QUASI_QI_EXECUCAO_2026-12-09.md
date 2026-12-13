@@ -68,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `afafa43f…b33e` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `0992824d…56b1` | `cargo run --example quasi_qi_run` |
+| `data/aether_e2_external.json` | `96da2217…bf9f` | `cargo run --release --example dimacs_transfer -- target` |
 | `data/aether_e1_external.json` | `55bb2cff…65d4` | `cargo run --release --example dimacs_curriculum -- target` |
 | `data/aether_f4_v3_rerank.json` | `0b57d0bd…5471` | `python tools/f4_v3_rerank.py --protocol-sha <sha>` |
 | `data/aether_f4_v3_maxsim.json` | `dff6d373…c362` | `python tools/f4_v3_maxsim.py --protocol-sha <sha>` |
@@ -421,7 +422,7 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 4 partial · 2 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `afafa43f618926906b949b290873c4422db5a11e33b93aa0841e29fb542ab33e`.
+  SHA-256 `0992824da8de5ad1ca7d0e942e1a137d381a43275f47a826b8c5edafe96d56b1`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -893,3 +894,22 @@ Leitura: o E1, que era proxy em família plantada, **passa em instâncias extern
 yoked. É a primeira validação externa de que a biblioteca de leis comprime busca de verdade.
 Artefato: `data/aether_e1_external.json` (run `59c33fe6…`, SHA-256 `55bb2cff…65d4`), com o
 manifesto SHA-256 dos 100 arquivos usado.
+
+### 11.22 E2 externo com varredura de suporte (T1)
+
+`examples/dimacs_transfer.rs`: 20 instâncias A, B isomórfico por permutação conhecida e controle
+de 20 instâncias distintas. `measure_transfer_with_support` expõe o piso de suporte; a soundness
+continua na verificação por instância.
+
+| Suporte | Leis | Redução | Falso-act | Veredito |
+|---:|---:|---:|---:|---|
+| **0,9** (default) | 0 | 0,0% | 0 | **NO-GO** |
+| **0,5** | 12 | **51,2%** | 0 | **GO** |
+| **0,0** | 40 | **54,7%** | 0 | **GO** |
+
+Controle: mapa não encontrado, 0 falso-act → **OK**.
+
+Leitura: o filtro de suporte 0,9 é o bloqueio do E2 em instâncias externas heterogêneas; com 0,5 a
+transferência comprime mais da metade da busca sem nenhum falso-act, porque a poda é verificada
+por instância. O default **não** foi alterado: mudá-lo é decisão separada. Artefato:
+`data/aether_e2_external.json` (run `718de2e6…`, SHA-256 `96da2217…bf9f`).

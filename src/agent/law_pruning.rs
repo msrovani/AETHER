@@ -589,12 +589,28 @@ pub fn measure_transfer(
     node_cap: usize,
     truth: Option<&[usize]>,
 ) -> TransferReport {
+    measure_transfer_with_support(a, b, n, train, node_cap, truth, LAW_SUPPORT_MIN)
+}
+
+/// Como [`measure_transfer`], com o piso de suporte explícito.
+///
+/// O suporte é heurística de durabilidade; a soundness da poda continua vindo
+/// da verificação por instância (`F ∧ ¬lei` UNSAT) e de [`LawCandidate::accept`].
+pub fn measure_transfer_with_support(
+    a: &[Vec<Clause3>],
+    b: &[Vec<Clause3>],
+    n: usize,
+    train: usize,
+    node_cap: usize,
+    truth: Option<&[usize]>,
+    min_support: f64,
+) -> TransferReport {
     let mut lib = LawLibrary::new();
     let train = train.min(a.len());
     for q in &a[..train] {
         lib.observe(q, n, node_cap);
     }
-    lib.retain_supported(train as u32, LAW_SUPPORT_MIN);
+    lib.retain_supported(train as u32, min_support);
     let mut rep = TransferReport {
         laws: lib.len(),
         ..Default::default()
