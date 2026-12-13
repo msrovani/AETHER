@@ -69,10 +69,11 @@ fn gate_inferencia_transplante_e_abstencao() {
         ("água", "é", "H2O"),
     ] {
         let outcome = agent.ask_fact(subject, relation);
+        // Uma única cadeia FHRR vale 120 → Propose; Act exige 128 corroborado.
         assert_eq!(
             outcome.action,
-            Action::Act,
-            "{}|{} não agiu: {:?}",
+            Action::Propose,
+            "{}|{} não propôs: {:?}",
             subject,
             relation,
             outcome.coherence.rationale
@@ -146,7 +147,8 @@ fn gate_autoaprendizado_com_feedback() {
     };
     agent.learn(&before, &feedback);
     let after = agent.ask_fact("Itália", "capital");
-    assert_eq!(after.action, Action::Act);
+    // O aprendizado continua em uma cadeia só: 120 → Propose.
+    assert_eq!(after.action, Action::Propose);
     assert_eq!(after.answer.unwrap().value, "Roma");
     assert_eq!(agent.metrics().correct, 1);
     let _ = std::fs::remove_file(&path);
@@ -222,7 +224,7 @@ fn gate_memoriza_fatos_do_projeto() {
         ("neural-sgdb", "respeita", "escopo"),
     ] {
         let outcome = agent.ask_fact(subject, relation);
-        assert_eq!(outcome.action, Action::Act, "{subject}|{relation}");
+        assert_eq!(outcome.action, Action::Propose, "{subject}|{relation}");
         assert_eq!(
             outcome.answer.expect("resposta").value,
             expected,
@@ -262,4 +264,5 @@ fn gate_contradicao_nao_vira_ato() {
     assert_eq!(result.action, Action::Abstain);
     assert!(result.answer.is_none());
     assert_eq!(result.contradictions, 1);
+    assert_eq!(result.contested_groups, 1);
 }

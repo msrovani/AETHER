@@ -35,6 +35,8 @@ pub struct CoherenceResult {
     pub claims: Vec<Claim>,
     /// Contradições sem vencedor.
     pub contradictions: usize,
+    /// Grupos contestados (inclui os resolvidos por dominância de autoridade).
+    pub contested_groups: usize,
     /// Detalhe das contradições.
     pub contradiction_details: Vec<Contradiction>,
     /// Suporte da resposta principal (`0..=1`).
@@ -56,6 +58,7 @@ impl Default for CoherenceResult {
         Self {
             claims: Vec::new(),
             contradictions: 0,
+            contested_groups: 0,
             contradiction_details: Vec::new(),
             support: 0.0,
             consensus: 0.0,
@@ -74,6 +77,8 @@ pub struct CoherenceEngine {
     pub gap_min: f64,
     /// Autoridade a partir da qual a fonte é "confiável" (HITL/consenso).
     pub authority_split: u8,
+    /// Grupos acumulados do turno corrente (UC-03; só `merge_step` usa).
+    groups: Vec<((String, String), Vec<Claim>)>,
 }
 
 impl Default for CoherenceEngine {
@@ -81,6 +86,7 @@ impl Default for CoherenceEngine {
         Self {
             gap_min: 0.50,
             authority_split: 128,
+            groups: Vec::new(),
         }
     }
 }
@@ -95,31 +101,33 @@ impl CoherenceEngine {
         self
     }
 
-    /// Funde as saídas dos especialistas.
+    /// Zera o estado incremental do turno (UC-03).
+    pub fn begin_turn(&mut self) {
+        self.groups.clear();
+    }
+
+    /// Funde as saídas dos especialistas (caminho sem estado).
     pub fn merge(&self, outputs: &[ExpertOutput]) -> CoherenceResult {
-        let claims: Vec<Claim> = outputs
-            .iter()
-            .flat_map(|o| o.claims.iter().cloned())
-            .collect();
-        if claims.is_empty() {
+        let mut groups: Vec<((String, String), Vec<Claim>)> = Vec::new();
+        group_claims(&mut groups, outputs);
+        self.decide_groups(&groups)
+    }
+
+    /// Versão incremental (UC-03): acumula apenas as saídas novas e decide
+    /// sobre os grupos já formados. Mesmo resultado de `merge` sobre a
+    /// concatenação, sem reagrupar nem reclonar o que já entrou.
+    pub fn merge_step(&mut self, new_outputs: &[ExpertOutput]) -> CoherenceResult {
+        group_claims(&mut self.groups, new_outputs);
+        self.decide_groups(&self.groups)
+    }
+
+    /// Decide sobre grupos já formados (núcleo comum de `merge`/`merge_step`).
+    fn decide_groups(&self, groups: &[((String, String), Vec<Claim>)]) -> CoherenceResult {
+        if groups.is_empty() {
             return CoherenceResult {
                 rationale: "nenhum especialista produziu claim".to_string(),
                 ..CoherenceResult::default()
             };
-        }
-
-        // Agrupa por (sujeito, relação); memória textual e detalhes não
-        // participam do confronto de valores.
-        let mut groups: Vec<((String, String), Vec<Claim>)> = Vec::new();
-        for claim in claims {
-            if claim.subject.trim().is_empty() || claim.relation.trim().is_empty() {
-                continue;
-            }
-            let key = claim.group();
-            match groups.iter_mut().find(|(k, _)| *k == key) {
-                Some((_, list)) => list.push(claim),
-                None => groups.push((key, vec![claim])),
-            }
         }
 
         let mut winners: Vec<Claim> = Vec::new();
@@ -127,12 +135,13 @@ impl CoherenceEngine {
         let mut total_sources = 0usize;
         let mut agreeing_sources = 0usize;
         let mut contested = false;
+        let mut contested_groups = 0usize;
 
         for (_, list) in groups {
             total_sources += list.len();
             // Agrupa valores distintos, mantendo a melhor claim de cada.
             let mut values: Vec<Claim> = Vec::new();
-            for claim in &list {
+            for claim in list {
                 match values.iter_mut().find(|c| c.same_value(claim)) {
                     Some(best) => {
                         if claim.confidence > best.confidence
@@ -153,6 +162,7 @@ impl CoherenceEngine {
             // Conflito: a fonte com autoridade dominante vence, mas a ação
             // vira `Cite` (não se age com evidência contestada).
             contested = true;
+            contested_groups += 1;
             values.sort_by_key(|claim| std::cmp::Reverse(claim.authority));
             let top = values[0].authority;
             let second = values.get(1).map_or(0, |c| c.authority);
@@ -174,9 +184,14 @@ impl CoherenceEngine {
         }
 
         if winners.is_empty() {
-            let support = outputs.iter().map(|o| o.confidence).fold(0.0f32, f32::max);
+            let support = groups
+                .iter()
+                .flat_map(|(_, list)| list.iter())
+                .map(|c| c.confidence)
+                .fold(0.0f32, f32::max);
             return CoherenceResult {
                 contradictions: details.len(),
+                contested_groups,
                 contradiction_details: details,
                 support,
                 action: Action::Abstain,
@@ -231,6 +246,7 @@ impl CoherenceEngine {
         CoherenceResult {
             claims: winners,
             contradictions: details.len(),
+            contested_groups,
             contradiction_details: details,
             support,
             consensus,
@@ -242,6 +258,20 @@ impl CoherenceEngine {
                 Some(winner)
             },
             rationale,
+        }
+    }
+}
+
+/// Agrupa claims por `(sujeito, relação)`, preservando a ordem de chegada.
+fn group_claims(groups: &mut Vec<((String, String), Vec<Claim>)>, outputs: &[ExpertOutput]) {
+    for claim in outputs.iter().flat_map(|o| o.claims.iter()) {
+        if claim.subject.trim().is_empty() || claim.relation.trim().is_empty() {
+            continue;
+        }
+        let key = claim.group();
+        match groups.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, list)) => list.push(claim.clone()),
+            None => groups.push((key, vec![claim.clone()])),
         }
     }
 }
@@ -292,6 +322,10 @@ mod tests {
         ]);
         assert_eq!(result.action, Action::Cite);
         assert_eq!(result.answer.unwrap().value, "Brasília");
+        // Conflito dominado: cita, mas a telemetria de contradição não o conta
+        // como "sem vencedor" (é exatamente o buraco que contested_groups cobre).
+        assert_eq!(result.contradictions, 0);
+        assert_eq!(result.contested_groups, 1);
     }
 
     #[test]
@@ -311,5 +345,26 @@ mod tests {
         let engine = CoherenceEngine::default();
         let result = engine.merge(&[ExpertOutput::empty(ExpertId::Phase, "vazio")]);
         assert_eq!(result.action, Action::Abstain);
+    }
+
+    #[test]
+    fn merge_incremental_equivale_ao_merge_completo() {
+        let a = output("Brasília", 0.95, 255, ExpertId::Transplant);
+        let b = output("Rio", 0.9, 200, ExpertId::Logic);
+        let c = output("Brasília", 0.8, 200, ExpertId::Memory);
+        let full = CoherenceEngine::default().merge(&[a.clone(), b.clone(), c.clone()]);
+
+        let mut inc = CoherenceEngine::default();
+        inc.begin_turn();
+        let _ = inc.merge_step(&[a]);
+        let _ = inc.merge_step(&[b]);
+        let step = inc.merge_step(&[c]);
+
+        assert_eq!(step.action, full.action);
+        assert_eq!(step.authority, full.authority);
+        assert_eq!(step.contradictions, full.contradictions);
+        assert_eq!(step.contested_groups, full.contested_groups);
+        assert!((step.support - full.support).abs() < 1e-6);
+        assert_eq!(step.answer.map(|c| c.value), full.answer.map(|c| c.value));
     }
 }

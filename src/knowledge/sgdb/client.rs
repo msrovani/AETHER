@@ -14,6 +14,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::core::authority::Authority;
 use crate::core::certificate::{Evidence, EvidenceSource};
 use crate::core::knowledge_bridge_f1::{DraftRecord, ScopeId};
 use crate::json::Json;
@@ -299,11 +300,16 @@ impl TextHit {
                 .and_then(|v| v.as_f64())
                 .or_else(|| json.get("relevance").and_then(|v| v.as_f64()))
                 .unwrap_or(1.0) as f32,
-            authority: json
-                .get("authority")
-                .and_then(|v| v.as_u64())
-                .map(|v| v.min(255) as u8)
-                .unwrap_or(0),
+            // Texto vindo do banco não confere autoridade: teto 120, como no
+            // documento de fase (`PhaseDoc::from_json`). Sem isso um hit com
+            // `authority:255` entraria na matriz 2D como garantia social.
+            authority: Authority::from_untrusted_text(
+                json.get("authority")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0)
+                    .min(255) as u8,
+            )
+            .raw(),
         })
     }
 }
@@ -926,7 +932,10 @@ mod tests {
         let hits = client.recall_text(scope, "gate", 8).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].text, "o gate F4 roda no CI");
-        assert_eq!(hits[0].authority, 255);
+        // O banco pode devolver 255, mas texto de memória é dado não confiável:
+        // a leitura capa no teto aprendido (120), como o documento de fase.
+        assert_eq!(hits[0].authority, Authority::from_untrusted_text(255).raw());
+        assert_eq!(hits[0].authority, 120);
         assert!(!hits[0].is_phase);
     }
 }

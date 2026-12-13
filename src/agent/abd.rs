@@ -111,6 +111,11 @@ pub struct AbdSession {
     max_probes: u64,
     authority_cap: u8,
     unresolved_streak: u32,
+    /// Orçamento de sondas do turno (UD-04): estado da sessão, não `static`
+    /// global. `reset_turn` devolve o orçamento cheio sem interferir em outra
+    /// sessão concorrente.
+    budget: u64,
+    used: u64,
 }
 
 impl Default for AbdSession {
@@ -133,7 +138,39 @@ impl AbdSession {
             max_probes: max_probes.max(1),
             authority_cap: authority_cap.min(ABD_PROBE_AUTH_CAP),
             unresolved_streak: 0,
+            budget: epistemic_budget::TOOL_PROBE_BUDGET_DEFAULT,
+            used: 0,
         }
+    }
+
+    /// Orçamento corrente do turno.
+    pub fn budget(&self) -> u64 {
+        self.budget
+    }
+
+    /// Sondas consumidas neste turno.
+    pub fn used(&self) -> u64 {
+        self.used
+    }
+
+    /// Orçamento restante.
+    pub fn remaining(&self) -> u64 {
+        self.budget.saturating_sub(self.used)
+    }
+
+    /// Define o orçamento do turno (zera o consumo).
+    pub fn set_budget(&mut self, n: u64) {
+        self.budget = n.min(10_000);
+        self.used = 0;
+    }
+
+    /// Consome uma sonda; `false` quando o orçamento do turno esgotou.
+    fn try_probe(&mut self) -> bool {
+        if self.used >= self.budget {
+            return false;
+        }
+        self.used += 1;
+        true
     }
 
     /// Turnos consecutivos terminados sem resolução.
@@ -157,10 +194,11 @@ impl AbdSession {
         self.authority_cap
     }
 
-    /// Reinicia o turno (a contabilidade de orçamento é externa e global).
+    /// Reinicia o turno: zera o coalescing, o teto de sondas e o orçamento.
     pub fn reset_turn(&mut self) {
         self.seen.clear();
         self.probes = 0;
+        self.used = 0;
     }
 
     /// Investiga a dúvida com **uma** sonda, se os limites permitirem.
@@ -178,7 +216,7 @@ impl AbdSession {
             self.unresolved_streak = self.unresolved_streak.saturating_add(1);
             return AbdDecision::Abstain(AbdReason::Coalesced);
         }
-        if self.probes >= self.max_probes || !epistemic_budget::try_probe() {
+        if self.probes >= self.max_probes || !self.try_probe() {
             return AbdDecision::Abstain(AbdReason::BudgetExhausted);
         }
         self.probes += 1;
@@ -285,8 +323,8 @@ mod tests {
 
     #[test]
     fn coalescing_bloqueia_o_mesmo_pedido() {
-        epistemic_budget::set_budget(4);
         let mut session = AbdSession::new();
+        session.set_budget(4);
         let req = ProbeRequest::new("Brasil", "capital");
         let first = session.investigate(&req, |_| None);
         assert_eq!(first, AbdDecision::Abstain(AbdReason::ProbeFailed));
@@ -295,5 +333,25 @@ mod tests {
         });
         assert_eq!(second, AbdDecision::Abstain(AbdReason::Coalesced));
         assert_eq!(session.probes(), 1);
+    }
+
+    #[test]
+    fn orcamento_e_por_sessao_e_reseta_no_turno() {
+        let mut a = AbdSession::with_limits(100, ABD_PROBE_AUTH_CAP);
+        a.set_budget(16);
+        for i in 0..16 {
+            assert!(a.try_probe(), "sonda {i} deveria caber");
+        }
+        assert!(!a.try_probe(), "a 17ª sonda tem de ser recusada");
+        assert_eq!(a.used(), 16);
+        // Novo turno: orçamento cheio de novo.
+        a.reset_turn();
+        assert_eq!(a.used(), 0);
+        assert!(a.try_probe());
+        // Outra sessão não herda o consumo da primeira.
+        let mut b = AbdSession::with_limits(100, ABD_PROBE_AUTH_CAP);
+        b.set_budget(16);
+        assert_eq!(b.used(), 0);
+        assert_eq!(b.remaining(), 16);
     }
 }

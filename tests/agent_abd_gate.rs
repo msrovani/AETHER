@@ -15,7 +15,6 @@
 
 #![cfg(feature = "agent")]
 
-use aether_engine::agent::epistemic_budget;
 use aether_engine::agent::tool::{
     AUTHORITY_CORROBORATED, AUTHORITY_HITL, AUTHORITY_QUARANTINE, AUTHORITY_VERIFIED,
 };
@@ -51,15 +50,14 @@ fn f1_g_abd_gate() {
     assert!(abstains, "baseline: o self-field deveria abster");
     lines.push("\"baseline_abstains\":true".into());
 
-    epistemic_budget::set_budget(0);
     let mut blind = AbdSession::new();
+    blind.set_budget(0);
     let req = ProbeRequest::new("Brasil", "capital");
     let blocked = blind.investigate(&req, |_| panic!("sonda nao pode rodar sem orcamento"));
     assert_eq!(blocked, AbdDecision::Abstain(AbdReason::BudgetExhausted));
     assert_eq!(blind.probes(), 0, "sem orcamento nao conta sonda");
     lines.push("\"budget_zero_abstains\":true".into());
 
-    epistemic_budget::set_budget(epistemic_budget::TOOL_PROBE_BUDGET_DEFAULT);
     let mut session = AbdSession::new();
     let decision = session.investigate(&req, |r| {
         Some(abd::observed_claim(
@@ -98,8 +96,8 @@ fn f1_g_abd_gate() {
     lines.push("\"case1\":\"verde\"".into());
 
     // ---------------------------------------------------------------- caso 2
-    epistemic_budget::set_budget(0);
     let mut empty = AbdSession::new();
+    empty.set_budget(0);
     let req2 = ProbeRequest::new("AETHER", "proibe");
     assert_eq!(
         empty.investigate(&req2, |_| panic!("sem orcamento")),
@@ -107,7 +105,7 @@ fn f1_g_abd_gate() {
     );
     assert_eq!(empty.probes(), 0, "abstencao sem loop: nenhuma sonda");
     // Reabrir o orçamento não deixa resíduo: o pedido nunca foi sondado.
-    epistemic_budget::set_budget(1);
+    empty.set_budget(1);
     let after = empty.investigate(&req2, |_| {
         Some(abd::observed_claim("AETHER", "proibe", "nada", 0.4))
     });

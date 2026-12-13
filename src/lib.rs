@@ -15,7 +15,15 @@
 
 // `deny(unsafe_code)` (e não `forbid`): o macro `s!` do ndarray traz um
 // `#[allow(unsafe_code)]` interno que um `forbid` na raiz do crate anularia.
-// Nosso código não contém nenhum bloco `unsafe`.
+// Exceções auditadas, cada uma com `#![allow(unsafe_code)]` no próprio módulo:
+//   * core/spsc_ring.rs       — UnsafeCell/MaybeUninit do anel SPSC (ponte F1/T0);
+//   * core/silicon_entropy.rs — `_rdtsc` em read_cycle_counter (entropia de HW
+//                               consumida por noise/bam_phase);
+//   * core/core_topology.rs   — FFI de afinidade/topologia (plataforma);
+//   * core/gpu/mod.rs         — wgpu, feature `gpu` (opcional, fora do T0);
+//   * core/sindy_jit.rs       — JIT Cranelift, feature `jit` (T2);
+//   * transducer_host.rs      — FFI de QPC/GetSystemTimes (plataforma).
+// Nenhum outro módulo contém `unsafe`.
 #![deny(unsafe_code)]
 #![deny(rust_2018_idioms)]
 #![warn(missing_debug_implementations)]

@@ -27,6 +27,7 @@ use crate::json::Json;
 use crate::knowledge::sgdb::{open, SgdbClient, SgdbConfig, TextHit, Transport};
 use crate::phase_memory::ComplexPhaseMemory;
 
+use super::provenance::{corroborate, Witness};
 use super::{AgentConfig, Claim, ExpertId, ExpertOutput, Feedback, Task, TaskFeatures};
 
 /// Contrato de um especialista.
@@ -195,7 +196,7 @@ impl TransplantExpert {
         })
     }
 
-    fn query(&mut self, subject: &str, relation: &str) -> Option<(String, f32, f32)> {
+    fn query(&mut self, subject: &str, relation: &str) -> Option<(String, f32, f32, usize)> {
         let entity = self.symbols.get(subject)?;
         let rel = self.symbols.get(relation)?;
         // Zero-alloc: máscara e workspace são reusados; a evidência mínima
@@ -217,7 +218,7 @@ impl TransplantExpert {
             .copied()
             .unwrap_or(hit.similarity)
             .clamp(0.0, 1.0);
-        Some((value, confidence, hit.margin))
+        Some((value, confidence, hit.margin, hit.fact_index))
     }
 }
 
@@ -246,15 +247,20 @@ impl Expert for TransplantExpert {
             return ExpertOutput::empty(self.id(), "tarefa não relacional");
         };
         match self.query(subject, relation) {
-            Some((value, confidence, margin)) => {
+            Some((value, confidence, margin, fact_index)) => {
+                // Uma consulta FHRR é UMA cadeia de proveniência. `128` exige
+                // >= 2 cadeias independentes (provenance::MIN_INDEPENDENT_CHAINS);
+                // sem segunda fonte o teto é `120` (Propose, nunca Act).
+                let witness = Witness::inference(self.id(), fact_index as u64, subject, relation);
+                let authority = corroborate(super::LEARN_AUTH_CAP, &[witness]).authority;
                 let claim = Claim::new(
                     subject.clone(),
                     relation.clone(),
                     value,
                     confidence,
-                    // Transplantado = confiável (128), não "verificado" (200):
+                    // Transplantado = confiável (≤120), não "verificado" (200):
                     // verificação exige evidência local/HITL.
-                    super::tool::AUTHORITY_CORROBORATED,
+                    authority,
                     self.id(),
                     Provenance::Transplanted,
                 );
@@ -291,7 +297,15 @@ impl Expert for TransplantExpert {
         let Task::Fact { subject, relation } = task else {
             return;
         };
-        if !expected.value.trim().is_empty() && expected.same_value(expected) {
+        // O fato esperado só entra no slot que ele de fato descreve: sem esta
+        // checagem `same_value(expected)` era tautologia e qualquer feedback
+        // injetava um valor estranho em (subject, relation).
+        let same_slot = expected.subject.trim().eq_ignore_ascii_case(subject.trim())
+            && expected
+                .relation
+                .trim()
+                .eq_ignore_ascii_case(relation.trim());
+        if !expected.value.trim().is_empty() && same_slot {
             let entity = symbol(&mut self.symbols, subject, self.dim);
             let rel = symbol(&mut self.symbols, relation, self.dim);
             let val = symbol(&mut self.symbols, &expected.value, self.dim);
@@ -527,11 +541,28 @@ impl Expert for LogicExpert {
 struct SolverExpert {
     n_max: usize,
     steps: usize,
+    /// Workspace reutilizado enquanto `n`/`steps` não mudam (UB-03).
+    cache: Option<SolverWorkspace>,
+}
+
+/// Buffers por instância do solver (UB-03/UC-01), reusados entre requests.
+struct SolverWorkspace {
+    n: usize,
+    solver: ThermodynamicIsingSolver,
+    out: RelaxOutcome,
+    j3: Array3<f64>,
+    h2: Array2<f64>,
+    state: Vec<i8>,
+    gap_scratch: Vec<f64>,
 }
 
 impl SolverExpert {
     fn new(n_max: usize, steps: usize) -> Self {
-        Self { n_max, steps }
+        Self {
+            n_max,
+            steps,
+            cache: None,
+        }
     }
 }
 impl Expert for SolverExpert {
@@ -557,18 +588,51 @@ impl Expert for SolverExpert {
                 format!("instância inválida (n={n}, J={}, h={})", j.len(), h.len()),
             );
         }
-        let j3 = Array3::from_shape_fn((1, *n, *n), |(_, i, k)| j[i * n + k]);
-        let h2 = Array2::from_shape_fn((1, *n), |(_, i)| h[i]);
-        let landscape = IsingLandscape::new(j3.view(), h2.view());
-        let mut solver = ThermodynamicIsingSolver::new(1, *n, self.steps, 0.05);
-        let mut out = RelaxOutcome::with_capacity(1, *n, self.steps);
-        if let Err(e) = solver.relax_into(landscape, &mut out) {
-            return ExpertOutput::empty(self.id(), e.to_string());
+        let steps = self.steps;
+        // UB-03: solver/outcome/matrizes são reusados enquanto `n` não muda.
+        let cache = match &mut self.cache {
+            Some(ws) if ws.n == *n => ws,
+            slot => {
+                *slot = Some(SolverWorkspace {
+                    n: *n,
+                    solver: ThermodynamicIsingSolver::new(1, *n, steps, 0.05),
+                    out: RelaxOutcome::with_capacity(1, *n, steps),
+                    j3: Array3::zeros((1, *n, *n)),
+                    h2: Array2::zeros((1, *n)),
+                    state: vec![0i8; *n],
+                    gap_scratch: vec![0.0f64; *n],
+                });
+                slot.as_mut().expect("acima")
+            }
+        };
+        cache
+            .j3
+            .as_slice_mut()
+            .expect("j3 C-contíguo")
+            .copy_from_slice(j);
+        cache
+            .h2
+            .as_slice_mut()
+            .expect("h2 C-contíguo")
+            .copy_from_slice(h);
+        // Determinismo entre requests: o workspace é reusado, mas o estado
+        // contínuo (x/y e RNG) tem de voltar à semente padrão.
+        cache.solver.reset_default();
+        if let Err(e) = cache.solver.relax_into(
+            IsingLandscape::new(cache.j3.view(), cache.h2.view()),
+            &mut cache.out,
+        ) {
+            return ExpertOutput::empty(ExpertId::Solver, e.to_string());
         }
-        let state: Vec<i8> = out.states.row(0).to_vec();
-        let energy = certificate::energy(j, h, *n, &state);
-        let gap = certificate::local_gap(j, h, *n, &state);
-        let value: String = state
+        for (dst, src) in cache.state.iter_mut().zip(cache.out.states.row(0).iter()) {
+            *dst = *src;
+        }
+        // UC-01: `best_energy[0]` já é H(states) (RelaxOutcome) — não recalcular
+        // O(N²). O gap usa o mesmo `g = J s` com scratch pré-alocado.
+        let energy = cache.out.best_energy[0];
+        let gap = certificate::local_gap_with(j, h, *n, &cache.state, &mut cache.gap_scratch);
+        let value: String = cache
+            .state
             .iter()
             .map(|s| if *s > 0 { '+' } else { '-' })
             .collect();
@@ -578,14 +642,14 @@ impl Expert for SolverExpert {
             0.0
         };
         ExpertOutput {
-            expert: self.id(),
+            expert: ExpertId::Solver,
             claims: vec![Claim::new(
                 "qubo",
                 "argmin",
                 value,
                 support,
                 200,
-                self.id(),
+                ExpertId::Solver,
                 Provenance::Observed,
             )],
             confidence: support,
@@ -610,7 +674,6 @@ impl Expert for SolverExpert {
 
 struct MemoryExpert {
     client: SgdbClient<Box<dyn Transport>>,
-    scope: ScopeId,
 }
 
 /// Citação de memória para a borda: hit bruto do recall, sem síntese.
@@ -704,6 +767,11 @@ impl MemoryCitations {
     }
 }
 
+/// Autoridade de texto vindo do banco: nunca acima do teto aprendido (120).
+fn untrusted_authority(v: u64) -> u8 {
+    crate::core::authority::Authority::from_untrusted_text(v.min(255) as u8).raw()
+}
+
 /// Lê a autoridade de um `explain` (o banco pode mudar a forma do payload).
 fn authority_from_explain(json: &Json) -> Option<u8> {
     let direct = json.get("authority").and_then(|a| a.as_u64()).or_else(|| {
@@ -712,7 +780,7 @@ fn authority_from_explain(json: &Json) -> Option<u8> {
             .and_then(|a| a.as_u64())
     });
     if let Some(v) = direct {
-        return Some(v.min(255) as u8);
+        return Some(untrusted_authority(v));
     }
     // `content[0].text` costuma ser o documento em JSON.
     let text = json
@@ -728,17 +796,14 @@ fn authority_from_explain(json: &Json) -> Option<u8> {
                 .and_then(|m| m.get("authority"))
                 .and_then(|a| a.as_u64())
         })
-        .map(|v| v.min(255) as u8)
+        .map(untrusted_authority)
 }
 
 impl MemoryExpert {
     fn new(spec: &str) -> Result<Self, String> {
         let cfg = SgdbConfig::from_env();
         let client = open(spec, cfg).map_err(|e| e.to_string())?;
-        Ok(Self {
-            client,
-            scope: ScopeId::new(1, 0, 1),
-        })
+        Ok(Self { client })
     }
 }
 
@@ -756,12 +821,26 @@ impl Expert for MemoryExpert {
     }
 
     fn infer(&mut self, task: &Task) -> ExpertOutput {
-        let Task::Memory { query } = task else {
+        let Task::Memory {
+            query,
+            scope,
+            preloaded,
+        } = task
+        else {
             return ExpertOutput::empty(self.id(), "tarefa não é memória");
         };
-        let hits = match self.client.recall_text(self.scope, query, 8) {
-            Ok(hits) => hits,
-            Err(e) => return ExpertOutput::empty(self.id(), e.to_string()),
+        // UB-01: hits pré-carregados pela borda (fora do lock do agente) evitam
+        // a rede aqui dentro; sem eles, o especialista consulta como antes.
+        let fetched;
+        let hits: &[TextHit] = match preloaded {
+            Some(hits) => hits.as_slice(),
+            None => {
+                fetched = match self.client.recall_text(*scope, query, 8) {
+                    Ok(hits) => hits,
+                    Err(e) => return ExpertOutput::empty(self.id(), e.to_string()),
+                };
+                fetched.as_slice()
+            }
         };
         if hits.is_empty() {
             return ExpertOutput::empty(self.id(), "sem hit durável");
@@ -890,6 +969,28 @@ mod tests {
     }
 
     #[test]
+    fn learn_recusa_fato_de_outro_slot() {
+        let mut expert = TransplantExpert::new(128, 2, &[]).unwrap();
+        let task = fact_task("Brasil", "capital");
+        expert.learn(
+            &task,
+            &Feedback {
+                correct: Some(true),
+                expected: Some(Claim::new(
+                    "Brasil",
+                    "moeda",
+                    "Real",
+                    1.0,
+                    255,
+                    ExpertId::Transplant,
+                    Provenance::Human,
+                )),
+            },
+        );
+        assert_eq!(expert.facts(), 0, "fato de outro slot não pode entrar");
+    }
+
+    #[test]
     fn logic_resolve_sat_simples() {
         let mut expert = LogicExpert::new(16, 64);
         // (x1 ∨ x2) ∧ (¬x1 ∨ x3)
@@ -926,7 +1027,8 @@ mod tests {
             "structuredContent",
             Json::obj([("authority", Json::num(255.0))]),
         )]);
-        assert_eq!(authority_from_explain(&j), Some(255));
+        // 255 do banco é dado não confiável: capa em 120 (UA-01).
+        assert_eq!(authority_from_explain(&j), Some(120));
 
         // Forma na raiz.
         let j = Json::obj([("authority", Json::num(120.0))]);

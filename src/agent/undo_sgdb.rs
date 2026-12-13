@@ -138,6 +138,44 @@ impl SgdbUndoBackend {
         })
     }
 
+    /// Como [`Self::new`], mas **não** reaplica o diário existente.
+    ///
+    /// O estado começa vazio e `applied_bytes` aponta para o fim do arquivo:
+    /// o backend só acompanha linhas novas. Use [`Self::recover`] uma vez no
+    /// startup para reconstruir o passado e depois reutilize a mesma instância.
+    pub fn open_append_only(path: impl Into<PathBuf>) -> Self {
+        let path = path.into();
+        if let Some(dir) = path.parent() {
+            if !dir.as_os_str().is_empty() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+        }
+        let len = std::fs::metadata(&path)
+            .map(|m| m.len() as usize)
+            .unwrap_or(0);
+        let state = State {
+            applied_bytes: len,
+            ..State::default()
+        };
+        Self {
+            path,
+            state: Mutex::new(state),
+        }
+    }
+
+    /// Reaplica o diário inteiro uma única vez e devolve os bytes aplicados.
+    ///
+    /// Idempotente: o estado é reconstruído do zero a partir do arquivo. Não
+    /// chame por request — o `lock_synced` já acompanha linhas novas.
+    pub fn recover(&self) -> usize {
+        let mut state = self.lock();
+        let mut fresh = State::default();
+        self.sync(&mut fresh);
+        let applied = fresh.applied_bytes;
+        *state = fresh;
+        applied
+    }
+
     /// Caminho do diário derivado do ambiente.
     ///
     /// Com `AETHER_SGDB_OUTBOX` definido, o diário fica ao lado do outbox

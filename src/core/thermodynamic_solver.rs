@@ -30,9 +30,12 @@
 //!   o estado polido ainda não for melhor que `H(sign(x0))`, uma busca de fuga
 //!   determinística testa `N` vizinhos de 1 flip, cada um polido, em ordem de
 //!   índice fixa e guarda o melhor.
-//! * **Zero alocação** — [`ThermodynamicIsingSolver::relax_into`] reutiliza
-//!   todos os buffers alocados em [`ThermodynamicIsingSolver::new`]; nenhuma
-//!   alocação de heap ocorre no caminho quente (`INV-T4`).
+//! * **Zero alocação no caminho serial** — [`ThermodynamicIsingSolver::relax_into`]
+//!   reutiliza todos os buffers alocados em [`ThermodynamicIsingSolver::new`];
+//!   com `batch == 1` (ou 1 núcleo visível) nenhuma alocação de heap ocorre no
+//!   caminho quente (`INV-T4`). No caminho multi-batch as fatias são feitas direto
+//!   nos buffers (sem `Vec` intermediário), mas o `std::thread::scope` aloca o
+//!   pacote de cada thread spawnada.
 //! * **Determinismo bit-a-bit** — [`ThermodynamicIsingSolver::reset`] reinicia
 //!   o `ChaCha8Rng` e a integração não depende de `HashMap`/threads (`INV-T5`).
 //!
@@ -153,46 +156,6 @@ impl std::fmt::Debug for ThermodynamicIsingSolver {
     }
 }
 
-/// Fatias por-thread de um relaxamento (R11) — movidas para a thread.
-/// `b0` é o índice **global** do primeiro batch do chunk (j/h são globais).
-struct BatchChunks<'a> {
-    b0: usize,
-    x: &'a mut [f64],
-    y: &'a mut [f64],
-    hx: &'a mut [f64],
-    best: &'a mut [i8],
-    s_cur: &'a mut [i8],
-    s_try: &'a mut [i8],
-    g: &'a mut [f64],
-    g_try: &'a mut [f64],
-    init: &'a mut [i8],
-    trace: &'a mut [f64],
-    states: &'a mut [i8],
-    best_energy: &'a mut [f64],
-}
-
-/// Divide `all` (flat `[B, per]`) em `chunks` fatias disjuntas e contíguas —
-/// uma por thread (R11). `threads <= B` garante chunk não-vazio.
-fn split_chunks<'a, T>(
-    all: &'a mut [T],
-    threads: usize,
-    batch: usize,
-    per: usize,
-) -> Vec<&'a mut [T]> {
-    let mut out = Vec::with_capacity(threads);
-    let mut rest: &'a mut [T] = all;
-    let mut done = 0usize;
-    for t in 0..threads {
-        let upto = (batch * (t + 1) / threads) * per;
-        debug_assert!(upto > done, "thread sem batch (threads > batch?)");
-        let (head, tail) = rest.split_at_mut(upto - done);
-        out.push(head);
-        rest = tail;
-        done = upto;
-    }
-    out
-}
-
 impl ThermodynamicIsingSolver {
     /// Aloca todos os buffers do solver para um lote fixo.
     ///
@@ -233,6 +196,15 @@ impl ThermodynamicIsingSolver {
             }
         }
         self.best_states.fill(1);
+    }
+
+    /// Reinicia com a semente padrão do solver.
+    ///
+    /// Necessário quando a instância é reutilizada entre requests (UB-03): sem
+    /// isso o `x/y` do request anterior vira warm start invisível e o mesmo
+    /// input deixa de produzir o mesmo output.
+    pub fn reset_default(&mut self) {
+        self.reset(DEFAULT_SEED);
     }
 
     /// Conveniência: aloca um [`RelaxOutcome`] e delega para `relax_into`.
@@ -403,110 +375,57 @@ impl ThermodynamicIsingSolver {
             }
             return Ok(());
         }
-        // Fatias pré-computadas, disjuntas por construção (o borrow checker
-        // não vê a disjunção de indexações repetidas dentro do loop).
-        let x_c = split_chunks(x_all, threads, batch, n);
-        let y_c = split_chunks(y_all, threads, batch, n);
-        let hx_c = split_chunks(hx_all, threads, batch, n);
-        let bs_c = split_chunks(bs_all, threads, batch, n);
-        let sc_c = split_chunks(sc_all, threads, batch, n);
-        let st_c = split_chunks(st_all, threads, batch, n);
-        let g_c = split_chunks(g_all, threads, batch, n);
-        let gt_c = split_chunks(gt_all, threads, batch, n);
-        let init_c = split_chunks(init_all, threads, batch, n);
-        let trc_c = split_chunks(trace_all, threads, batch, trace_cols);
-        let stat_c = split_chunks(state_all, threads, batch, n);
-        let be_c = split_chunks(be_all, threads, batch, 1);
-        // Consome os Vecs em trava, montando um `BatchChunks` por thread —
-        // movidos para a thread (sem `unsafe`, sem aliasing por construção).
-        let mut chunks: Vec<BatchChunks<'_>> = Vec::with_capacity(threads);
-        {
-            let mut xi = x_c.into_iter();
-            let mut yi = y_c.into_iter();
-            let mut hi = hx_c.into_iter();
-            let mut bi = bs_c.into_iter();
-            let mut si = sc_c.into_iter();
-            let mut ti = st_c.into_iter();
-            let mut gi = g_c.into_iter();
-            let mut gti = gt_c.into_iter();
-            let mut ini = init_c.into_iter();
-            let mut tri = trc_c.into_iter();
-            let mut sti = stat_c.into_iter();
-            let mut bei = be_c.into_iter();
-            let mut b0 = 0usize;
-            while let (
-                Some(x),
-                Some(y),
-                Some(hx),
-                Some(best),
-                Some(s_cur),
-                Some(s_try),
-                Some(g),
-                Some(g_try),
-                Some(init),
-                Some(trace),
-                Some(states),
-                Some(best_energy),
-            ) = (
-                xi.next(),
-                yi.next(),
-                hi.next(),
-                bi.next(),
-                si.next(),
-                ti.next(),
-                gi.next(),
-                gti.next(),
-                ini.next(),
-                tri.next(),
-                sti.next(),
-                bei.next(),
-            ) {
-                {
-                    let span = x.len() / n;
-                    let chunk = BatchChunks {
-                        b0,
-                        x,
-                        y,
-                        hx,
-                        best,
-                        s_cur,
-                        s_try,
-                        g,
-                        g_try,
-                        init,
-                        trace,
-                        states,
-                        best_energy,
-                    };
-                    b0 += span;
-                    chunks.push(chunk);
-                }
-            }
-        }
+        // R11: spawn direto com fatias disjuntas, sem Vecs intermediárias.
+        // Cada iteração consome o resto do buffer e devolve a cauda à próxima
+        // thread; `std::mem::take` desfaz o reborrow para o borrow checker
+        // enxergar as fatias como disjuntas (sem `unsafe`).
         std::thread::scope(|s| {
-            for ch in chunks {
-                let BatchChunks {
-                    b0,
-                    x: xr,
-                    y: yr,
-                    hx: hxr,
-                    best: br,
-                    s_cur: sc,
-                    s_try: stx,
-                    g: gr,
-                    g_try: gtr,
-                    init,
-                    trace: trc,
-                    states: stat,
-                    best_energy: be,
-                } = ch;
+            let mut rest_x = x_all;
+            let mut rest_y = y_all;
+            let mut rest_hx = hx_all;
+            let mut rest_bs = bs_all;
+            let mut rest_sc = sc_all;
+            let mut rest_st = st_all;
+            let mut rest_g = g_all;
+            let mut rest_gt = gt_all;
+            let mut rest_init = init_all;
+            let mut rest_trc = trace_all;
+            let mut rest_stat = state_all;
+            let mut rest_be = be_all;
+            let mut done = 0usize;
+            macro_rules! take {
+                ($rest:ident, $span:expr) => {{
+                    let rest = std::mem::take(&mut $rest);
+                    let (head, tail) = rest.split_at_mut($span);
+                    $rest = tail;
+                    head
+                }};
+            }
+            for t in 0..threads {
+                let upto = batch * (t + 1) / threads;
+                let span = (upto - done) * n;
+                let span_tr = (upto - done) * trace_cols;
+                let span_be = upto - done;
+                let xr = take!(rest_x, span);
+                let yr = take!(rest_y, span);
+                let hxr = take!(rest_hx, span);
+                let br = take!(rest_bs, span);
+                let sc = take!(rest_sc, span);
+                let stx = take!(rest_st, span);
+                let gr = take!(rest_g, span);
+                let gtr = take!(rest_gt, span);
+                let init = take!(rest_init, span);
+                let trc = take!(rest_trc, span_tr);
+                let stat = take!(rest_stat, span);
+                let be = take!(rest_be, span_be);
+                let b0 = done;
+                done = upto;
                 let j_ref: &[f64] = j;
                 let h_ref: &[f64] = h;
                 s.spawn(move || {
-                    let b_span = xr.len() / n;
-                    for (b, be_slot) in be.iter_mut().take(b_span).enumerate() {
+                    for (b, be_slot) in be.iter_mut().enumerate() {
                         // j/h são GLOBAIS: o índice é `b0 + b` (os buffers por
-                        // chunk são locais — s_off é o `b` local mesmo).
+                        // chunk são locais).
                         let j_off = (b0 + b) * n * n;
                         let h_off = (b0 + b) * n;
                         let t_off = b * (steps + 1);
@@ -673,20 +592,25 @@ impl ThermodynamicIsingSolver {
         let mut e = descend(n, jb, hb, s_cur, g);
 
         // --- fuga determinística (só se o polimento não bateu H(s_0)) ---
+        // Orçamento determinístico de N/4 vizinhos e parada no primeiro que
+        // bate H(s_0): o laço completo era O(N³) no pior caso (N descidas,
+        // cada uma O(N² + flips·N)).
         if e >= e0 {
             best_row[..n].copy_from_slice(&s_cur[..n]);
             let mut best_e = e;
-            for i in 0..n {
+            let trials = (n / 4).max(1);
+            for i in 0..n.min(trials) {
                 s_try.copy_from_slice(best_row);
                 s_try[i] = -s_try[i];
                 let e_try = descend(n, jb, hb, s_try, g_try);
                 if e_try < best_e {
                     best_e = e_try;
                     s_cur.copy_from_slice(s_try);
+                    if best_e < e0 {
+                        break;
+                    }
                 }
             }
-            // F1 (Sprint C): a energia do estado final devolvido reusamos
-            // (`descend` devolve `row_energy` do estado devolvido).
             e = best_e;
         }
 

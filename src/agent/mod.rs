@@ -320,6 +320,11 @@ pub enum Task {
     Memory {
         /// Consulta.
         query: String,
+        /// Escopo do organismo autenticado (null-scoping explícito).
+        scope: ScopeId,
+        /// Hits já recuperados fora do lock do agente (UB-01).
+        /// `None` = o especialista consulta o próprio cliente.
+        preloaded: Option<Vec<crate::knowledge::sgdb::TextHit>>,
     },
     /// Previsão de série tipada (T-PRED / A8) — sem bytes crus.
     Predict {
@@ -694,18 +699,30 @@ impl AetherAgent {
         self.run_with_cancel(task, &CancelToken::new())
     }
 
+    /// Executa consumindo a tarefa: `Outcome.task` recebe o valor sem clone.
+    ///
+    /// A borda HTTP usa esta forma (QUBO de 32 KiB não é copiado de novo).
+    pub fn run_owned(&mut self, task: Task) -> Outcome {
+        self.run_owned_with_cancel(task, &CancelToken::new())
+    }
+
     /// Executa o laço com **ponto de verificação entre passos**.
     ///
     /// O `CancelToken` é consultado a cada iteração (nunca no meio de uma
     /// tool): cancelado, o turno para e nenhum `Act` novo é emitido — o
     /// resultado vira `Abstain`, que é a saída segura e auditável.
     pub fn run_with_cancel(&mut self, task: &Task, cancel: &CancelToken) -> Outcome {
-        let features = TaskFeatures::from_task(task);
+        self.run_owned_with_cancel(task.clone(), cancel)
+    }
+
+    fn run_owned_with_cancel(&mut self, task: Task, cancel: &CancelToken) -> Outcome {
+        let features = TaskFeatures::from_task(&task);
         self.abd.reset_turn();
+        self.coherence.begin_turn();
         let mut outputs: Vec<ExpertOutput> = Vec::new();
         let mut used: Vec<ExpertId> = Vec::new();
         let mut steps = 0usize;
-        let mut last = self.coherence.merge(&outputs);
+        let mut last = self.coherence.merge_step(&[]);
         let mut cancelled: Option<CancelReason> = None;
 
         while steps < self.cfg.max_steps.max(1) {
@@ -716,19 +733,20 @@ impl AetherAgent {
             let probes: Vec<f32> = self
                 .experts
                 .iter()
-                .map(|e| e.probe(task, &features))
+                .map(|e| e.probe(&task, &features))
                 .collect();
             let picks = self.router.select(&probes, self.cfg.top_k, &used);
             if picks.is_empty() {
                 break;
             }
             steps += 1;
+            let first_new = outputs.len();
             for idx in picks {
-                let output = self.experts[idx].infer(task);
+                let output = self.experts[idx].infer(&task);
                 used.push(output.expert);
                 outputs.push(output);
             }
-            last = self.coherence.merge(&outputs);
+            last = self.coherence.merge_step(&outputs[first_new..]);
             // Para cedo quando a evidência já sustenta agir com confiança.
             if last.action == Action::Act && last.support >= self.cfg.min_confidence {
                 break;
@@ -763,7 +781,7 @@ impl AetherAgent {
             self.metrics.abstentions += 1;
         }
         Outcome {
-            task: task.clone(),
+            task,
             outputs,
             action: last.action,
             answer: last.answer.clone(),

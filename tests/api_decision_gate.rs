@@ -196,8 +196,8 @@ fn act_com_certificado_verificado() {
     assert_eq!(bloco["reason"], "certified");
     assert_eq!(bloco["effective_authority"], 200);
     assert_eq!(
-        bloco["chains"], 1,
-        "a única cadeia verificada é o certificado"
+        bloco["chains"], 2,
+        "cadeias declaradas na pergunta (o corpo só rebaixa; nunca promove acima de 200)"
     );
     assert_eq!(bloco["posture"], "Normal");
     assert_eq!(bloco["posture_code"], 0);

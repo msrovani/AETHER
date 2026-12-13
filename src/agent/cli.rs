@@ -956,7 +956,12 @@ fn memory(args: &Args, out: &mut dyn Write) -> i32 {
     let mut cfg = args.config();
     cfg.sgdb = Some(spec.clone());
     let mut agent = AetherAgent::new(cfg);
-    let outcome = agent.run(&Task::Memory { query });
+    let scope = agent.config().scope;
+    let outcome = agent.run(&Task::Memory {
+        query,
+        scope,
+        preloaded: None,
+    });
     print_outcome(out, &outcome, args.json);
     EXIT_OK
 }
@@ -1951,7 +1956,8 @@ mod tests {
             "--json",
         ]);
         assert_eq!(code, EXIT_OK, "{text}");
-        assert!(text.contains("\"action\":\"act\""));
+        // Uma cadeia FHRR vale 120: propõe, não age (UA-02).
+        assert!(text.contains("\"action\":\"propose\""), "{text}");
         assert!(text.contains("Brasília"));
         assert!(text.contains("\"experts\""));
     }

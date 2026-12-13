@@ -311,12 +311,16 @@ impl Tool for MemoryTool {
         self.affordance(goal, state) > 0.0
     }
 
-    fn call(&mut self, goal: &Goal, _ctx: &mut ToolContext) -> Result<ToolOutcome, ToolError> {
+    fn call(&mut self, goal: &Goal, ctx: &mut ToolContext) -> Result<ToolOutcome, ToolError> {
         let query = goal
             .query
             .clone()
             .ok_or_else(|| ToolError::InvalidArgs("query ausente".into()))?;
-        let output = self.expert.infer(&Task::Memory { query });
+        let output = self.expert.infer(&Task::Memory {
+            query,
+            scope: ctx.scope,
+            preloaded: None,
+        });
         Ok(outcome_from_expert(ExpertId::Memory, output))
     }
 }

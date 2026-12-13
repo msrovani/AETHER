@@ -48,8 +48,8 @@ use ndarray::{Array2, Array3};
 
 use crate::agent::degradation::DegradationLatch;
 use crate::agent::{
-    AetherAgent, AgentConfig, Budget, DecTomadaStatus, Goal, GoalKind, Risk, SuccessCriteria, Task,
-    ToolAgent, AUTHORITY_QUARANTINE,
+    observed_claim, probe_action, Action, AetherAgent, AgentConfig, Budget, Claim, DecTomadaStatus,
+    Goal, GoalKind, Risk, SgdbUndoBackend, SuccessCriteria, Task, ToolAgent, AUTHORITY_QUARANTINE,
 };
 use crate::core::capgate::{CapGate, Capability, Effect, Subject, AUTH_HITL, AUTH_TETHERED};
 use crate::core::certificate::{self, Decision, Provenance};
@@ -68,7 +68,7 @@ use crate::core::verdict::{
     VerdictInput, VerdictReason,
 };
 use crate::error::AetherError;
-use crate::knowledge::sgdb::{open, SgdbClient, SgdbConfig, Transport};
+use crate::knowledge::sgdb::{open, SgdbClient, SgdbConfig, TextHit, Transport};
 use crate::platform::state_bridge::GovernorState;
 
 use json::Json;
@@ -373,11 +373,28 @@ pub struct ApiState {
     /// então exigir igualdade só com o S0 do instante do POST rejeitaria um
     /// certificado genuíno sempre que o round-trip cruzasse um quadro.
     cert_window: VecDeque<(u64, String)>,
+    /// Quantas vezes a telemetria rodou nesta borda (amostragem UB-05).
+    telemetry_calls: u64,
+    /// Última latência medida da prova de invariantes (reusada entre amostras).
+    invariant_latency_us: Option<f64>,
+    /// Cache da postura por `tick` do S0 (UB-04): evita 2 locks + I/O quando o
+    /// quadro não mudou.
+    posture_cache: Option<(u64, PostureView)>,
+    /// Diário de undo compartilhado (UB-06): replay uma vez no `load`, depois
+    /// cada request só anexa. O `ToolAgent` do pipeline usa este `Arc`.
+    undo_backend: Arc<SgdbUndoBackend>,
+    /// A borda está ligada em endereço de loopback? (UA-04: fora disso, 200+
+    /// no corpo das rotas de ledger exige o segredo HITL.)
+    loopback: bool,
 }
 
 /// Quantos quadros recentes a borda aceita na janela de frescor do
 /// `cert_digest` (~16 × 16 ms ≈ 250 ms).
 const CERT_WINDOW: usize = 16;
+
+/// A cada quantos requests a latência da prova de invariantes é remedida
+/// (UB-05). Entre amostras o último valor medido é reutilizado.
+const TELEMETRY_SAMPLE_EVERY: u64 = 64;
 
 impl Default for ApiState {
     fn default() -> Self {
@@ -391,6 +408,12 @@ impl Default for ApiState {
             bus: Arc::new(TelemetryBus::new()),
             degradation: Arc::new(Mutex::new(DegradationLatch::new())),
             cert_window: VecDeque::with_capacity(CERT_WINDOW),
+            telemetry_calls: 0,
+            invariant_latency_us: None,
+            posture_cache: None,
+            undo_backend: Arc::new(SgdbUndoBackend::open_append_only(undo_journal_path())),
+            // O default conservador é loopback (testes e CLI embutida).
+            loopback: true,
         }
     }
 }
@@ -403,7 +426,10 @@ impl ApiState {
 
     /// Estado a partir da configuração (carrega o ledger, se houver).
     pub fn load(cfg: &ApiConfig) -> std::io::Result<Self> {
-        let mut state = Self::default();
+        let mut state = Self {
+            loopback: cfg.addr.ip().is_loopback(),
+            ..Self::default()
+        };
         if let Some(path) = &cfg.ledger_path {
             let mut store = LedgerStore::new(path.clone(), cfg.max_ledger_bytes)?;
             let (records, bad) = store.load()?;
@@ -425,6 +451,9 @@ impl ApiState {
             .hitl_token
             .clone()
             .filter(|token| !token.trim().is_empty());
+        // UB-06: reconstrói o diário de undo UMA vez no startup; cada request
+        // depois só anexa (o backend é compartilhado pelo Arc).
+        let _ = state.undo_backend.recover();
         Ok(state)
     }
 
@@ -994,7 +1023,7 @@ fn route(
         ("POST", "/v1/aether/memory/remember") => remember(state, sgdb, req, bound, true),
         ("POST", "/v1/aether/cue") => cue(state, sgdb, &req.body, bound),
         ("POST", "/v1/aether/solve") => solve(&req.body),
-        ("POST", "/v1/aether/agent") => agent_route(state, agent, &req.body, bound),
+        ("POST", "/v1/aether/agent") => agent_route(state, sgdb, agent, &req.body, bound),
         ("POST", "/v1/aether/decision") => decision_route(state, req, bound),
         // Tomada 4: veredito 2D (`Act | Cite | Propose | Abstain`) — a borda
         // do nosd consulta antes de disparar skill/ação. Aditivo ao
@@ -1193,6 +1222,7 @@ fn props(
 ///
 /// É a **borda interna** da Tomada 1: o consumidor externo nunca vê esses
 /// campos crus, só o produto [`SystemPosture`] derivado deles.
+#[derive(Clone, Debug)]
 struct PostureView {
     /// Contrato `S0Snapshot` corrente, quando existe.
     s0: Option<S0Snapshot>,
@@ -1217,12 +1247,26 @@ fn frame_paths() -> (PathBuf, PathBuf) {
 /// em-processo) → arquivos canônicos → nenhum. Nunca inventa zero.
 fn posture_view(state: &Mutex<ApiState>) -> PostureView {
     let (s0_path, state_path) = frame_paths();
+    // UB-04: um lock lê barramento + cache. No hit não há segundo lock nem
+    // leitura de arquivo. A chave é o `tick` do S0 (o frame é publicado junto).
+    let (bus_s0, cached_hit) = {
+        let st = lock_state(state);
+        let bus = st.bus.latest().map(|snap| snap.s0);
+        let hit = match (bus, &st.posture_cache) {
+            (Some(s0), Some((tick, view))) if *tick == s0.tick => Some(view.clone()),
+            _ => None,
+        };
+        (bus, hit)
+    };
+    if let Some(view) = cached_hit {
+        return view;
+    }
     let frame = crate::platform::state_bridge::read_shared(&state_path)
         .ok()
         .and_then(|raw| crate::platform::state_bridge::decode_state(&raw));
-    let view = if let Some(snap) = lock_state(state).bus.latest() {
+    let view = if let Some(s0) = bus_s0 {
         PostureView {
-            s0: Some(snap.s0),
+            s0: Some(s0),
             state: frame,
             source: "telemetry_bus".to_string(),
         }
@@ -1244,10 +1288,11 @@ fn posture_view(state: &Mutex<ApiState>) -> PostureView {
         }
     };
     // Toda leitura de postura é um quadro observado: alimenta a janela de
-    // frescor do `cert_digest` que o veredito aceita (o cliente pode ler o S0
-    // pelo arquivo, mas a borda precisa ter visto o mesmo quadro).
-    if let Some(s0) = view.s0.as_ref() {
-        observe_cert(state, s0);
+    // frescor do `cert_digest` e o cache por tick no MESMO lock.
+    if let Some(s0) = view.s0 {
+        let mut st = lock_state(state);
+        observe_cert_locked(&mut st, &s0);
+        st.posture_cache = Some((s0.tick, view.clone()));
     }
     view
 }
@@ -1418,7 +1463,16 @@ fn posture_stream(state: &Mutex<ApiState>, query: &str) -> Vec<String> {
 /// telemetria é descartada e o turno segue — nada bloqueia o agente.
 fn publish_telemetry(state: &Mutex<ApiState>, metrics: crate::agent::AgentMetrics) {
     let mut snap = TelemetrySnapshot::empty();
-    let latency = measure_invariant_proof_latency_us(32);
+    // UB-05: medir a prova custa ~1,8 µs; amostrar a cada K requests mantém o
+    // valor publicado sem pagar a medição em 100% dos pedidos.
+    let latency = {
+        let mut st = lock_state(state);
+        st.telemetry_calls = st.telemetry_calls.wrapping_add(1);
+        if st.telemetry_calls == 1 || st.telemetry_calls % TELEMETRY_SAMPLE_EVERY == 0 {
+            st.invariant_latency_us = measure_invariant_proof_latency_us(32);
+        }
+        st.invariant_latency_us
+    };
     snap.supervision =
         SupervisionSnapshot::from_counts(metrics.acts, metrics.abstentions, metrics.runs)
             .with_invariant_latency(latency.unwrap_or(0.0));
@@ -1545,6 +1599,22 @@ fn remember(
                 error_json(
                     "ledger_full",
                     "ledger atingiu o teto; reinicie ou compacte antes de gravar",
+                ),
+            );
+        }
+        // UA-04: fora de loopback e com auth de rede, 200+ no corpo da rota de
+        // ledger não basta: exige o segredo HITL do servidor.
+        if !memory
+            && requested >= AUTHORITY_HITL
+            && st.auth.is_some()
+            && !st.loopback
+            && !hitl_authorized(&st, req)
+        {
+            return Reply::Json(
+                403,
+                error_json(
+                    "hitl_required",
+                    "authority >= 200 fora de loopback exige x-aether-hitl",
                 ),
             );
         }
@@ -1699,9 +1769,13 @@ fn forget(state: &Mutex<ApiState>, req: &Request, bound: Option<u64>, memory: bo
             ),
         );
     }
-    // Só a rota de memória depende do segredo do servidor: na rota de ledger a
-    // `authority` do host local é o mandato (mesma distinção de `remember`).
-    if memory && !hitl_authorized(&lock_state(state), req) {
+    // UA-04: rota de memória sempre; rota de ledger fora de loopback com auth
+    // de rede também exige o segredo para autoridade 200+.
+    let (auth_on, loopback) = {
+        let st = lock_state(state);
+        (st.auth.is_some(), st.loopback)
+    };
+    if (memory || (auth_on && !loopback)) && !hitl_authorized(&lock_state(state), req) {
         return Reply::Json(
             403,
             error_json(
@@ -1876,9 +1950,67 @@ fn hydrate_from_sgdb(sgdb: &Mutex<SgdbEdge>, scope: ScopeId) -> Vec<DraftRecord>
     }
 }
 
+/// Pré-carrega hits de memória no shard SGDB (UB-01), sem o lock do agente.
+///
+/// Erro de rede não derruba o pedido: devolve `Some(vazio)` e marca o shard
+/// como offline (o agente abstém em vez de tentar a rede de novo).
+fn preload_memory(sgdb: &Mutex<SgdbEdge>, scope: ScopeId, query: &str) -> Option<Vec<TextHit>> {
+    let mut edge = lock_edge(sgdb);
+    let client = edge.client.as_mut()?;
+    match client.recall_text(scope, query, 8) {
+        Ok(hits) => Some(hits),
+        Err(_) => {
+            edge.had_error
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            Some(Vec::new())
+        }
+    }
+}
+
+/// Claim de sonda a partir do SGDB, já fora do lock do agente (UD-03).
+fn prefetch_probe_claim(sgdb: &Mutex<SgdbEdge>, task: &Task, bound: Option<u64>) -> Option<Claim> {
+    let (subject, relation, query, scope) = match task {
+        Task::Fact { subject, relation } => (
+            subject.clone(),
+            relation.clone(),
+            format!("{subject} {relation}"),
+            bound
+                .map(|o| ScopeId::new(o, 0, 0))
+                .unwrap_or_else(|| ScopeId::new(1, 0, 1)),
+        ),
+        Task::Memory { query, scope, .. } => (
+            "memory".to_string(),
+            "recall".to_string(),
+            query.clone(),
+            *scope,
+        ),
+        _ => return None,
+    };
+    let mut edge = lock_edge(sgdb);
+    let client = edge.client.as_mut()?;
+    let hits = match client.recall_text(scope, &query, 1) {
+        Ok(hits) => hits,
+        Err(_) => {
+            edge.had_error
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            return None;
+        }
+    };
+    let hit = hits.first()?;
+    // Hit escopado é evidência mínima (piso 0,5 do certificado de sonda); a
+    // autoridade continua 96 e `probe_action` nunca deixa virar Act.
+    Some(observed_claim(
+        subject,
+        relation,
+        hit.text.chars().take(160).collect::<String>(),
+        hit.score.clamp(0.5, 0.99),
+    ))
+}
+
 /// Rota do agente: fato, SAT, QUBO, memória **ou** pipeline `steps[]`.
 fn agent_route(
     state: &Mutex<ApiState>,
+    sgdb: &Mutex<SgdbEdge>,
     agent_mux: &Mutex<Option<AetherAgent>>,
     body: &[u8],
     bound: Option<u64>,
@@ -1891,11 +2023,11 @@ fn agent_route(
     // `pipeline`/`steps` só desviam a rota quando são **array** (`null` num
     // corpo de tarefa única continua sendo tarefa única).
     match pipeline_requested(&doc) {
-        Ok(true) => return agent_pipeline_route(&doc, bound),
+        Ok(true) => return agent_pipeline_route(state, &doc, bound),
         Ok(false) => {}
         Err(e) => return bad(&e),
     }
-    let task = if let (Some(subject), Some(relation)) = (
+    let mut task = if let (Some(subject), Some(relation)) = (
         doc.get("subject").and_then(|v| v.as_str()),
         doc.get("relation").and_then(|v| v.as_str()),
     ) {
@@ -1943,31 +2075,84 @@ fn agent_route(
         };
         Task::Optimize { n, j, h }
     } else if let Some(query) = doc.get("query").and_then(|v| v.as_str()) {
+        // UA-03: o escopo da memória vem do token (ou do corpo validado),
+        // nunca de um default fixo. Sem escopo explícito, preserva o legado.
+        let scope = match doc.get("scope") {
+            Some(_) => match scope_or_bound(doc.get("scope"), bound) {
+                Some(s) if scope_allowed(s, bound) => s,
+                Some(s) => return forbidden(s, bound),
+                None => return bad("scope inválido: use {organism,run,app}"),
+            },
+            None => bound
+                .map(|o| ScopeId::new(o, 0, 0))
+                .unwrap_or_else(|| ScopeId::new(1, 0, 1)),
+        };
         Task::Memory {
             query: query.to_string(),
+            scope,
+            preloaded: None,
         }
     } else {
         return bad("use {subject,relation}, {clauses,n}, {n,j,h}, {query} ou {steps|pipeline}");
     };
+    // UB-01: a consulta ao SGDB acontece no shard próprio (SgdbEdge), FORA do
+    // lock do agente. O especialista recebe os hits prontos.
+    if let Task::Memory {
+        query,
+        scope,
+        preloaded,
+    } = &mut task
+    {
+        *preloaded = preload_memory(sgdb, *scope, query);
+    }
     // T5: o agente tem o PRÓPRIO lock — `agent.run` (que pode falar rede via
     // MemoryExpert) nunca segura o lock do estado; solve do agente serializa
     // apenas consigo mesmo. O guard morre neste bloco: telemetria e montagem
     // da resposta não podem segurar o único shard do agente.
-    let (outcome, agent_metrics) = {
+    let (mut outcome, agent_metrics) = {
         let mut agent_shard = lock_state_agent(agent_mux);
         let Some(agent) = agent_shard.as_mut() else {
             return Reply::Json(503, error_json("agent_off", "agente indisponível"));
         };
-        let outcome = agent.run(&task);
+        let outcome = agent.run_owned(task);
         (outcome, agent.metrics())
     };
+    // UD-03: abstenção → uma sonda epistêmica. A consulta ao SGDB acontece
+    // ANTES de retomar o lock do agente (UB-01); a closure só entrega o claim.
+    let mut probe_status = "none";
+    if outcome.action == Action::Abstain {
+        let probe_claim = prefetch_probe_claim(sgdb, &outcome.task, bound);
+        probe_status = if probe_claim.is_some() { "hit" } else { "miss" };
+        let mut agent_shard = lock_state_agent(agent_mux);
+        if let Some(agent) = agent_shard.as_mut() {
+            let pre = probe_claim;
+            if let Some(claim) = agent.investigate_abstention(&outcome, move |_| pre.clone()) {
+                // `probe_action` nunca devolve Act (teto 120 em `abd.rs`).
+                let action = probe_action(&claim);
+                if action != Action::Abstain {
+                    outcome.action = action;
+                    outcome.coherence.action = action;
+                    outcome.coherence.authority = claim.authority;
+                    outcome.coherence.support = claim.confidence;
+                    outcome.coherence.rationale = format!(
+                        "sonda epistêmica (auth {}): {}",
+                        claim.authority,
+                        claim.value.chars().take(120).collect::<String>()
+                    );
+                    outcome.answer = Some(claim);
+                }
+            }
+        }
+    }
     // Onda 3A (Fio 1): publica telemetria real na borda `T2` — supervisão
     // derivada dos contadores do agente + S0 do arquivo + tomadas.
     publish_telemetry(state, agent_metrics);
-    let certificate = outcome
+    // UA-07: todos os certificados dos experts; `"certificate"` continua sendo
+    // o primeiro, para compatibilidade.
+    let certificates: Vec<Json> = outcome
         .outputs
         .iter()
-        .find_map(|o| o.certificate.as_ref())
+        .filter_map(|o| o.certificate.as_ref())
         .map(|cert| {
             Json::obj([
                 ("energy", Json::num(cert.energy)),
@@ -1975,7 +2160,9 @@ fn agent_route(
                 ("violations", Json::num(f64::from(cert.violations))),
                 ("consensus", Json::num(cert.consensus)),
             ])
-        });
+        })
+        .collect();
+    let certificate = certificates.first().cloned();
     let mut fields: Vec<(String, Json)> = vec![
         ("action".into(), Json::str(outcome.action.label())),
         (
@@ -2008,6 +2195,11 @@ fn agent_route(
             "contradictions".into(),
             Json::num(outcome.coherence.contradictions as f64),
         ),
+        (
+            "contested_groups".into(),
+            Json::num(outcome.coherence.contested_groups as f64),
+        ),
+        ("probe".into(), Json::str(probe_status)),
         ("steps".into(), Json::num(outcome.steps as f64)),
         (
             "experts".into(),
@@ -2027,6 +2219,14 @@ fn agent_route(
     if let Some(cert) = certificate {
         fields.push(("certificate".into(), cert));
     }
+    fields.push(("certificates".into(), Json::Arr(certificates)));
+    // UD-07: digest aditivo do corpo canônico (calculado antes de entrar no
+    // próprio objeto, para não ser recursivo). Ordem de campos preservada.
+    let canonical = Json::Obj(fields.clone()).to_text();
+    fields.push((
+        "digest".into(),
+        Json::str(crate::core::sha256::sha256_hex(canonical.as_bytes())),
+    ));
     Reply::Json(200, Json::Obj(fields))
 }
 
@@ -2036,7 +2236,7 @@ fn agent_route(
 /// `memory.write` funcione pela borda e o rollback do workflow seja real:
 /// `SgdbUndoBackend::new` nunca panica em erro de I/O, então a rota não tem
 /// caminho de falha por causa do arquivo.
-fn agent_pipeline_route(doc: &Json, bound: Option<u64>) -> Reply {
+fn agent_pipeline_route(state: &Mutex<ApiState>, doc: &Json, bound: Option<u64>) -> Reply {
     let scope = if doc.get("scope").is_some() {
         let Some(scope) = scope_or_bound(doc.get("scope"), bound) else {
             return bad("scope ausente: use {organism,run,app}");
@@ -2052,8 +2252,10 @@ fn agent_pipeline_route(doc: &Json, bound: Option<u64>) -> Reply {
         Ok(goal) => goal,
         Err(e) => return bad(&e),
     };
-    let mut agent =
-        ToolAgent::new(&agent_pipeline_config(bound, scope)).with_undo_journal(undo_journal_path());
+    // UB-06: reusa o diário já recuperado no startup em vez de reaplicá-lo
+    // inteiro a cada request.
+    let undo = Arc::clone(&lock_state(state).undo_backend);
+    let mut agent = ToolAgent::new(&agent_pipeline_config(bound, scope)).with_undo_backend(undo);
     let outcome = agent.solve(&workflow);
     let answer = outcome
         .outcome
@@ -2439,12 +2641,11 @@ fn signed_cert(s0: &S0Snapshot) -> Option<String> {
     Some(s0.cert_digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Registra o certificado observado na janela curta da borda.
-fn observe_cert(state: &Mutex<ApiState>, s0: &S0Snapshot) {
+/// Versão com lock já tomado (usada por `posture_view`, UB-04).
+fn observe_cert_locked(st: &mut ApiState, s0: &S0Snapshot) {
     let Some(digest) = signed_cert(s0) else {
         return;
     };
-    let mut st = lock_state(state);
     if st
         .cert_window
         .back()

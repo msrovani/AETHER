@@ -221,3 +221,61 @@ fn invariante_determinismo_do_solver() {
     );
     assert_eq!(a.best_energy, b.best_energy);
 }
+
+/// O caminho multi-batch (threads) precisa continuar deterministico e com a
+/// energia reportada igual a H(estado). Nao se afirma 0 alloc aqui: o
+/// `thread::scope` aloca o pacote de cada thread; os Vecs de fatias foram
+/// removidos (UC-05).
+#[test]
+fn multibatch_deterministico_e_energia_confere() {
+    use aether_engine::core::certificate;
+    use ndarray::{Array3, Axis};
+
+    const B: usize = 4;
+    const N: usize = 16;
+    const STEPS: usize = 40;
+    if std::thread::available_parallelism().map_or(1, |p| p.get()) < 2 {
+        eprintln!("pulado: 1 nucleo visivel");
+        return;
+    }
+    let mut rng = ChaCha8Rng::seed_from_u64(0xB47C);
+    let mut j = Array2::<f64>::zeros((N, N));
+    for i in 0..N {
+        for k in (i + 1)..N {
+            let v = (rng.gen::<f64>() * 2.0 - 1.0) / (N as f64).sqrt();
+            j[[i, k]] = v;
+            j[[k, i]] = v;
+        }
+    }
+    let mut j3 = Array3::<f64>::zeros((B, N, N));
+    for b in 0..B {
+        j3.index_axis_mut(Axis(0), b).assign(&j);
+    }
+    let h = Array2::<f64>::zeros((B, N));
+    let mut solver = ThermodynamicIsingSolver::new(B, N, STEPS, 0.05);
+    let mut a = RelaxOutcome::with_capacity(B, N, STEPS);
+    let mut b = RelaxOutcome::with_capacity(B, N, STEPS);
+
+    solver.reset(7);
+    solver
+        .relax_into(IsingLandscape::new(j3.view(), h.view()), &mut a)
+        .expect("a");
+    solver.reset(7);
+    solver
+        .relax_into(IsingLandscape::new(j3.view(), h.view()), &mut b)
+        .expect("b");
+
+    assert_eq!(a.states, b.states, "multibatch nao deterministico");
+    assert_eq!(a.best_energy, b.best_energy);
+    let j_flat = j.as_slice().expect("j contiguo");
+    let h_row = vec![0.0f64; N];
+    for bi in 0..B {
+        let s: Vec<i8> = a.states.row(bi).to_vec();
+        let e = certificate::energy(j_flat, &h_row, N, &s);
+        assert!(
+            (e - a.best_energy[bi]).abs() < 1e-9,
+            "batch {bi}: {e} vs {}",
+            a.best_energy[bi]
+        );
+    }
+}

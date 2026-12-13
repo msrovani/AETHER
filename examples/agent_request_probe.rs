@@ -106,10 +106,18 @@ mod probe {
         };
         let memory = Task::Memory {
             query: "gate de alocação".into(),
+            scope: aether_engine::core::knowledge_bridge_f1::ScopeId::new(1, 0, 1),
+            preloaded: None,
         };
         measure(&mut agent, "Task::Fact (FHRR)", &fact, 20, 500);
         measure(&mut agent, "Task::Satisfy (SAT n=16)", &sat_task(), 10, 200);
-        measure(&mut agent, "Task::Optimize (QUBO n=16)", &qubo_task(), 5, 100);
+        measure(
+            &mut agent,
+            "Task::Optimize (QUBO n=16)",
+            &qubo_task(),
+            5,
+            100,
+        );
         measure(&mut agent, "Task::Memory (SGDB mock)", &memory, 10, 200);
     }
 }

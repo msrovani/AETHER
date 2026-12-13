@@ -1,0 +1,80 @@
+{
+  "schema": "aether_request_path_waves/1",
+  "date": "2026-12-13",
+  "base_commit": "0b78482",
+  "tree": "dirty: Ondas 0-4 aplicadas, sem commit (decisao do usuario)",
+  "measurement_caveat": "A maquina ficou 1,5-2,9x mais lenta entre o baseline e o depois (funcoes nao alteradas como Json::parse tambem desaceleraram). So o p50 pareado sustenta comparacao; deltas absolutos de latencia NAO sao atribuiveis ao codigo.",
+  "structural_outcomes": {
+    "Task::Fact": {"before": {"authority": 128, "action": "act"}, "after": {"authority": 120, "action": "propose"}},
+    "router_selected_window": {"before": 256, "after_range": [128, 256], "observed": 160},
+    "G_ABD_http": {"before": "nao fiado", "after": "sonda SGDB fora do lock; hit -> propose; miss -> abstain"},
+    "memory_preload": {"before": "agente consultava o proprio mock", "after": "hits do shard SgdbEdge; suporte 0,333 no teste"},
+    "Task::Memory_scope": {"before": "fixo 1/0/1", "after": "do token ou do corpo validado"},
+    "try_probe_budget": {"before": "global", "after": "por AbdSession/turno"}
+  },
+  "probes_after": {
+    "request_path_probe": {
+      "runs": 3,
+      "decision_port_decide_8_questions_ns": {"p50": [38400, 37600, 38300], "median_p50": 38300},
+      "json_parse_decision_response_ns": {"p50": [106100, 106300, 98500], "median_p50": 106100},
+      "measure_invariant_proof_latency_32_ns": {"p50": [3000, 3000, 3000]},
+      "router_selected_entries": [160, 160, 160],
+      "try_probe_budget_1_used": 1,
+      "decision_response_bytes": [4963, 4963, 4964]
+    },
+    "agent_request_probe": {
+      "runs": 3,
+      "p50_ns": {
+        "Task::Fact (FHRR)": [174700, 163300, 174500],
+        "Task::Satisfy (SAT n=16)": [1130000, 1041400, 1042700],
+        "Task::Optimize (QUBO n=16)": [161300, 127600, 127800],
+        "Task::Memory (SGDB mock)": [4300, 4200, 4400]
+      },
+      "median_p50_ns": {
+        "Task::Fact (FHRR)": 174500,
+        "Task::Satisfy (SAT n=16)": 1042700,
+        "Task::Optimize (QUBO n=16)": 127800,
+        "Task::Memory (SGDB mock)": 4300
+      },
+      "outcomes": {
+        "Task::Fact (FHRR)": {"action": "propose", "authority": 120, "support": 1.0, "experts": ["transplant"]},
+        "Task::Satisfy (SAT n=16)": {"action": "act", "authority": 200, "support": 1.0},
+        "Task::Optimize (QUBO n=16)": {"action": "cite", "authority": 200, "support": 0.371},
+        "Task::Memory (SGDB mock)": {"action": "abstain", "authority": 0, "support": 0.0}
+      }
+    }
+  },
+  "throughput_after": {
+    "hot_path_allocations": 0,
+    "peak_heap_mb": 0.47,
+    "peak_rss_mb": 5.33,
+    "regimes": [
+      {"name": "Basal", "steps": 60, "p50_us": 176.4, "p95_us": 456.0, "p99_us": 625.3, "p99_9_us": 1003.3, "cycles_per_s": 4087, "sop_per_s": 2.055e9, "eq_t_per_s": 5.232e5},
+      {"name": "Vigilante", "steps": 120, "p50_us": 382.6, "p95_us": 813.2, "p99_us": 1106.3, "p99_9_us": 1598.3, "cycles_per_s": 2159, "sop_per_s": 2.147e9, "eq_t_per_s": 2.764e5},
+      {"name": "Critico", "steps": 240, "p50_us": 670.3, "p95_us": 1446.5, "p99_us": 1861.2, "p99_9_us": 2418.7, "cycles_per_s": 1209, "sop_per_s": 2.390e9, "eq_t_per_s": 1.547e5}
+    ]
+  },
+  "gates": {
+    "final_battery_15_targets": {"result": "PASS", "exit": 0, "tests": 87},
+    "lib": {"result": "PASS", "tests": 572},
+    "extra": {"agent_gate": 6, "agent_eval_report_gate": 1, "agent_eval_suite": 1, "agent_plan_gate": 15, "result": "PASS"},
+    "fmt": {"result": "NO NEW DIFFS", "note": "pre-existing diffs remain in untouched files/hunks"},
+    "clippy": {"result": "PRE-EXISTING ONLY", "note": "law_pruning.rs:544 e quasi_qi/*; 0 lints nos arquivos alterados"},
+    "claims_gate": {"result": "PRE-EXISTING ONLY", "note": "mesmas 9 falhas do baseline §8.2"},
+    "cycle_gate_fast": {"result": "PRE-EXISTING ONLY", "note": "a5_p0/a5_p2 batch_not_ok derruba o T0_eval"}
+  },
+  "findings": {
+    "UA-01": "APLICADO", "UA-02": "APLICADO", "UA-03": "APLICADO", "UA-04": "APLICADO",
+    "UA-05": "APLICADO", "UA-06": "APLICADO", "UA-07": "APLICADO",
+    "UB-01": "APLICADO (contencao sob SGDB lento: UNKNOWN)", "UB-02": "APLICADO",
+    "UB-03": "APLICADO", "UB-04": "APLICADO", "UB-05": "APLICADO", "UB-06": "APLICADO",
+    "UB-07": "JA SATISFEITO (premissa incorreta)", "UB-08": "BLOQUEADO",
+    "UB-09": "APLICADO",
+    "UC-01": "APLICADO", "UC-02": "APLICADO", "UC-03": "APLICADO",
+    "UC-04": "NO-GO DOCUMENTADO", "UC-05": "APLICADO (thread spawn ainda aloca)",
+    "UC-06": "APLICADO",
+    "UD-01": "APLICADO (doc)", "UD-02": "APLICADO (doc)", "UD-03": "APLICADO",
+    "UD-04": "APLICADO", "UD-05": "APLICADO (doc)", "UD-06": "APLICADO (doc)",
+    "UD-07": "APLICADO"
+  }
+}

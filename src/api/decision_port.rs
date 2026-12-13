@@ -73,6 +73,7 @@ use aether_decision::{
 use serde_json::Value;
 
 use crate::agent::degradation::{DegradationLatch, DegradationSignal, Mode};
+use crate::agent::provenance::MIN_INDEPENDENT_CHAINS;
 use crate::agent::Action;
 use crate::core::canonical::{digest_hex, CanonicalHasher};
 use crate::core::capgate::{
@@ -241,12 +242,23 @@ impl AetherDecisionPort {
         if self.hitl {
             return (usize::from(has_cert), AUTH_HITL);
         }
-        let chains = usize::from(has_cert);
-        let effective = if has_cert {
+        // Cadeias só contam quando há certificado: o corpo não fabrica
+        // evidência. Sem `evidence_chains`, o default é 1 (contrato).
+        let chains = if has_cert {
+            spec.evidence_chains.max(1)
+        } else {
+            0
+        };
+        let mut effective = if has_cert {
             spec.declared_authority.min(AUTH_VERIFIED)
         } else {
             spec.declared_authority.min(AUTH_TETHERED)
         };
+        // UA-05: 128 é "corroborado" e exige >= 2 cadeias independentes.
+        // Com uma só, cai para o teto aprendido (120).
+        if effective == AUTH_CORROBORATED && chains < MIN_INDEPENDENT_CHAINS {
+            effective = AUTH_TETHERED;
+        }
         (chains, effective)
     }
 }
@@ -482,6 +494,8 @@ struct QuestionSpec {
     self_field_err: f32,
     cert_digest: Option<String>,
     signal: Option<DegradationSignal>,
+    /// Cadeias de evidência independentes declaradas para esta pergunta.
+    evidence_chains: usize,
 }
 
 impl QuestionSpec {
@@ -497,6 +511,7 @@ impl QuestionSpec {
             self_field_err: 0.0,
             cert_digest: None,
             signal: None,
+            evidence_chains: 0,
         }
     }
 
@@ -534,6 +549,10 @@ impl QuestionSpec {
             Some("cert_gap") => Some(DegradationSignal::LowCertificateGap),
             _ => None,
         };
+        let evidence_chains = raw
+            .get("evidence_chains")
+            .and_then(Value::as_u64)
+            .map_or(0, |n| n.min(usize::MAX as u64) as usize);
         Some(Self {
             subject: text("subject").unwrap_or_default(),
             relation: text("relation").unwrap_or_default(),
@@ -544,6 +563,7 @@ impl QuestionSpec {
             self_field_err,
             cert_digest,
             signal,
+            evidence_chains,
         })
     }
 }
@@ -658,6 +678,19 @@ mod tests {
         let a = one(&p, spec);
         assert_eq!(a.choice.as_deref(), Some("Act"));
         assert_eq!(a.aether.unwrap().effective_authority, AUTH_CORROBORATED);
+    }
+
+    #[test]
+    fn cento_e_vinte_e_oito_com_uma_cadeia_cai_para_120() {
+        let (p, _) = port(Some(SystemPosture::Normal), false);
+        let mut spec = act_spec();
+        spec["authority"] = json!(128);
+        spec["evidence_chains"] = json!(1);
+        let a = one(&p, spec);
+        let bloco = a.aether.unwrap();
+        assert_eq!(bloco.effective_authority, AUTH_TETHERED);
+        assert_eq!(bloco.chains, 1);
+        assert_eq!(a.choice.as_deref(), Some("Propose"));
     }
 
     #[test]

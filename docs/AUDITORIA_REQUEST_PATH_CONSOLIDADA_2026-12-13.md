@@ -892,3 +892,141 @@ cargo test --release --features api --test alloc_invariants
 ```
 
 Saídas brutas desta rodada: `data/request_path_baseline_2026-12-13.json`.
+
+---
+
+# 24. Execução das Ondas 0-4 (2026-12-13)
+
+**Base:** `0b78482`. **Estado:** Ondas 0, 1, 2, 3 e 4 executadas em sequência, com o
+gate de cada onda antes da seguinte. **Sem commit e sem push** (decisão do usuário).
+Artefato legível por máquina desta execução: `data/request_path_waves_2026-12-13.json`.
+
+## 24.1 Resultado por onda
+
+| Onda | Escopo | Gate | Resultado |
+|---|---|---|---|
+| 0 | `UD-01/02/05/06` (doc) + `UD-07` (digest) | `claims_gate` vs baseline | **PASS** (mesmas 9 falhas pré-existentes; 0 novas) |
+| 1 | `UA-01/02/03/06/07` | `agent_certificate_authority`, `api_agent`, `f1_knowledge_bridge_gate`, `--lib` | **PASS** (4 + 15 + 4 + 568, depois 18 no `api_agent`) |
+| 2 | `UB-01/02`, `UD-03/04` | `api_agent`, `agent_abd_gate`, `bus_epistemic_probe_gate`, `--lib router` | **PASS** (17 + 1 + 2 + 4) |
+| 3 | `UC-01/02/03/05`, `UB-03` | `alloc_invariants`, `e2c2_roof_dual_gate`, `e2c_persistency`, `--lib` | **PASS** (6 + 6 + 3 + 570, depois 572 na lib final) |
+| 4 | `UB-04/05/06/09`, `UC-06`, `UA-04/05` | `api_decision_gate`, `verdict_gate`, `api_http`, `api_integrity`, `api_lifecycle`, `s0_snapshot_gate`, `--lib decision_port` | **PASS** (8 + 7 + 9 + 10 + 5 + 2 + 17) |
+
+Gates adicionais executados além do plano: `agent_gate` (6), `agent_eval_report_gate` (1),
+`agent_eval_suite` (1), `agent_plan_gate` (15) — todos PASS.
+
+## 24.2 Bateria final
+
+| Comando | Resultado |
+|---|---|
+| 15 alvos de teste do plano | **PASS** (87 testes, exit 0) |
+| `cargo test --release --features api --lib` | **PASS** (572/572) |
+| `cargo fmt --check` | **sem diffs novos**; restam diffs pré-existentes em arquivos/hunks não tocados |
+| `cargo clippy --all-targets --features api -- -D warnings` | **falha só no baseline** (`law_pruning.rs:544`, `quasi_qi/*`); 0 lints nos arquivos alterados |
+| `python tools/claims_gate.py` | **falha só no baseline** (4 constantes `AUTHORITY_*` + 5 linhas do `EMBEDDED_INTELLIGENCE_ANALYSIS.md`) |
+| `python tools/cycle_gate.py --fast` | **falha só no baseline** (`a5_p0`/`a5_p2` `batch_not_ok`, que derrubam o `T0_eval`) |
+
+## 24.3 Antes × depois
+
+**Ressalva de medição:** entre o baseline e o depois a máquina ficou 1,5-2,9× mais
+lenta em funções **não alteradas** (`Json::parse`: 36,1 → 106,1 µs). Os deltas de
+latência abaixo **não são atribuíveis ao código**; só o p50 pareado sustenta
+comparação. As linhas marcadas "estrutural" são as que têm prova no contrato.
+
+| Métrica | Antes | Depois | Δ | Atribuível? |
+|---|---:|---:|---:|---|
+| `decision_port::decide` (8 q) p50 | 20,2 µs | 38,3 µs | +89,6% | não (máquina) |
+| `Json::parse` da resposta p50 | 36,1 µs | 106,1 µs | +193,9% | não (função intocada) |
+| `measure_invariant_proof_latency(32)` p50 | 1,8 µs | 3,0 µs | +66,7% | não (máquina) |
+| `Fact` p50 | 109,8 µs | 174,5 µs | +58,9% | não (máquina) |
+| **`Fact` authority / ação** | **128 / act** | **120 / propose** | **estrutural** | **sim** |
+| `Satisfy` n=16 p50 | 497,4 µs | 1.042,7 µs | +109,6% | não (máquina) |
+| `Optimize` n=16 p50 | 64,3 µs | 127,8 µs | +98,8% | não (máquina) |
+| `Optimize` support / ação | 0,371 / cite | 0,371 / cite | igual | sim (determinismo) |
+| `Memory` mock p50 | 2,1 µs | 4,3 µs | +104,8% | não (máquina) |
+| **`router.selected` após 10k selects** | **256** | **160** (janela 128-256) | **estrutural** | **sim** |
+| `try_probe` (budget=1) | 1 | 1 | igual | sim |
+| Basal p50 / eq-t/s | 173,4 µs / 601.400 | 176,4 µs / 523.200 | +1,7% / −13,0% | não (ruído) |
+| Vigilante p50 / eq-t/s | 322,5 µs / 346.800 | 382,6 µs / 276.400 | +18,6% / −20,3% | não (ruído) |
+| Crítico p50 / eq-t/s | 562,9 µs / 187.900 | 670,3 µs / 154.700 | +19,1% / −17,7% | não (ruído) |
+| **Hot-path allocations** | **0** | **0** | **igual** | **sim** |
+| `alloc_invariants` | 5/5 | **6/6** (novo multi-batch) | +1 teste | sim |
+
+## 24.4 Desvios do plano (com evidência)
+
+| Item | Status | Evidência |
+|---|---|---|
+| **UB-08** (`receipt_v2`) | **BLOQUEADO** | `Cargo.lock` não tem crate Ed25519/ring/openssl; o binário `openssl` não existe no PATH desta máquina; "zero dependências novas" proíbe adicioná-lo. Assinar in-process é impossível sem dependência; o fallback "sem spawn" não é alcançável. |
+| **UC-04** (`std(J)`) | **NO-GO documentado** | Cache por digest custa O(N²) — o mesmo que o cálculo; cache por identidade de ponteiro é insondável porque o `j3` do `SolverExpert` é reutilizado e sobrescrito. Um `c0` explícito exigiria mudar o contrato de `IsingLandscape` por ~0,25% de ganho. |
+| **UC-05** | **PARCIAL** | Os ~13 `Vec` de fatias foram eliminados (spawn direto, sem descritores). O critério "0 alloc com batch>1" **não** é atingível com `std::thread::scope`: cada spawn aloca o pacote da thread. Prova funcional multi-batch (determinismo + energia) em `alloc_invariants`. |
+| **UB-01** | **APLICADO, contenção UNKNOWN** | A pré-carga ocorre no shard `SgdbEdge`, fora do lock do agente (teste HTTP de pré-carga/escopo). Não há teste de 2 clientes com SGDB lento: o `MockTransport` não tem latência injetável sem mudar contrato. |
+| **UB-04/UB-05** | **APLICADO, sem teste dedicado** | Cache de postura exercitado por `api_decision_gate`/`verdict_gate`; amostragem de telemetria exercitada por `api_agent`. |
+| **UB-07** | **JÁ SATISFEITO** | Premissa incorreta: o frame v2 grava por quadro; as pontes legadas de 32/80 B gravam a cada `STATE_INTERVAL = 250 ms` (`state_bridge.rs:47`). Nenhuma mudança no T0. |
+| **UA-05** | **APLICADO com limite** | `evidence_chains` é declarado no corpo e só **rebaixa** (nunca promove acima de 200). Um corpo mentiroso pode preservar 128; a cadeia server-side continua sendo só o certificado S0. |
+| **Governador `work_us`/`period_us`** | **UNKNOWN** | O governador não foi executado nesta rodada; não há artefato de metrologia atual em `target/`. |
+
+## 24.5 Status final dos 29 achados
+
+| ID | Status | Prova |
+|---|---|---|
+| UA-01 | APLICADO | `TextHit::parse` e `authority_from_explain` capam em 120; teste `gate_authority_de_texto_capada_nunca_ativa` |
+| UA-02 | APLICADO | Transplant 120 com 1 cadeia; sonda final `Fact → propose`, authority 120 |
+| UA-03 | APLICADO | `Task::Memory { scope }`; teste HTTP token organismo 2 → 403 |
+| UA-04 | APLICADO | HITL exigido fora de loopback; teste `api_agent_ledger_exige_hitl_fora_de_loopback` |
+| UA-05 | APLICADO | `evidence_chains` parseado; 128 com 1 cadeia → 120; teste de unidade + gate atualizado |
+| UA-06 | APLICADO | `contested_groups` no resultado e no JSON |
+| UA-07 | APLICADO | `"certificates": [...]` aditivo |
+| UB-01 | APLICADO | pré-carga no `SgdbEdge`; teste `api_agent_memory_preload_e_sonda_epistemica` |
+| UB-02 | APLICADO | poda pela metade; `selected=160` após 10k selects |
+| UB-03 | APLICADO | workspace cacheado + `reset_default`; QUBO support 0,371 preservado |
+| UB-04 | APLICADO | cache de postura por tick, 1 lock no hit |
+| UB-05 | APLICADO | medição amostrada a cada 64 requests |
+| UB-06 | APLICADO | `open_append_only` + `recover()` no `ApiState::load` |
+| UB-07 | JÁ SATISFEITO | ver §24.4 |
+| UB-08 | BLOQUEADO | ver §24.4 |
+| UB-09 | APLICADO | `run_owned` move a tarefa para o `Outcome` |
+| UC-01 | APLICADO | `best_energy[0]` + `local_gap_with` com scratch |
+| UC-02 | APLICADO | fuga limitada a N/4 com parada no primeiro que bate `H(s0)` |
+| UC-03 | APLICADO | `merge_step` incremental; teste de equivalência com `merge` |
+| UC-04 | NO-GO | ver §24.4 |
+| UC-05 | PARCIAL | spawn direto sem `Vec`; teste multi-batch |
+| UC-06 | APLICADO | validação `(subject, relation)` no `learn`; teste `learn_recusa_fato_de_outro_slot` |
+| UD-01 | APLICADO (doc) | `ARCHITECTURE.md` §4: PLH standalone |
+| UD-02 | APLICADO (doc) | `ARCHITECTURE.md` §4: SelfField só `predict.series`/`goal.propose` |
+| UD-03 | APLICADO | `investigate_abstention` no `agent_route`; teste HTTP hit → propose, miss → abstain |
+| UD-04 | APLICADO | orçamento no `AbdSession`; teste `orcamento_e_por_sessao_e_reseta_no_turno` |
+| UD-05 | APLICADO (doc) | `src/lib.rs`: 6 exceções de `allow(unsafe_code)` declaradas |
+| UD-06 | APLICADO (doc) | `ARCHITECTURE.md` §4: três contratos de memória distintos |
+| UD-07 | APLICADO | campo `"digest"` no JSON do `/agent` |
+
+## 24.6 Diff da árvore
+
+```
+21 arquivos rastreados modificados + 2 novos (data/request_path_waves_2026-12-13.json
+e este trecho no documento consolidado).
+```
+
+## 24.7 Lições (o que fica aprendido)
+
+1. **Cache de workspace exige reset explícito.** Reusar `ThermodynamicIsingSolver`
+   sem `reset_default` transformou o `x/y` do request anterior em warm start
+   invisível: o mesmo input deixou de dar o mesmo output. Todo cache reutilizado
+   precisa provar determinismo com um teste de repetição.
+2. **"Zero alocação" multi-thread não se alcança só removendo `Vec`s.**
+   `std::thread::scope` aloca o pacote de cada thread; a invariante honesta vale
+   para o caminho serial (`batch == 1`) e deve ser escrita assim.
+3. **Contagem declarada no corpo só rebaixa, nunca corrobora.** `evidence_chains`
+   pode evitar o rebaixamento 128→120, mas não é prova de independência; a única
+   cadeia server-side continua sendo o certificado S0.
+4. **Autoridade de texto de memória capa-se na fonte.** Se o consumidor precisa
+   lembrar de aplicar `Authority::from_untrusted_text`, a brecha volta no próximo
+   consumidor.
+5. **Latência sem pareamento é ruído.** A mesma função intocada (`Json::parse`)
+   variou 2,9× entre duas medições do mesmo dia; só p50 pareado sustenta
+   comparação.
+6. **Premissa de auditoria se verifica no código.** "3 arquivos por quadro" era
+   falso: o governador grava o frame v2 por quadro e os legados a cada 250 ms.
+7. **Gate verde absoluto não existe nesta árvore.** `fmt`, `clippy`,
+   `claims_gate` e `cycle_gate` têm falhas pré-existentes; o critério é delta zero
+   contra o baseline, não "tudo verde".
+
+

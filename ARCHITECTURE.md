@@ -461,6 +461,40 @@ Se o orçamento estourar, o quadro é **pulado** (não há acúmulo de atraso) e
 
 ---
 
+### Módulo 5 (standalone): `src/core/phase_language.rs` e `src/core/self_field.rs`
+
+**Estado atual (auditoria 2026-12-13):** estes dois módulos são capacidades validadas
+isoladamente; não estão no laço do organismo M4 nem no caminho HTTP de
+`POST /v1/aether/agent`.
+
+- **PLH (`Phase-Language Head`, `phase_language.rs`)** — memória holográfica
+  *sharded* (24 shards × ≤ 48 fatos, `D = 160`, `K_TRACES = 20`) + ressonador ACF.
+  Exposta por `hot_query`/`hot_query_flat`; hoje é exercitada por
+  `tests/e1_language_gate.rs` e por nenhum caminho de produção.
+- **SelfField (`self_field.rs`)** — campo de 16 canais de auto-predição metacognitiva
+  (`should_abstain`). Hoje só é alcançado pelo pipeline do `ToolAgent` via
+  `predict.series` (`src/agent/predict.rs`) e pela inferência ativa em `goal.propose`;
+  não é consultado na tarefa única do `/agent`.
+
+Ligar qualquer um dos dois ao caminho de produção é decisão de arquitetura
+(UD-01/UD-02 em `docs/AUDITORIA_REQUEST_PATH_CONSOLIDADA_2026-12-13.md`), não uma
+correção silenciosa.
+
+### Contratos de memória: três mecanismos distintos
+
+- **`ScopeLedger`** (`src/core/knowledge_bridge_f1.rs`) — ledger em memória
+  *append-only* com índice por escopo; a leitura é por correlação e **argmax**.
+  Não existe *merge-on-read*.
+- **`S0Snapshot::reconcile`** (`src/core/s0_snapshot.rs`) — divergência tipada de
+  propriocepção: `OlderTick` e `SameTickDifferentDigest`; nunca resolve por
+  timestamp.
+- **`FusionLedger::commit_run`** (`src/core/knowledge_fusion.rs`) — consolidação:
+  mesma `key`/escopo/camada com payload diferente sofre **supersede** depois de
+  preservar um *gist* energético. Não é LWW silencioso, mas também não é
+  contradição tipada.
+
+---
+
 ## 5. Critérios de Aceitação — `tests/physical_invariants.rs`
 
 Todos os testes rodam com `cargo test --release` (o perfil `debug` é lento demais para o Invariante 3

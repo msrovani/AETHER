@@ -133,9 +133,11 @@ impl MoERouter {
             picks.push(slot);
         }
         // Servidor HTTP não chama `learn`: sem poda, `selected` cresce por pick.
-        // Mantém a janela mais recente (o EXP3 só credita o que ainda importa).
-        let excess = self.selected.len().saturating_sub(SELECTED_PENDING_MAX);
-        if excess > 0 {
+        // Poda amortizada: mantém a metade mais recente. Drenar só o excedente
+        // custaria um memmove de ~255 entradas a cada seleção com o teto cheio.
+        if self.selected.len() >= SELECTED_PENDING_MAX {
+            let keep = SELECTED_PENDING_MAX / 2;
+            let excess = self.selected.len() - keep;
             self.selected.drain(..excess);
         }
         picks

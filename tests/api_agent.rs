@@ -65,7 +65,7 @@ impl Drop for EnvGuard {
 }
 
 fn request(addr: SocketAddr, method: &str, path: &str, body: &str) -> (u16, String) {
-    request_with_hitl(addr, method, path, body, None)
+    request_headers(addr, method, path, body, None, None)
 }
 
 /// Igual a [`request`], com o segredo HITL no cabeçalho `x-aether-hitl`.
@@ -76,16 +76,41 @@ fn request_with_hitl(
     body: &str,
     hitl: Option<&str>,
 ) -> (u16, String) {
+    request_headers(addr, method, path, body, hitl, None)
+}
+
+/// Igual a [`request`], com o token de auth em `x-aether-token`.
+fn request_with_token(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    body: &str,
+    token: Option<&str>,
+) -> (u16, String) {
+    request_headers(addr, method, path, body, None, token)
+}
+
+fn request_headers(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    body: &str,
+    hitl: Option<&str>,
+    token: Option<&str>,
+) -> (u16, String) {
     let mut stream = TcpStream::connect(addr).expect("connect");
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();
     let hitl = hitl
-        .map(|token| format!("x-aether-hitl: {token}\r\n"))
+        .map(|t| format!("x-aether-hitl: {t}\r\n"))
+        .unwrap_or_default();
+    let token = token
+        .map(|t| format!("x-aether-token: {t}\r\n"))
         .unwrap_or_default();
     let request = format!(
         "{method} {path} HTTP/1.1\r\nhost: localhost\r\ncontent-type: application/json\r\n\
-         {hitl}content-length: {}\r\nconnection: close\r\n\r\n{}",
+         {hitl}{token}content-length: {}\r\nconnection: close\r\n\r\n{}",
         body.len(),
         body
     );
@@ -184,7 +209,8 @@ fn api_agent_responde_fato_e_abstem_no_desconhecido() {
         r#"{"subject":"Brasil","relation":"capital"}"#,
     );
     assert_eq!(status, 200, "{body}");
-    assert!(body.contains("\"action\":\"act\""), "{body}");
+    // Fonte única de transplante vale 120: propõe, não age.
+    assert!(body.contains("\"action\":\"propose\""), "{body}");
     assert!(body.contains("\"answer\":\"Brasília\""), "{body}");
     assert!(body.contains("\"experts\":[\"transplant\"]"), "{body}");
 
@@ -196,6 +222,102 @@ fn api_agent_responde_fato_e_abstem_no_desconhecido() {
     );
     assert_eq!(status, 200, "{body}");
     assert!(body.contains("\"action\":\"abstain\""), "{body}");
+}
+
+/// UA-03: o escopo do token manda na tarefa de memória de `/agent`; escopo de
+/// outro organismo é `403`, não um recall silencioso no escopo default.
+#[test]
+fn api_agent_memory_respeita_escopo_do_token() {
+    let _env_lock = aether_engine::test_env::env_test_lock();
+    let addr = start_cfg(ApiConfig {
+        threads: 1,
+        token: Some("segredo".into()),
+        organism: Some(1),
+        ..ApiConfig::default()
+    });
+    // Token de outro organismo: 403 antes de qualquer leitura.
+    let (status, body) = request_with_token(
+        addr,
+        "POST",
+        "/v1/aether/agent",
+        r#"{"query":"x","scope":{"organism":2,"run":0,"app":1}}"#,
+        Some("segredo"),
+    );
+    assert_eq!(status, 403, "{body}");
+    // Mesmo organismo: admitido (sem SGDB o expert de memória não existe, mas a
+    // admissão de escopo passa).
+    let (status, body) = request_with_token(
+        addr,
+        "POST",
+        "/v1/aether/agent",
+        r#"{"query":"x","scope":{"organism":1,"run":0,"app":1}}"#,
+        Some("segredo"),
+    );
+    assert_eq!(status, 200, "{body}");
+    // Sem token: 401.
+    let (status, _) = request(addr, "POST", "/v1/aether/agent", r#"{"query":"x"}"#);
+    assert_eq!(status, 401);
+}
+
+/// UB-01 + UD-03: o recall de memória sai do lock do agente pelo shard SGDB, e
+/// uma abstenção com hit de sonda vira `Propose` (nunca `Act`).
+#[test]
+fn api_agent_memory_preload_e_sonda_epistemica() {
+    let _env_lock = aether_engine::test_env::env_test_lock();
+    let addr = start_cfg(ApiConfig {
+        threads: 1,
+        sgdb: Some("mock".into()),
+        ..ApiConfig::default()
+    });
+    // Grava um documento de fase no shard SGDB da borda.
+    let (status, body) = request(addr, "POST", "/v1/aether/remember", &remember_body(1, 1));
+    assert_eq!(status, 200, "{body}");
+
+    // "phase" casa com o texto do PhaseDoc gravado.
+    let (status, body) = request(
+        addr,
+        "POST",
+        "/v1/aether/agent",
+        r#"{"query":"phase","scope":{"organism":1,"run":1,"app":1}}"#,
+    );
+    assert_eq!(status, 200, "{body}");
+    let doc = json_of(&body);
+    // Sem a pré-carga, o MemoryExpert do agente (outro mock) não veria nada.
+    assert!(
+        doc.get("support").and_then(Json::as_f64).unwrap_or(0.0) > 0.0,
+        "{body}"
+    );
+    assert_eq!(str_field(&doc, "probe"), "hit", "{body}");
+    assert_ne!(str_field(&doc, "action"), "act", "{body}");
+    assert!(
+        doc.get("authority").and_then(Json::as_u64).unwrap_or(255) <= 120,
+        "{body}"
+    );
+}
+
+/// A pré-carga respeita o escopo e, sem hit, a sonda mantém a abstenção.
+#[test]
+fn api_agent_preload_respeita_escopo_e_sem_hit_abstem() {
+    let _env_lock = aether_engine::test_env::env_test_lock();
+    let addr = start_cfg(ApiConfig {
+        threads: 1,
+        sgdb: Some("mock".into()),
+        ..ApiConfig::default()
+    });
+    let (status, body) = request(addr, "POST", "/v1/aether/remember", &remember_body(1, 1));
+    assert_eq!(status, 200, "{body}");
+
+    // Mesmo banco, outro run: nada atravessa o escopo.
+    let (status, body) = request(
+        addr,
+        "POST",
+        "/v1/aether/agent",
+        r#"{"query":"phase","scope":{"organism":1,"run":2,"app":1}}"#,
+    );
+    assert_eq!(status, 200, "{body}");
+    let doc = json_of(&body);
+    assert_eq!(str_field(&doc, "probe"), "miss", "{body}");
+    assert_eq!(str_field(&doc, "action"), "abstain", "{body}");
 }
 
 #[test]
@@ -386,7 +508,8 @@ fn api_agent_pipeline_nulo_nao_desvia_tarefa_unica() {
     assert_eq!(status, 200, "`pipeline: null` não é workflow: {resp}");
     let doc = json_of(&resp);
     assert!(!bool_field_opt(&doc, "pipeline"), "{resp}");
-    assert_eq!(str_field(&doc, "action"), "act", "{resp}");
+    // Uma cadeia FHRR vale 120: propõe, não age (UA-02).
+    assert_eq!(str_field(&doc, "action"), "propose", "{resp}");
     assert_eq!(str_field(&doc, "answer"), "Brasília", "{resp}");
 }
 
@@ -414,7 +537,49 @@ fn api_agent_continua_vivo_depois_de_corpo_hostil() {
         r#"{"subject":"Brasil","relation":"capital"}"#,
     );
     assert_eq!(status, 200, "servidor morreu após payload hostil: {resp}");
-    assert_eq!(str_field(&json_of(&resp), "action"), "act", "{resp}");
+    assert_eq!(str_field(&json_of(&resp), "action"), "propose", "{resp}");
+}
+
+/// UA-04: fora de loopback, autoridade 200+ nas rotas de ledger exige o
+/// segredo HITL do servidor; em loopback o mandato local continua valendo.
+#[test]
+fn api_agent_ledger_exige_hitl_fora_de_loopback() {
+    let _env_lock = aether_engine::test_env::env_test_lock();
+    let addr = start_cfg(ApiConfig {
+        threads: 1,
+        token: Some("t".into()),
+        organism: Some(1),
+        hitl_token: Some(HITL_TOKEN.to_string()),
+        // A configuração diz que a borda escuta fora do loopback.
+        addr: "0.0.0.0:8787".parse().unwrap(),
+        ..ApiConfig::default()
+    });
+    let body = remember_body_with_authority(1, 1, 255);
+    let (status, resp) =
+        request_headers(addr, "POST", "/v1/aether/remember", &body, None, Some("t"));
+    assert_eq!(status, 403, "{resp}");
+    let (status, resp) = request_headers(
+        addr,
+        "POST",
+        "/v1/aether/remember",
+        &body,
+        Some(HITL_TOKEN),
+        Some("t"),
+    );
+    assert_eq!(status, 200, "{resp}");
+
+    // Controle: em loopback o mandato local de 255 continua aceito.
+    let local = start_cfg(ApiConfig {
+        threads: 1,
+        ..ApiConfig::default()
+    });
+    let (status, resp) = request(
+        local,
+        "POST",
+        "/v1/aether/remember",
+        &remember_body_with_authority(2, 1, 255),
+    );
+    assert_eq!(status, 200, "{resp}");
 }
 
 /// Passo `act` grava via `memory.write`; quando o passo seguinte abstém, o

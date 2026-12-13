@@ -214,3 +214,38 @@ fn gate_certificado_com_violacao_nao_promove() {
     let outcome = write.call(&write_goal(), &mut ctx).expect("write");
     assert_eq!(outcome.claims[0].authority, AUTHORITY_QUARANTINE);
 }
+
+/// UA-01/UA-02: autoridade de texto de memória é capada em `120` e uma única
+/// cadeia não pode produzir `Act` na matriz 2D.
+#[test]
+fn gate_authority_de_texto_capada_nunca_ativa() {
+    use aether_engine::agent::coherence::CoherenceEngine;
+    use aether_engine::agent::{Action, ExpertOutput};
+    use aether_engine::core::authority::Authority;
+
+    let capped = Authority::from_untrusted_text(255).raw();
+    assert_eq!(capped, 120, "texto do banco não passa do teto aprendido");
+
+    let out = ExpertOutput {
+        expert: ExpertId::Memory,
+        claims: vec![Claim::new(
+            "memoria",
+            "fato",
+            "conteudo vindo do banco",
+            1.0,
+            capped,
+            ExpertId::Memory,
+            Provenance::Inferred,
+        )],
+        confidence: 1.0,
+        certificate: None,
+        detail: String::new(),
+        cost_us: 0,
+    };
+    let result = CoherenceEngine::default().merge(&[out]);
+    assert_ne!(result.action, Action::Act, "120 não pode atuar");
+    assert!(matches!(
+        result.action,
+        Action::Propose | Action::Cite | Action::Abstain
+    ));
+}
