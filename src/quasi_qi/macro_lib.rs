@@ -366,6 +366,93 @@ pub fn measure_macro_library(
     rep
 }
 
+/// Nós de DPLL somados aplicando a biblioteca a cada instância.
+pub fn search_nodes_with(
+    lib: &MacroLibrary,
+    instances: &[Vec<Clause3>],
+    n: usize,
+    node_cap: usize,
+) -> usize {
+    instances
+        .iter()
+        .map(|q| {
+            let verified = lib.verified_on(q, n, node_cap);
+            Dpll::new(q, n, node_cap)
+                .with_invariants(&verified)
+                .solve()
+                .2
+        })
+        .sum()
+}
+
+/// Resultado da seleção por custo de busca.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SearchSelection {
+    /// Macros candidatas.
+    pub candidates: usize,
+    /// Macros escolhidas.
+    pub selected: usize,
+    /// Nós sem nenhuma macro.
+    pub nodes_before: usize,
+    /// Nós com as escolhidas.
+    pub nodes_after: usize,
+}
+
+/// Seleciona gananciosamente as macros que mais reduzem nós em validação.
+///
+/// É a alternativa medida por Cuculich (2026): seleção por **custo de busca**
+/// em vez de compressão. Uma macro que não reduz nó não entra, por melhor que
+/// seja o MDL dela.
+pub fn select_by_search_cost(
+    lib: &MacroLibrary,
+    instances: &[Vec<Clause3>],
+    n: usize,
+    node_cap: usize,
+    max_macros: usize,
+) -> (MacroLibrary, SearchSelection) {
+    let baseline = search_nodes_with(&MacroLibrary::new(), instances, n, node_cap);
+    let mut chosen: Vec<MacroLaw> = Vec::new();
+    let mut current = baseline;
+    while chosen.len() < max_macros {
+        let mut best: Option<(usize, usize)> = None; // (nós, índice)
+        for (i, law) in lib.laws().iter().enumerate() {
+            if chosen.iter().any(|s| s.invariant == law.invariant) {
+                continue;
+            }
+            let mut trial = MacroLibrary {
+                laws: chosen.clone(),
+            };
+            trial.laws.push(law.clone());
+            let nodes = search_nodes_with(&trial, instances, n, node_cap);
+            let better = match best {
+                None => true,
+                Some((bn, _)) => nodes < bn,
+            };
+            if nodes < current && better {
+                best = Some((nodes, i));
+            }
+        }
+        match best {
+            Some((nodes, i)) => {
+                chosen.push(lib.laws()[i].clone());
+                current = nodes;
+            }
+            None => break,
+        }
+    }
+    (
+        MacroLibrary {
+            laws: chosen.clone(),
+        },
+        SearchSelection {
+            candidates: lib.len(),
+            selected: chosen.len(),
+            nodes_before: baseline,
+            nodes_after: current,
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -552,6 +639,28 @@ mod tests {
                 q
             })
             .collect()
+    }
+
+    #[test]
+    fn selecao_por_busca_descarta_macro_sem_ganho() {
+        let fam = exactly_one_family(4, 60, 0xBB);
+        let witnesses: Vec<Vec<i8>> = fam[..30]
+            .iter()
+            .filter_map(|q| {
+                let (r, w, _) = Dpll::new(q, 12, 20_000).solve();
+                (r == Search::Sat).then_some(w)
+            })
+            .collect();
+        let mut lib = MacroLibrary::learn(&witnesses, 3);
+        lib.retain_verified(&fam[..30], 12, 20_000);
+        lib.minimize();
+        let (sel, rep) = select_by_search_cost(&lib, &fam[30..], 12, 20_000, 10);
+        assert!(rep.selected <= rep.candidates);
+        assert!(rep.nodes_after <= rep.nodes_before);
+        assert_eq!(sel.len(), rep.selected);
+        // Nesta família o invariante não vai além das cláusulas: nada é selecionado.
+        assert_eq!(rep.nodes_after, rep.nodes_before);
+        assert_eq!(rep.selected, 0);
     }
 
     #[test]

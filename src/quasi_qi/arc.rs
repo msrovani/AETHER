@@ -232,10 +232,36 @@ pub fn solve_task(task: &ArcTask, node_cap: usize) -> ArcOutcome {
             return ArcOutcome::ValidationFailed { nodes };
         }
     }
-    ArcOutcome::Solved {
-        grid: grid_from_witness(&wit, task.w, task.h),
-        nodes,
+    let grid = grid_from_witness(&wit, task.w, task.h);
+    if !verify_binary(task, &grid) {
+        return ArcOutcome::ValidationFailed { nodes };
     }
+    ArcOutcome::Solved { grid, nodes }
+}
+
+/// Verificação **independente** do solver binário: pistas, simetria e validação.
+///
+/// Não usa DPLL nem o encoding: é a segunda semântica que confere a resposta.
+pub fn verify_binary(task: &ArcTask, grid: &BinaryGrid) -> bool {
+    if grid.w != task.w || grid.h != task.h || grid.cells.iter().any(|c| c.is_none()) {
+        return false;
+    }
+    for y in 0..task.h {
+        for x in 0..task.w {
+            if let Some(v) = task.clues.get(x, y) {
+                if grid.get(x, y) != Some(v) {
+                    return false;
+                }
+            }
+            let (mx, my) = task.symmetry.mirror(x, y, task.w, task.h);
+            if grid.get(x, y) != grid.get(mx, my) {
+                return false;
+            }
+        }
+    }
+    task.validation
+        .iter()
+        .all(|&(v, want)| grid.cells[v] == Some(want))
 }
 
 fn rng(seed: u64) -> impl FnMut() -> u64 {
@@ -519,7 +545,33 @@ pub fn solve_color_task(task: &ColorTask, node_cap: usize) -> ColorOutcome {
     for cell in 0..task.w * task.h {
         grid.cells[cell] = Some(color_of(&wit, cell));
     }
+    if !verify_color(task, &grid) {
+        return ColorOutcome::ValidationFailed { nodes };
+    }
     ColorOutcome::Solved { grid, nodes }
+}
+
+/// Verificação independente da arena multicor.
+pub fn verify_color(task: &ColorTask, grid: &ColorGrid) -> bool {
+    if grid.w != task.w || grid.h != task.h || grid.cells.iter().any(|c| c.is_none()) {
+        return false;
+    }
+    for y in 0..task.h {
+        for x in 0..task.w {
+            if let Some(v) = task.clues.get(x, y) {
+                if grid.get(x, y) != Some(v) {
+                    return false;
+                }
+            }
+            let (mx, my) = task.symmetry.mirror(x, y, task.w, task.h);
+            if grid.get(x, y) != grid.get(mx, my) {
+                return false;
+            }
+        }
+    }
+    task.validation
+        .iter()
+        .all(|&(cell, want)| grid.cells[cell] == Some(want))
 }
 
 /// Gera tarefa multicor simétrica com `hide` células escondidas e `validate` reservadas.
@@ -862,5 +914,23 @@ mod tests {
             solve_color_task(&t, 1),
             ColorOutcome::Unknown { .. }
         ));
+    }
+
+    #[test]
+    fn verificador_binario_rejeita_grade_errada() {
+        let t = generate_task(21, Symmetry::HFlip, 4, 4, 4, 1);
+        let mut grid = full_truth(&t);
+        assert!(verify_binary(&t, &grid));
+        grid.cells[0] = grid.cells[0].map(|v| !v);
+        assert!(!verify_binary(&t, &grid), "quebrar a simetria tem de falhar");
+    }
+
+    #[test]
+    fn verificador_multicor_rejeita_cor_errada() {
+        let t = generate_color_task(22, Symmetry::HFlip, 4, 4, 4, 1);
+        let mut grid = full_color_truth(&t);
+        assert!(verify_color(&t, &grid));
+        grid.cells[0] = grid.cells[0].map(|v| (v + 1) % 3);
+        assert!(!verify_color(&t, &grid));
     }
 }

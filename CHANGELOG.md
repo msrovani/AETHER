@@ -100,6 +100,12 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   3-CNF para `exatamente k`, com auxiliares e at-most/at-least; 4 testes
   (incluindo C(4,2)=6 conferido por força bruta). Regras locais de ARC seguem
   fora.
+- **Seleção de abstrações por custo de busca (I3.2)**: `select_by_search_cost`
+  escolhe macros por Δnós em validação; na família estrutural escolheu **0**
+  (nenhuma paga a busca), coerente com o MDL aceitar e os nós não caírem.
+- **Verificador independente e regras locais (I5.4)**: `verify_{binary,color,objects}`
+  rechecam sem DPLL; `GravityDown` e `MajorityNeighbor` entram no DSL da arena;
+  8 testes.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall

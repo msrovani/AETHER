@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **170 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **179 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -420,11 +420,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **170 testes** em `src/quasi_qi/`; **503/503** na suíte da biblioteca.
+- **179 testes** em `src/quasi_qi/`; **512/512** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 5 partial · 1 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `2b43c06f8fb2a557e44c0357e8620243fe7b3e9c90209048e3162f7851593cb7`.
+  SHA-256 `53dddb6f0016effd91ad0704d21b5c5355abc8728f287189cc9ec888862fa103`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -703,7 +703,7 @@ kernel. Artefato: `data/aether_langevin_gpu.json` (run `4c790f52…`, SHA-256 `4
 | `forma_invalida_recusa` | n>64 e partículas=0 | PASS |
 | `bench_gpu_vs_cpu` | speedup ≥2× (ignorado por padrão) | PASS 6,3× |
 
-**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **503/503**; com `--features gpu`
+**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **512/512**; com `--features gpu`
 somam-se 7 testes (1 bench ignorado).
 
 ### 11.14 p99 pareado, CBF e calibração de τ (I2.1/I2.4)
@@ -996,6 +996,45 @@ passa a usar `encode_with_vars`, e o número total de variáveis inclui as auxil
 
 **Estado:** I5.4 continua `partial`: simetria, objetos e contagem cobertos; regras locais de ARC e a
 curva de candidatos ainda não.
+
+### 11.28 Seleção de abstrações por custo de busca (I3.2)
+
+`select_by_search_cost` em `macro_lib`: escolhe gananciosamente a macro que mais reduz nós de DPLL
+em validação, com teto. É a alternativa medida por Cuculich (2026) — seleção por **custo de
+busca**, não por compressão.
+
+| Medida (família exatamente-uma, validação de 30 instâncias) | Valor |
+|---|---:|
+| macros candidatas | 4 |
+| macros selecionadas | **0** |
+| Δ nós | **0** (antes = depois) |
+
+Leitura: nenhuma macro paga em busca; a seleção por custo devolve biblioteca vazia, coerente com
+o MDL de descrição aceitar (448 vs 9.600 bits) e a busca não cair. **I3.2 segue `partial`:**
+descrição GO, busca NO-GO.
+
+### 11.29 Verificador independente e regras locais (I5.4)
+
+- **Verificador independente:** `verify_binary`, `verify_color` e `verify_objects` rechecam a
+  solução sem DPLL nem o encoding (pistas, simetria, adjacência, cardinalidade, validação). Toda
+  resposta `Solved` passa pelo crivo; divergência vira `ValidationFailed`.
+- **Regras locais no DSL da arena:** `GravityDown` (colunas compactadas no fundo, idempotente,
+  preserva contagem) e `MajorityNeighbor` (maioria estrita dos 4 vizinhos), ambos no espaço de
+  hipóteses com indução e abstenção.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `verificador_binario_rejeita_grade_errada` | quebrar simetria falha | PASS |
+| `verificador_multicor_rejeita_cor_errada` | cor trocada falha | PASS |
+| `verificador_rejeita_adjacencia_com_mesma_cor` | objetos vizinhos iguais | PASS |
+| `verificador_rejeita_contagem_errada` | cardinalidade | PASS |
+| `verificador_concorda_com_todas_as_solucoes` | 40 tarefas de objetos | PASS |
+| `gravidade_desce_e_preserva_contagem` | idempotência e contagem por coluna | PASS |
+| `maioria_de_vizinhos_corrige_buraco` | maioria estrita | PASS |
+| `maioria_induzida_em_grade_binaria` | indução com abstenção | PASS |
+
+**Estado:** I5.4 segue `partial`: ARC livre (objetos arbitrários, regras contextuais, pass@2) não
+coberto. Nenhum pixel entra no T0.
 
 ### 11.26 Biblioteca de macros reaberta (I3.2)
 

@@ -282,7 +282,30 @@ pub fn solve_task(task: &ObjectTask, node_cap: usize) -> ObjectOutcome {
             return ObjectOutcome::ValidationFailed { nodes };
         }
     }
+    if !verify_objects(task, &colors) {
+        return ObjectOutcome::ValidationFailed { nodes };
+    }
     ObjectOutcome::Solved { colors, nodes }
+}
+
+/// Verificação independente da arena de objetos: pré-coloração, adjacência,
+/// cardinalidade e validação, sem passar pelo encoding.
+pub fn verify_objects(task: &ObjectTask, colors: &[u8]) -> bool {
+    if colors.len() != task.objects.len() || colors.iter().any(|&c| c != 1 && c != 2) {
+        return false;
+    }
+    if task.precolored.iter().any(|&(o, c)| colors[o] != c) {
+        return false;
+    }
+    if task.adjacency.iter().any(|&(a, b)| colors[a] == colors[b]) {
+        return false;
+    }
+    if let Some(k) = task.exactly_color1 {
+        if colors.iter().filter(|&&c| c == 1).count() != k.min(colors.len()) {
+            return false;
+        }
+    }
+    task.validation.iter().all(|&(o, want)| colors[o] == want)
 }
 
 fn rng(seed: u64) -> impl FnMut() -> u64 {
@@ -622,6 +645,43 @@ mod tests {
         );
         t.exactly_color1 = Some(99);
         assert!(solve_task(&t, 20_000).answered());
+    }
+
+    #[test]
+    fn verificador_rejeita_adjacencia_com_mesma_cor() {
+        let t = task_with(
+            vec![vec![0], vec![1]],
+            vec![(0, 1)],
+            Vec::new(),
+            Vec::new(),
+            vec![1, 2],
+        );
+        assert!(verify_objects(&t, &[1, 2]));
+        assert!(!verify_objects(&t, &[1, 1]));
+    }
+
+    #[test]
+    fn verificador_rejeita_contagem_errada() {
+        let mut t = task_with(
+            vec![vec![0], vec![1], vec![2]],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            vec![1, 2, 1],
+        );
+        t.exactly_color1 = Some(2);
+        assert!(verify_objects(&t, &[1, 2, 1]));
+        assert!(!verify_objects(&t, &[1, 1, 1]));
+    }
+
+    #[test]
+    fn verificador_concorda_com_todas_as_solucoes() {
+        for i in 0..40u64 {
+            let t = generate_task(0xD00 + i, 6, 6, 4, 1, 2, 1);
+            if let ObjectOutcome::Solved { colors, .. } = solve_task(&t, 20_000) {
+                assert!(verify_objects(&t, &colors), "divergiu em {i}");
+            }
+        }
     }
 
     #[test]

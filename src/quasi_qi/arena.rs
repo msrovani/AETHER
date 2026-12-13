@@ -106,6 +106,67 @@ impl Grid {
         self.hflip().vflip()
     }
 
+    /// Gravidade para baixo: células não-zero caem ao fundo de cada coluna,
+    /// preservando a ordem relativa.
+    pub fn gravity_down(&self) -> Self {
+        let mut out = Self::new(self.w, self.h, 0);
+        for x in 0..self.w {
+            let mut write = self.h;
+            for y in (0..self.h).rev() {
+                let v = self.cells[y * self.w + x];
+                if v != 0 {
+                    write -= 1;
+                    out.set(x, write, v);
+                }
+            }
+        }
+        out
+    }
+
+    /// Maioria estrita dos 4 vizinhos; sem maioria, mantém a cor.
+    pub fn majority_neighbor(&self) -> Self {
+        let mut out = self.clone();
+        for y in 0..self.h {
+            for x in 0..self.w {
+                let mut counts = [0u8; 10];
+                let mut total = 0u8;
+                let mut bump = |nx: usize, ny: usize| {
+                    if let Some(v) = self.get(nx, ny) {
+                        counts[v as usize] = counts[v as usize].saturating_add(1);
+                        total += 1;
+                    }
+                };
+                if x > 0 {
+                    bump(x - 1, y);
+                }
+                if x + 1 < self.w {
+                    bump(x + 1, y);
+                }
+                if y > 0 {
+                    bump(x, y - 1);
+                }
+                if y + 1 < self.h {
+                    bump(x, y + 1);
+                }
+                if total == 0 {
+                    continue;
+                }
+                let mut best = self.cells[y * self.w + x];
+                let mut best_count = 0u8;
+                for (c, &count) in counts.iter().enumerate() {
+                    if count > best_count {
+                        best_count = count;
+                        best = c as u8;
+                    }
+                }
+                if u16::from(best_count) * 2 > u16::from(total) {
+                    out.set(x, y, best);
+                }
+            }
+        }
+        out
+    }
+
     /// Troca as cores `a` e `b`.
     pub fn color_swap(&self, a: u8, b: u8) -> Self {
         let mut out = self.clone();
@@ -138,6 +199,10 @@ pub enum Transform {
     Rot180,
     /// Troca de duas cores.
     ColorSwap(u8, u8),
+    /// Gravidade para baixo (colunas compactadas no fundo).
+    GravityDown,
+    /// Cada célula vira a cor majoritária dos 4 vizinhos, se houver maioria estrita.
+    MajorityNeighbor,
 }
 
 impl Transform {
@@ -150,6 +215,8 @@ impl Transform {
             Self::Rot90 => g.rot90(),
             Self::Rot180 => g.rot180(),
             Self::ColorSwap(a, b) => g.color_swap(a, b),
+            Self::GravityDown => g.gravity_down(),
+            Self::MajorityNeighbor => g.majority_neighbor(),
         }
     }
 }
@@ -208,6 +275,8 @@ pub fn candidate_space(task: &Task) -> Vec<Transform> {
         Transform::VFlip,
         Transform::Rot90,
         Transform::Rot180,
+        Transform::GravityDown,
+        Transform::MajorityNeighbor,
     ];
     let cs = colors_in(task);
     for (i, &a) in cs.iter().enumerate() {
@@ -391,6 +460,7 @@ mod tests {
             Transform::Rot90,
             Transform::Rot180,
             Transform::ColorSwap(1, 3),
+            Transform::GravityDown,
         ]
         .into_iter()
         .enumerate()
@@ -468,6 +538,56 @@ mod tests {
         assert_eq!(rep.wrong, 0, "a arena não pode agir errado");
         assert_eq!(rep.correct, rep.solved);
         assert!(rep.precision() == 1.0);
+    }
+
+    #[test]
+    fn gravidade_desce_e_preserva_contagem() {
+        let a = g(&[&[1, 0, 2], &[0, 0, 3], &[4, 0, 0]]);
+        let b = a.gravity_down();
+        assert_eq!(b, g(&[&[0, 0, 0], &[1, 0, 2], &[4, 0, 3]]));
+        assert_eq!(b.gravity_down(), b, "gravidade é idempotente");
+        for x in 0..a.w {
+            let count = |grid: &Grid| {
+                (0..grid.h)
+                    .filter(|&y| grid.get(x, y).unwrap_or(0) != 0)
+                    .count()
+            };
+            assert_eq!(count(&a), count(&b), "coluna {x} perdeu célula");
+        }
+    }
+
+    #[test]
+    fn maioria_de_vizinhos_corrige_buraco() {
+        let a = g(&[&[1, 1, 1], &[1, 0, 1], &[1, 1, 1]]);
+        assert_eq!(a.majority_neighbor().get(1, 1), Some(1));
+        let uniform = g(&[&[2, 2, 2], &[2, 2, 2], &[2, 2, 2]]);
+        assert_eq!(uniform.majority_neighbor(), uniform);
+    }
+
+    #[test]
+    fn maioria_induzida_em_grade_binaria() {
+        let mut next = rng(0x77);
+        let mut make = || {
+            let mut grid = Grid::new(5, 5, 0);
+            for y in 0..5 {
+                for x in 0..5 {
+                    grid.set(x, y, if next() & 1 == 1 { 0 } else { 1 });
+                }
+            }
+            grid
+        };
+        let pair = |make: &mut dyn FnMut() -> Grid| {
+            let input = make();
+            let output = input.majority_neighbor();
+            (input, output)
+        };
+        let test = pair(&mut make);
+        let task = Task {
+            train: (0..3).map(|_| pair(&mut make)).collect(),
+            validation: Vec::new(),
+            test: test.clone(),
+        };
+        assert_eq!(induce(&task), Induction::Solved(test.1));
     }
 
     #[test]
