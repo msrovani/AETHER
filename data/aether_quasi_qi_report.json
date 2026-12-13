@@ -34,7 +34,7 @@
     {"id": "I2.3", "title": "Dreamer/AIF/CBF decidem", "status": "done", "evidence": "instrument::tests::incerteza_muda_a_escolha"},
     {"id": "I2.4", "title": "G-ISO/G-MORPH em produção", "status": "partial", "evidence": "G-ISO no binário: 0 transplantes, 0 falso-act; calibração de τ = no_go (sem alargamento seguro); G-MORPH não fiado"},
     {"id": "I3.1", "title": "MDL v2 de macro-operadores", "status": "done", "evidence": "macro_lib::MacroCandidate (duas partes) + testes"},
-    {"id": "I3.2", "title": "extração top-down tipo Stitch", "status": "partial", "evidence": "MDL v2 aceita (4 macros, 448 vs 9600 bits) mas busca 224→224; seleção por custo de busca escolhe 0 macros"},
+    {"id": "I3.2", "title": "extração top-down tipo Stitch", "status": "partial", "evidence": "MDL v2 aceita (4 macros, 448 vs 9600 bits) mas busca 224→224; seleção por custo escolhe 0; branching guiado 134→134"},
     {"id": "I3.3", "title": "promoção e proveniência", "status": "done", "evidence": "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade"},
     {"id": "I3.4", "title": "currículo comprimido", "status": "done", "evidence": "curva 3 braços: cauda 7,30 vs 11,90, yoked 9,30, 0 inversões → GO"},
     {"id": "I4.1", "title": "kernel WGSL de Langevin", "status": "done", "evidence": "gpu::langevin na RTX 3050: 7 testes, diff 2,05e-7 vs CPU, 6,3–7,3× speedup"},

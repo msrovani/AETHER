@@ -110,6 +110,9 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   MDL e seletor que devolve a moda + o mais provável discordante; 6 testes. Na
   suíte, pass@2 ≥ pass@1; caso construído mostra pass@1 perdendo e pass@2
   cobrindo.
+- **Macro como heurística de ramificação (I3.2 B)**: `Dpll::with_order` e
+  `branching_order` por participação em invariantes; na família estrutural
+  **134→134 nós** (sem ganho). 4 testes; I3.2 segue `partial`.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall

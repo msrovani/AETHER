@@ -385,6 +385,64 @@ pub fn search_nodes_with(
         .sum()
 }
 
+/// Ordem de ramificação guiada pelas macros: variável em mais invariantes primeiro.
+pub fn branching_order(lib: &MacroLibrary, n: usize) -> Vec<usize> {
+    let mut count = vec![0u32; n];
+    for law in &lib.laws {
+        for &(v, _) in &law.invariant.terms {
+            if v < n {
+                count[v] += 1;
+            }
+        }
+    }
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by_key(|&v| (std::cmp::Reverse(count[v]), v));
+    order
+}
+
+/// Nós de DPLL com a ordem guiada pelas macros.
+pub fn search_nodes_with_order(
+    lib: &MacroLibrary,
+    instances: &[Vec<Clause3>],
+    n: usize,
+    node_cap: usize,
+) -> usize {
+    let order = branching_order(lib, n);
+    instances
+        .iter()
+        .map(|q| {
+            let verified = lib.verified_on(q, n, node_cap);
+            Dpll::new(q, n, node_cap)
+                .with_invariants(&verified)
+                .with_order(&order)
+                .solve()
+                .2
+        })
+        .sum()
+}
+
+/// Comparação entre ordem natural e ordem guiada pelas macros.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BranchReport {
+    /// Nós com a ordem natural.
+    pub nodes_default: usize,
+    /// Nós com a ordem das macros.
+    pub nodes_macro_order: usize,
+}
+
+/// Mede as duas ordens na mesma família.
+pub fn measure_branching(
+    lib: &MacroLibrary,
+    instances: &[Vec<Clause3>],
+    n: usize,
+    node_cap: usize,
+) -> BranchReport {
+    BranchReport {
+        nodes_default: search_nodes_with(lib, instances, n, node_cap),
+        nodes_macro_order: search_nodes_with_order(lib, instances, n, node_cap),
+    }
+}
+
 /// Resultado da seleção por custo de busca.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SearchSelection {
@@ -639,6 +697,63 @@ mod tests {
                 q
             })
             .collect()
+    }
+
+    #[test]
+    fn ordem_prioriza_variaveis_frequentes() {
+        let lib = MacroLibrary {
+            laws: vec![
+                MacroLaw {
+                    invariant: LinearInvariant {
+                        terms: vec![(0, 1), (1, 1)],
+                        rhs: 1,
+                    },
+                    support: 1,
+                },
+                MacroLaw {
+                    invariant: LinearInvariant {
+                        terms: vec![(0, 1), (2, 1)],
+                        rhs: 1,
+                    },
+                    support: 1,
+                },
+            ],
+        };
+        let order = branching_order(&lib, 4);
+        assert_eq!(order[0], 0, "variável em mais macros vem primeiro");
+        assert_eq!(order.len(), 4);
+    }
+
+    #[test]
+    fn ordem_guiada_nao_aumenta_nos() {
+        let fam = exactly_one_family(4, 60, 0x11);
+        let witnesses: Vec<Vec<i8>> = fam[..30]
+            .iter()
+            .filter_map(|q| {
+                let (r, w, _) = Dpll::new(q, 12, 20_000).solve();
+                (r == Search::Sat).then_some(w)
+            })
+            .collect();
+        let mut lib = MacroLibrary::learn(&witnesses, 3);
+        lib.retain_verified(&fam[..30], 12, 20_000);
+        lib.minimize();
+        let rep = measure_branching(&lib, &fam[30..], 12, 20_000);
+        assert!(rep.nodes_macro_order <= rep.nodes_default);
+        println!("branching: {rep:?}");
+    }
+
+    #[test]
+    fn ordem_e_deterministica() {
+        let lib = MacroLibrary {
+            laws: vec![MacroLaw {
+                invariant: LinearInvariant {
+                    terms: vec![(1, 1), (0, 1)],
+                    rhs: 1,
+                },
+                support: 1,
+            }],
+        };
+        assert_eq!(branching_order(&lib, 3), branching_order(&lib, 3));
     }
 
     #[test]

@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **185 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **188 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -420,11 +420,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **185 testes** em `src/quasi_qi/`; **518/518** na suíte da biblioteca.
+- **188 testes** em `src/quasi_qi/`; **522/522** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 5 partial · 1 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `7bdfb6a0b6b5072ab4f784c95895dfb63810e76c96af7b5b4d071bce86d2222e`.
+  SHA-256 `6b95ffc73c24e99c6c96aaad5dd6d3ba587ac3634d023455a8b732b24ba1559e`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -703,7 +703,7 @@ kernel. Artefato: `data/aether_langevin_gpu.json` (run `4c790f52…`, SHA-256 `4
 | `forma_invalida_recusa` | n>64 e partículas=0 | PASS |
 | `bench_gpu_vs_cpu` | speedup ≥2× (ignorado por padrão) | PASS 6,3× |
 
-**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **518/518**; com `--features gpu`
+**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **522/522**; com `--features gpu`
 somam-se 7 testes (1 bench ignorado).
 
 ### 11.14 p99 pareado, CBF e calibração de τ (I2.1/I2.4)
@@ -1053,6 +1053,28 @@ validação, ordena por custo e devolve o palpite de maior prior **mais** o mais
 
 **Estado:** I5.4 continua `partial`; pass@2 está implementado sobre o DSL atual, mas objetos
 arbitrários e regras contextuais de ARC-AGI-2 seguem fora. Nenhum pixel entra no T0.
+
+### 11.31 Macro como heurística de ramificação (I3.2 B)
+
+`Dpll::with_order` (T2 do agente) prioriza uma ordem de variáveis **sem mudar a semântica**;
+`branching_order` ordena por participação em invariantes (mais macros primeiro) e
+`measure_branching` compara as duas ordens.
+
+| Medida (família exatamente-uma, validação) | Valor |
+|---|---:|
+| nós, ordem natural | 134 |
+| nós, ordem das macros | **134** |
+
+Leitura: a ordem guiada não reduz nós nesta família (participação uniforme das variáveis). O
+mecanismo é sound (`ordem_de_ramificacao_preserva_resposta`), mas não há ganho medido; **I3.2
+segue `partial`** (descrição GO, busca NO-GO).
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `ordem_de_ramificacao_preserva_resposta` | ordem não muda SAT/UNSAT nem testemunho | PASS |
+| `ordem_prioriza_variaveis_frequentes` | mais macros primeiro | PASS |
+| `ordem_guiada_nao_aumenta_nos` | 134 ≤ 134 | PASS |
+| `ordem_e_deterministica` | mesma entrada ⇒ mesma ordem | PASS |
 
 ### 11.26 Biblioteca de macros reaberta (I3.2)
 

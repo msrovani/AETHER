@@ -610,6 +610,7 @@ pub(crate) struct Dpll<'a> {
     nodes: usize,
     node_cap: usize,
     invariants: Vec<LinearInvariant>,
+    order: Vec<usize>,
 }
 
 impl<'a> Dpll<'a> {
@@ -621,12 +622,19 @@ impl<'a> Dpll<'a> {
             nodes: 0,
             node_cap: node_cap.max(1),
             invariants: Vec::new(),
+            order: Vec::new(),
         }
     }
 
     /// Anexa invariantes lineares (já provados implicados) à busca.
     pub(crate) fn with_invariants(mut self, invariants: &[LinearInvariant]) -> Self {
         self.invariants = invariants.to_vec();
+        self
+    }
+
+    /// Prioriza estas variáveis na ramificação; as demais seguem a ordem natural.
+    pub(crate) fn with_order(mut self, order: &[usize]) -> Self {
+        self.order = order.to_vec();
         self
     }
 
@@ -707,7 +715,12 @@ impl<'a> Dpll<'a> {
             self.undo(checkpoint);
             return Search::Unsat;
         }
-        let next = (0..self.assign.len()).find(|&i| self.assign[i] == 0);
+        let next = self
+            .order
+            .iter()
+            .copied()
+            .find(|&i| i < self.assign.len() && self.assign[i] == 0)
+            .or_else(|| (0..self.assign.len()).find(|&i| self.assign[i] == 0));
         let Some(v) = next else {
             return Search::Sat;
         };
@@ -980,6 +993,22 @@ mod tests {
         let (r, w, _) = Dpll::new(&clauses, 2, 10_000).solve();
         assert_eq!(r, Search::Sat);
         assert!(satisfies(&clauses, &w));
+    }
+
+    #[test]
+    fn ordem_de_ramificacao_preserva_resposta() {
+        let n = 8;
+        let clauses = random_3sat(n, 30, 0x5151);
+        let (r0, w0, _) = Dpll::new(&clauses, n, 50_000).solve();
+        let order: Vec<usize> = (0..n).rev().collect();
+        let (r1, w1, _) = Dpll::new(&clauses, n, 50_000)
+            .with_order(&order)
+            .solve();
+        assert_eq!(r0, r1);
+        if r0 == Search::Sat {
+            assert!(satisfies(&clauses, &w0));
+            assert!(satisfies(&clauses, &w1));
+        }
     }
 
     fn random_3sat(n: usize, m: usize, seed: u64) -> Vec<Clause3> {
