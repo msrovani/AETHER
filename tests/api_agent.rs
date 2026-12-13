@@ -8,7 +8,7 @@
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use aether_engine::agent::SgdbUndoBackend;
 use aether_engine::api::json::Json;
@@ -580,6 +580,42 @@ fn api_agent_ledger_exige_hitl_fora_de_loopback() {
         &remember_body_with_authority(2, 1, 255),
     );
     assert_eq!(status, 200, "{resp}");
+}
+
+/// UB-01: memória lenta no shard SGDB não bloqueia uma tarefa de fato no
+/// shard do agente. Antes do fix o recall rodava sob o lock do agente.
+#[test]
+fn api_agent_memoria_lenta_nao_bloqueia_fact() {
+    let _env_lock = aether_engine::test_env::env_test_lock();
+    let addr = start_cfg(ApiConfig {
+        threads: 2,
+        sgdb: Some("mock:300".into()),
+        ..ApiConfig::default()
+    });
+    let mem = std::thread::spawn(move || {
+        request(
+            addr,
+            "POST",
+            "/v1/aether/agent",
+            r#"{"query":"phase","scope":{"organism":1,"run":0,"app":1}}"#,
+        )
+    });
+    std::thread::sleep(Duration::from_millis(50));
+    let t = Instant::now();
+    let (status, body) = request(
+        addr,
+        "POST",
+        "/v1/aether/agent",
+        r#"{"subject":"Brasil","relation":"capital"}"#,
+    );
+    let elapsed = t.elapsed();
+    assert_eq!(status, 200, "{body}");
+    assert!(
+        elapsed < Duration::from_millis(200),
+        "Fact esperou a memória lenta: {elapsed:?}"
+    );
+    let (status, body) = mem.join().expect("thread");
+    assert_eq!(status, 200, "{body}");
 }
 
 /// Passo `act` grava via `memory.write`; quando o passo seguinte abstém, o

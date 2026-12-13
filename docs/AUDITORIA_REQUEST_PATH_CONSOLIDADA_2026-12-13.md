@@ -1029,4 +1029,98 @@ e este trecho no documento consolidado).
    `claims_gate` e `cycle_gate` têm falhas pré-existentes; o critério é delta zero
    contra o baseline, não "tudo verde".
 
+---
+
+# 25. Segunda rodada: ataque aos itens abertos
+
+**Supersede** as linhas correspondentes de §24.4/§24.5. Nenhum commit foi feito
+nesta rodada até a decisão de versionamento.
+
+## 25.1 UB-01 — contenção com SGDB lento (PROVADO)
+
+O `MockTransport` ganhou latência simulada opcional (`mock:<ms>`, 0 por default;
+`transport.rs` e `open_transport` em `client.rs`). Isso permite o teste que faltava:
+
+`tests/api_agent.rs::api_agent_memoria_lenta_nao_bloqueia_fact`
+- servidor com 2 workers e `sgdb = "mock:300"` (300 ms por chamada);
+- uma requisição `Memory` lenta em uma thread;
+- 50 ms depois, uma requisição `Fact` no outro worker;
+- **resultado: `Fact` responde em < 200 ms** (medido), enquanto a `Memory` leva
+  ≥ 300 ms.
+
+Antes de UB-01 o recall rodava sob o lock do agente; a `Fact` teria esperado os
+300 ms. O teste é a prova de regressão.
+
+## 25.2 Governador — `work_us` / `period_us` (MEDIDO)
+
+```powershell
+cargo run --release --bin aether-governor -- --headless --duration-secs 30
+```
+
+| Métrica | p50 | p99 | p99.9 | max |
+|---|---:|---:|---:|---:|
+| `work_us` | **549** | 812 | **1.007** | 1.034 |
+| `period_us` | **10.000** | 10.018 | **10.143** | 10.154 |
+| `sleep_us` | 9.451 | 9.482 | 9.580 | 9.609 |
+
+- 3.001 ciclos, 0 violações CBF, **0 quadros acima do alvo** (alvo p99.9 < 16.667 µs).
+- `period_us` p99.9 = 10.143 µs: a cadência híbrida está dentro do alvo.
+- **Distinção necessária:** `work_us` p50 = 549 µs é o trabalho do **processo governador**
+  (RG, Koopman, inferência ativa, publicação S0/estado, CBF), não o quadro do
+  organismo M4. O número 81,3 µs é o orçamento do quadro M4 (benchmark de organismo;
+  hoje o Basal mediu 173-176 µs na máquina lenta). Os dois números não são
+  intercambiáveis; 549 µs é 5,5% do período de 10 ms.
+- `work_us` p50 549 µs é um **novo ponto de observação** (UG-01): o governador não
+  tem perfil por estágio para dizer qual motor domina. Fica aberto.
+
+## 25.3 UB-07 — confirmado com metrologia
+
+Em 3.001 quadros: **117 escritas** do frame de 32 B e **116** do `S0Snapshot` de
+80 B (≈ 250 ms de intervalo), enquanto o frame v2 `AEAF` grava por quadro. A
+premissa "3 arquivos por quadro" é falsa; nenhuma mudança no T0 foi feita.
+
+## 25.4 UC-04 — de NO-GO para APLICADO
+
+`IsingLandscape` ganhou `c0: Option<f64>` + `with_c0`, e `coupling_scale(j, n)` foi
+tornada pública. O `ClosedLoopOrganism` calcula `c0` uma vez na construção (J fixo)
+e o passa por `with_c0`; o `SolverExpert` continua sem hint (J muda por request).
+`relax_one_batch` usa o hint quando presente. O teste
+`core::thermodynamic_solver::tests::c0_hint_preserva_o_resultado` prova
+`states`, `best_energy` e `energy_trace` bit-a-bit idênticos com e sem o hint.
+
+O ganho é O(N²) por quadro no organismo (pequeno, mas agora zero alocação e sem
+recálculo). O motivo do NO-GO anterior (cache implícito insondável) deixa de valer
+porque o valor é explícito do chamador.
+
+## 25.5 UC-05 e UB-08 (sem mudança)
+
+- **UC-05 PARCIAL:** os `Vec` de fatias foram eliminados; o `std::thread::scope`
+  continua alocando o pacote de cada thread. "0 alloc com batch>1" não é alcançável
+  sem `unsafe` ou pool de threads, e o caminho T0 é `batch == 1`.
+- **UB-08 BLOQUEADO:** sem crate Ed25519/openssl no `Cargo.lock`, `openssl` ausente
+  no PATH e zero dependências novas. Assinar in-process exigiria dependência nova;
+  o fallback "sem spawn" não existe. Precisa de decisão humana (aceitar dependência
+  ou manter o spawn).
+
+## 25.6 Gates após a segunda rodada
+
+| Comando | Resultado |
+|---|---|
+| 15 alvos do plano | **PASS** (`api_agent` agora 19 testes, exit 0) |
+| `--lib` | **PASS** (573/573) |
+| `fmt` | sem diffs novos |
+| `clippy -D warnings` | somente os lints pré-existentes (`law_pruning`, `quasi_qi/*`) |
+
+## 25.7 Status atualizado
+
+| ID | Antes (§24) | Agora |
+|---|---|---|
+| UB-01 | APLICADO, contenção UNKNOWN | **APLICADO + prova concorrente** |
+| UC-04 | NO-GO | **APLICADO** (`with_c0` + teste bit-a-bit) |
+| UB-07 | JÁ SATISFEITO | **CONFIRMADO por metrologia** |
+| Governador `work_us`/`period_us` | UNKNOWN | **MEDIDO** (549/10.000 µs p50) |
+| UC-05 | PARCIAL | PARCIAL (inalterado) |
+| UB-08 | BLOQUEADO | BLOQUEADO (inalterado) |
+
+
 

@@ -137,6 +137,9 @@ pub struct MockTransport {
     now_ms: u64,
     /// `true` simula queda de rede (toda chamada falha).
     offline: bool,
+    /// Latência simulada por chamada em ms (0 = instantâneo). Serve para provar
+    /// que um shard lento não bloqueia outro; não é usada em produção.
+    latency_ms: u64,
     next_key: u64,
     calls: u64,
     recalls: u64,
@@ -158,6 +161,7 @@ impl MockTransport {
             texts: Vec::new(),
             now_ms: now_ms(),
             offline: false,
+            latency_ms: 0,
             next_key: 1,
             calls: 0,
             recalls: 0,
@@ -174,6 +178,11 @@ impl MockTransport {
     /// Liga/desliga a rede simulada.
     pub fn set_offline(&mut self, offline: bool) {
         self.offline = offline;
+    }
+
+    /// Injeta latência por chamada (ms) para o teste de concorrência de shards.
+    pub fn set_latency_ms(&mut self, ms: u64) {
+        self.latency_ms = ms;
     }
 
     /// `true` se a última escrita simulada falhou.
@@ -598,6 +607,9 @@ impl MockTransport {
 impl Transport for MockTransport {
     fn call(&mut self, request: &Json) -> Result<Json, SgdbError> {
         self.calls += 1;
+        if self.latency_ms > 0 {
+            std::thread::sleep(Duration::from_millis(self.latency_ms));
+        }
         if self.offline {
             return Err(SgdbError::Offline);
         }

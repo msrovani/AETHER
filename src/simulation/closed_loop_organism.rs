@@ -23,7 +23,9 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::core::kuramoto_field::{KuramotoConfig, KuramotoPhaseNode, NodeHandle};
-use crate::core::thermodynamic_solver::{IsingLandscape, RelaxOutcome, ThermodynamicIsingSolver};
+use crate::core::thermodynamic_solver::{
+    coupling_scale, IsingLandscape, RelaxOutcome, ThermodynamicIsingSolver,
+};
 use crate::core::wave_interference::WaveInterferenceBlock;
 use crate::error::{AetherError, Result};
 use crate::simulation::profile::{stage, StageProfile};
@@ -195,6 +197,8 @@ pub struct ClosedLoopOrganism {
     u: Array2<f32>,
     v: Array2<f32>,
     out: RelaxOutcome,
+    /// `c0 = 0.5/(sqrt(N)·std(J))` de J fixo (UC-04), calculado uma vez.
+    c0: f64,
     /// Scratch da leitura espectral (`h(t)` antes da normalização).
     raw: Array1<f64>,
     started: Instant,
@@ -295,6 +299,8 @@ impl ClosedLoopOrganism {
         let wave = WaveInterferenceBlock::with_max_len(c_in, c_out, modes, cfg.window, cfg.seed);
         let solver = ThermodynamicIsingSolver::new(1, n, cfg.steps, 0.05);
         let out = RelaxOutcome::with_capacity(1, n, cfg.steps);
+        // J não muda por quadro: a escala de acoplamento é calculada uma vez.
+        let c0 = coupling_scale(j.as_slice().expect("j C-contíguo"), n);
         let window = cfg.window;
 
         Ok(Self {
@@ -312,6 +318,7 @@ impl ClosedLoopOrganism {
             u: Array2::<f32>::zeros((c_in, window)),
             v: Array2::<f32>::zeros((c_out, window)),
             out,
+            c0,
             raw: Array1::<f64>::zeros(n),
             started: Instant::now(),
             perturbed: false,
@@ -569,7 +576,7 @@ impl ClosedLoopOrganism {
             self.solver.reset(self.cfg.seed);
         }
         self.solver
-            .relax_into(IsingLandscape::new(j3, h2), &mut self.out)?;
+            .relax_into(IsingLandscape::new(j3, h2).with_c0(self.c0), &mut self.out)?;
         lap!(stage::SOLVER);
 
         // --- preenche o quadro (sem realocar os Vec de `out`) ---

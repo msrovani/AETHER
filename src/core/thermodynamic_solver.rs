@@ -79,12 +79,50 @@ pub struct IsingLandscape<'a> {
     pub j: ArrayView3<'a, f64>,
     /// Campo externo `h` por instância.
     pub h: ArrayView2<'a, f64>,
+    /// `c0 = 0.5/(sqrt(N)·std(J))` pré-computado pelo chamador (opcional).
+    ///
+    /// Só é usado quando `batch == 1`: o valor é por instância. Sem ele o
+    /// solver calcula (O(N²) por chamada).
+    pub c0: Option<f64>,
 }
 
 impl<'a> IsingLandscape<'a> {
     /// Empacota as duas views que descrevem a paisagem.
     pub fn new(j: ArrayView3<'a, f64>, h: ArrayView2<'a, f64>) -> Self {
-        Self { j, h }
+        Self { j, h, c0: None }
+    }
+
+    /// Fornece o `c0` já calculado (ex.: J fixo do organismo).
+    pub fn with_c0(mut self, c0: f64) -> Self {
+        self.c0 = if c0.is_finite() && c0 > 0.0 {
+            Some(c0)
+        } else {
+            None
+        };
+        self
+    }
+}
+
+/// `c0 = 0.5 / (sqrt(N) · std(J))`, com o clamp documentado.
+///
+/// Público para o chamador que já conhece J fixo (organismo) calcular uma vez
+/// e passar por [`IsingLandscape::with_c0`].
+pub fn coupling_scale(jb: &[f64], n: usize) -> f64 {
+    let mut sum = 0.0;
+    let mut sumsq = 0.0;
+    for v in jb.iter().take(n * n) {
+        sum += *v;
+        sumsq += *v * *v;
+    }
+    let count = (n * n) as f64;
+    let mean = sum / count;
+    let var = (sumsq / count - mean * mean).max(0.0);
+    let std = var.sqrt();
+    let inv_sqrt_n = 1.0 / (n as f64).sqrt();
+    if std < STD_MIN {
+        0.5 * inv_sqrt_n
+    } else {
+        0.5 * inv_sqrt_n / std
     }
 }
 
@@ -272,6 +310,8 @@ impl ThermodynamicIsingSolver {
         // bit-a-bit preservado (tie-break por índice, ordem fixa por batch).
         let dt = self.dt;
         let a0 = self.a0;
+        // O hint de c0 só vale para uma instância (batch == 1).
+        let c0_hint = if batch == 1 { land.c0 } else { None };
         let x_all = self
             .x
             .as_slice_mut()
@@ -357,6 +397,7 @@ impl ThermodynamicIsingSolver {
                     steps,
                     dt,
                     a0,
+                    c0_hint,
                     &j[j_off..j_off + n * n],
                     &h[h_off..h_off + n],
                     &mut x_all[s_off..s_off + n],
@@ -435,6 +476,7 @@ impl ThermodynamicIsingSolver {
                             steps,
                             dt,
                             a0,
+                            c0_hint,
                             &j_ref[j_off..j_off + n * n],
                             &h_ref[h_off..h_off + n],
                             &mut xr[s_off..s_off + n],
@@ -489,6 +531,7 @@ impl ThermodynamicIsingSolver {
         steps: usize,
         dt: f64,
         a0: f64,
+        c0_hint: Option<f64>,
         jb: &[f64],
         hb: &[f64],
         xr: &mut [f64],
@@ -513,22 +556,8 @@ impl ThermodynamicIsingSolver {
         let mut e_best = e0;
 
         // --- c_0 por instância: 0.5 / (sqrt(N) * std(J)), com clamp ---
-        let mut sum = 0.0;
-        let mut sumsq = 0.0;
-        for v in jb.iter() {
-            sum += *v;
-            sumsq += *v * *v;
-        }
-        let count = (n * n) as f64;
-        let mean = sum / count;
-        let var = (sumsq / count - mean * mean).max(0.0);
-        let std = var.sqrt();
-        let inv_sqrt_n = 1.0 / (n as f64).sqrt();
-        let c0 = if std < STD_MIN {
-            0.5 * inv_sqrt_n
-        } else {
-            0.5 * inv_sqrt_n / std
-        };
+        // O chamador que já conhece J fixo passa o valor pronto (UC-04).
+        let c0 = c0_hint.unwrap_or_else(|| coupling_scale(jb, n));
 
         // --- integração simplética do lote b ---
         // xr/yr/hxr chegam por parâmetro (buffer por batch — R11).
@@ -755,4 +784,47 @@ fn check_shape3(shape: &[usize], batch: usize, n: usize) -> Result<()> {
         return Err(AetherError::shape(vec![batch, n, n], shape.to_vec()));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ndarray::Array3;
+
+    fn landscape(n: usize, seed: u64) -> (Array3<f64>, ndarray::Array2<f64>) {
+        let mut x = seed | 1;
+        let mut j = Array3::<f64>::zeros((1, n, n));
+        for i in 0..n {
+            for k in (i + 1)..n {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                let v = ((x >> 11) as f64 / (1u64 << 53) as f64 - 0.5) / (n as f64).sqrt();
+                j[[0, i, k]] = v;
+                j[[0, k, i]] = v;
+            }
+        }
+        (j, ndarray::Array2::<f64>::zeros((1, n)))
+    }
+
+    #[test]
+    fn c0_hint_preserva_o_resultado() {
+        const N: usize = 32;
+        let (j, h) = landscape(N, 0xA37E);
+        let c0 = coupling_scale(j.as_slice().expect("j contiguo"), N);
+        assert!(c0 > 0.0);
+        let mut s1 = ThermodynamicIsingSolver::new(1, N, 80, 0.05);
+        let mut s2 = ThermodynamicIsingSolver::new(1, N, 80, 0.05);
+        let mut a = RelaxOutcome::with_capacity(1, N, 80);
+        let mut b = RelaxOutcome::with_capacity(1, N, 80);
+        s1.reset(11);
+        s1.relax_into(IsingLandscape::new(j.view(), h.view()), &mut a)
+            .expect("sem hint");
+        s2.reset(11);
+        s2.relax_into(IsingLandscape::new(j.view(), h.view()).with_c0(c0), &mut b)
+            .expect("com hint");
+        assert_eq!(a.states, b.states);
+        assert_eq!(a.best_energy, b.best_energy);
+        assert_eq!(a.energy_trace, b.energy_trace);
+    }
 }

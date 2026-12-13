@@ -76,5 +76,48 @@
     "UD-01": "APLICADO (doc)", "UD-02": "APLICADO (doc)", "UD-03": "APLICADO",
     "UD-04": "APLICADO", "UD-05": "APLICADO (doc)", "UD-06": "APLICADO (doc)",
     "UD-07": "APLICADO"
+  },
+  "round_2": {
+    "date": "2026-12-13",
+    "supersedes": [
+      "UB-01: contencao agora provada por teste concorrente",
+      "UC-04: NO-GO -> APLICADO via IsingLandscape::with_c0",
+      "UB-07: confirmado com metrologia do governador",
+      "governador work_us/period_us: UNKNOWN -> medido"
+    ],
+    "concurrency_proof": {
+      "test": "api_agent_memoria_lenta_nao_bloqueia_fact",
+      "sgdb_mock_latency_ms": 300,
+      "fact_request_upper_bound_ms": 200,
+      "result": "PASS"
+    },
+    "governor_metrology": {
+      "command": "cargo run --release --bin aether-governor -- --headless --duration-secs 30",
+      "cycles": 3001,
+      "warmup": 1000,
+      "n": 2000,
+      "work_us": {"p50": 549, "p99": 812, "p99_9": 1007, "max": 1034},
+      "period_us": {"p50": 10000, "p99": 10018, "p99_9": 10143, "max": 10154, "target_p99_9": 16667},
+      "sleep_us": {"p50": 9451, "p99": 9482, "p99_9": 9580, "max": 9609},
+      "frames_over_target": 0,
+      "cbf_violations": 0,
+      "writes_32b": 117,
+      "writes_s0_80b": 116,
+      "note": "117 escritas em 3001 quadros = intervalo de ~250 ms; o frame v2 grava por quadro"
+    },
+    "findings": {
+      "UB-01": "APLICADO + prova concorrente",
+      "UC-04": "APLICADO (IsingLandscape::with_c0)",
+      "UB-07": "CONFIRMADO ja satisfeito",
+      "UC-05": "PARCIAL",
+      "UB-08": "BLOQUEADO"
+    },
+    "gates": {
+      "final_battery": "PASS exit 0",
+      "api_agent_tests": 19,
+      "lib": 573,
+      "fmt": "sem diffs novos",
+      "clippy": "somente pre-existentes"
+    }
   }
 }

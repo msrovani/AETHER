@@ -190,8 +190,16 @@ fn storage_key_of(result: &Json) -> Option<String> {
 ///
 /// Aplica timeout e token da configuração ao HTTP.
 pub fn open_transport(spec: &str, cfg: &SgdbConfig) -> Result<Box<dyn Transport>, SgdbError> {
-    if spec == "mock" {
-        return Ok(Box::new(MockTransport::new()));
+    if spec == "mock" || spec.starts_with("mock:") {
+        let mut mock = MockTransport::new();
+        if let Some(ms) = spec
+            .strip_prefix("mock:")
+            .and_then(|v| v.parse::<u64>().ok())
+        {
+            // Latência simulada só para provar isolamento entre shards.
+            mock.set_latency_ms(ms.min(10_000));
+        }
+        return Ok(Box::new(mock));
     }
     if spec.starts_with("http://") {
         let mut transport = HttpTransport::new(spec)?.with_timeout(cfg.timeout());
