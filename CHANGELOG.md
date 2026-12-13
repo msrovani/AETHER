@@ -129,6 +129,10 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   o seletor pass@2 passou a usar a massa posterior por saída (`Σ2^{−custo}`),
   não só o menor custo. 6 testes; a decomposição resolve tarefas com
   transformação diferente por parte.
+- **Decomposição por componentes macro (I3.2)**: `variable_components`,
+  `project_component` e `measure_components` com curto-circuito em
+  UNSAT/Unknown; 6 blocos independentes → **38 nós inteiros vs 40 por partes**
+  (−5,3%), 0 `unsound`. Sem ganho de busca: a linha de busca fica fechada.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall

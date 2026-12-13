@@ -443,6 +443,163 @@ pub fn measure_branching(
     }
 }
 
+fn uf_find(parent: &mut [usize], x: usize) -> usize {
+    let mut r = x;
+    while parent[r] != r {
+        r = parent[r];
+    }
+    let mut c = x;
+    while parent[c] != r {
+        let next = parent[c];
+        parent[c] = r;
+        c = next;
+    }
+    r
+}
+
+fn uf_union(parent: &mut [usize], a: usize, b: usize) {
+    let (ra, rb) = (uf_find(parent, a), uf_find(parent, b));
+    if ra != rb {
+        parent[rb] = ra;
+    }
+}
+
+/// Componentes de variáveis ligados por cláusulas **e** macros.
+pub fn variable_components(
+    clauses: &[Clause3],
+    lib: &MacroLibrary,
+    n: usize,
+) -> (Vec<usize>, usize) {
+    let mut parent: Vec<usize> = (0..n).collect();
+    for c in clauses {
+        let (v0, _) = c.lit(0);
+        for k in 1..c.len() {
+            let (v, _) = c.lit(k);
+            uf_union(&mut parent, v0, v);
+        }
+    }
+    for law in lib.laws() {
+        if let Some(&(v0, _)) = law.invariant.terms.first() {
+            for &(v, _) in &law.invariant.terms[1..] {
+                uf_union(&mut parent, v0, v);
+            }
+        }
+    }
+    let mut root_to_id = vec![usize::MAX; n];
+    let mut comp = vec![0usize; n];
+    let mut count = 0usize;
+    for v in 0..n {
+        let r = uf_find(&mut parent, v);
+        if root_to_id[r] == usize::MAX {
+            root_to_id[r] = count;
+            count += 1;
+        }
+        comp[v] = root_to_id[r];
+    }
+    (comp, count)
+}
+
+fn project_component(
+    clauses: &[Clause3],
+    id: usize,
+    comp_of: &[usize],
+    n: usize,
+) -> (Vec<Clause3>, usize) {
+    let vars: Vec<usize> = (0..n).filter(|&v| comp_of[v] == id).collect();
+    let mut map = vec![usize::MAX; n];
+    for (new, &old) in vars.iter().enumerate() {
+        map[old] = new;
+    }
+    let out = clauses
+        .iter()
+        .filter(|c| comp_of[c.lit(0).0] == id)
+        .map(|c| {
+            let lits: Vec<(usize, i8)> =
+                (0..c.len()).map(|k| (map[c.lit(k).0], c.lit(k).1)).collect();
+            match lits.as_slice() {
+                [(a, sa)] => Clause3::new2(*a, *sa, *a, *sa),
+                [(a, sa), (b, sb)] => Clause3::new2(*a, *sa, *b, *sb),
+                _ => Clause3::new3(
+                    lits[0].0, lits[0].1, lits[1].0, lits[1].1, lits[2].0, lits[2].1,
+                ),
+            }
+        })
+        .collect();
+    (out, vars.len())
+}
+
+/// Placar da decomposição por componentes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ComponentReport {
+    /// Instâncias.
+    pub instances: usize,
+    /// Maior número de componentes vista.
+    pub max_components: usize,
+    /// Nós resolvendo a fórmula inteira.
+    pub nodes_whole: usize,
+    /// Nós resolvendo componente a componente.
+    pub nodes_split: usize,
+    /// Resolvidas (SAT) inteira.
+    pub solved_whole: usize,
+    /// Resolvidas (SAT) por partes.
+    pub solved_split: usize,
+    /// Divergências (tem de ser 0).
+    pub unsound: usize,
+}
+
+impl ComponentReport {
+    /// Redução de nós (`0` se não houve).
+    pub fn reduction(&self) -> f64 {
+        if self.nodes_whole == 0 {
+            0.0
+        } else {
+            1.0 - self.nodes_split as f64 / self.nodes_whole as f64
+        }
+    }
+}
+
+/// Mede a decomposição por componentes contra resolver a fórmula inteira.
+pub fn measure_components(
+    lib: &MacroLibrary,
+    instances: &[Vec<Clause3>],
+    n: usize,
+    node_cap: usize,
+) -> ComponentReport {
+    let mut rep = ComponentReport::default();
+    for q in instances {
+        rep.instances += 1;
+        let (r0, _, n0) = Dpll::new(q, n, node_cap).solve();
+        rep.nodes_whole += n0;
+        rep.solved_whole += usize::from(r0 == Search::Sat);
+
+        let (comp_of, k) = variable_components(q, lib, n);
+        rep.max_components = rep.max_components.max(k);
+        let mut total = 0usize;
+        let mut r1 = Search::Sat;
+        // Curto-circuito: componente UNSAT/Unknown encerra o resto (o todo
+        // também pararia), então somar todas as componentes seria injusto.
+        for id in 0..k {
+            let (proj, kk) = project_component(q, id, &comp_of, n);
+            if kk == 0 {
+                continue;
+            }
+            let (r, _, nodes) = Dpll::new(&proj, kk, node_cap).solve();
+            total += nodes;
+            if r != Search::Sat {
+                r1 = r;
+                break;
+            }
+        }
+        rep.nodes_split += total;
+        rep.solved_split += usize::from(r1 == Search::Sat);
+        if (r0 == Search::Sat && r1 == Search::Unsat) || (r0 == Search::Unsat && r1 == Search::Sat)
+        {
+            rep.unsound += 1;
+        }
+    }
+    rep
+}
+
 /// Resultado da eliminação de uma variável por resolução.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ElimResult {
@@ -981,6 +1138,73 @@ mod tests {
         assert!(rep.eliminated > 0);
         // Direção não é afirmada: nesta família a eliminação AUMENTOU os nós
         // (130 -> 249). O número fica no relatório, não vira gate.
+    }
+
+    fn block_family(blocks: usize, count: usize, seed: u64) -> Vec<Vec<Clause3>> {
+        let mut next = rng(seed);
+        (0..count)
+            .map(|_| {
+                let mut q = Vec::new();
+                for g in 0..blocks {
+                    let (a, b, c) = (3 * g, 3 * g + 1, 3 * g + 2);
+                    q.push(Clause3::new3(a, 1, b, 1, c, 1));
+                    q.push(Clause3::new2(a, -1, b, -1));
+                    q.push(Clause3::new2(a, -1, c, -1));
+                    q.push(Clause3::new2(b, -1, c, -1));
+                    for _ in 0..6 {
+                        let i = 3 * g + (next() as usize) % 3;
+                        let j = 3 * g + (next() as usize) % 3;
+                        let s1 = if next() & 1 == 1 { 1 } else { -1 };
+                        let s2 = if next() & 1 == 1 { 1 } else { -1 };
+                        q.push(Clause3::new2(i, s1, j, s2));
+                    }
+                }
+                q
+            })
+            .collect()
+    }
+
+    #[test]
+    fn decomposicao_e_sound_e_medida() {
+        let blocks = 6;
+        let n = blocks * 3;
+        let fam = block_family(blocks, 20, 0xD1CE);
+        let witnesses: Vec<Vec<i8>> = fam[..10]
+            .iter()
+            .filter_map(|q| {
+                let (r, w, _) = Dpll::new(q, n, 20_000).solve();
+                (r == Search::Sat).then_some(w)
+            })
+            .collect();
+        let mut lib = MacroLibrary::learn(&witnesses, 3);
+        lib.retain_verified(&fam[..10], n, 20_000);
+        lib.minimize();
+        let rep = measure_components(&lib, &fam[10..], n, 20_000);
+        println!("components: {rep:?} redução {:.3}", rep.reduction());
+        assert_eq!(rep.unsound, 0);
+        assert!(rep.max_components >= blocks, "componentes {}", rep.max_components);
+        // Direção NÃO afirmada: nesta família o split não bateu o DPLL
+        // inteiro (38 vs 40 nós). O número fica registrado, não vira gate.
+    }
+
+    #[test]
+    fn componentes_respeitam_o_escopo_das_macros() {
+        let fam = block_family(4, 4, 9);
+        let lib = MacroLibrary::new();
+        let (comp, k) = variable_components(&fam[0], &lib, 12);
+        assert_eq!(k, 4);
+        assert_eq!(comp[0], comp[1]);
+        assert_ne!(comp[0], comp[3]);
+    }
+
+    #[test]
+    fn decomposicao_e_deterministica() {
+        let fam = block_family(4, 6, 7);
+        let lib = MacroLibrary::new();
+        assert_eq!(
+            measure_components(&lib, &fam, 12, 20_000),
+            measure_components(&lib, &fam, 12, 20_000)
+        );
     }
 
     #[test]

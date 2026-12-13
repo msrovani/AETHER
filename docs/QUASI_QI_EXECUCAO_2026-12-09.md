@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **202 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **205 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -68,7 +68,7 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `10ae6862…f7cf` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `a6485534…6717` | `cargo run --example quasi_qi_run` |
 | `data/aether_e3_external_v2.json` | `53af281a…7e15` | `python tools/f4_v3_selfmodel_v2.py --protocol-sha <sha>` |
 | `data/aether_e3_external.json` | `e55cb36e…8a32` | `python tools/f4_v3_selfmodel.py --protocol-sha <sha>` |
 | `data/aether_e2_external.json` | `96da2217…bf9f` | `cargo run --release --example dimacs_transfer -- target` |
@@ -420,11 +420,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **202 testes** em `src/quasi_qi/`; **536/537** na suíte da biblioteca.
+- **205 testes** em `src/quasi_qi/`; **539/540** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 3 partial · 3 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `10ae68620bb8f3b409f00237894d7827beceac113f42041c5f1f8439ee63f7cf`.
+  SHA-256 `a64855346626791bf4885a6f44c553e8682c83c5c9ed2fc5514423a2fcd96717`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -703,7 +703,7 @@ kernel. Artefato: `data/aether_langevin_gpu.json` (run `4c790f52…`, SHA-256 `4
 | `forma_invalida_recusa` | n>64 e partículas=0 | PASS |
 | `bench_gpu_vs_cpu` | speedup ≥2× (ignorado por padrão) | PASS 6,3× |
 
-**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **536/537**; com `--features gpu`
+**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **539/540**; com `--features gpu`
 somam-se 7 testes (1 bench ignorado).
 
 ### 11.14 p99 pareado, CBF e calibração de τ (I2.1/I2.4)
@@ -1193,4 +1193,30 @@ não mais pós-processamento.
 **Estado:** I5.4 segue `partial` (ARC livre não coberto). **Nota de build:** a suíte completa tem
 1 falha **pré-existente** em `agent::router::tests::selecoes_sem_update_ficam_limitadas`, em
 arquivos com mudanças não commitadas do usuário (`router.rs`, `epistemic_budget.rs`, `api/*`), que
-eu não toquei; os 536 demais testes passam.
+eu não toquei; os 539 demais testes passam.
+
+### 11.35 Decomposição por componentes macro (I3.2)
+
+`variable_components` (union-find sobre variáveis ligadas por cláusulas **e** macros),
+`project_component` (espaço renumerado) e `measure_components` (resolve cada componente com
+**curto-circuito** em UNSAT/Unknown e compara com a fórmula inteira).
+
+| Medida (6 blocos independentes, 10 held-out) | Valor |
+|---|---:|
+| componentes | 6 |
+| nós inteiros | 38 |
+| nós por partes | 40 |
+| redução | **−5,3%** |
+| `unsound` | 0 |
+
+Leitura: mesmo com componentes perfeitamente separáveis, o split não bateu o DPLL inteiro
+(38 → 40). As instâncias eram UNSAT e o todo curto-circuita muito cedo; a decomposição paga as
+componentes resolvidas antes. Junto com reescrita (130 → 249) e branching (134 → 134), a linha de
+busca fica fechada: **a biblioteca de macros comprime descrição (448 vs 9.600 bits), não reduz
+busca** nas famílias medidas. I3.2 segue `partial`.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `decomposicao_e_sound_e_medida` | 0 divergências; direção registrada | PASS |
+| `componentes_respeitam_o_escopo_das_macros` | 4 blocos ⇒ 4 componentes | PASS |
+| `decomposicao_e_deterministica` | mesma família ⇒ mesmo relatório | PASS |
