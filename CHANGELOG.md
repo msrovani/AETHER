@@ -66,6 +66,9 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   estados de token do Qwen3 na união top20; **0,8380** de hit@5 (23 misses) →
   **NO-GO**, abaixo do denso pooled (0,9366) e do ensemble (0,9718). Artefato
   `data/aether_f4_v3_maxsim.json`.
+- **Reranker cross-encoder (F4 v3)** (`tools/f4_v3_rerank.py`): Qwen3-Reranker-0.6B
+  sobre o ensemble top10 (teto 141/142); hit@5 **0,9648** vs 0,9718 do ensemble →
+  **NO-GO**. 28 min em CPU; iterar mais variantes exige runtime GPU.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall

@@ -68,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `f5773fd2…4743` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `1a087582…c38d` | `cargo run --example quasi_qi_run` |
+| `data/aether_f4_v3_rerank.json` | `0b57d0bd…5471` | `python tools/f4_v3_rerank.py --protocol-sha <sha>` |
 | `data/aether_f4_v3_maxsim.json` | `dff6d373…c362` | `python tools/f4_v3_maxsim.py --protocol-sha <sha>` |
 | `data/aether_f4_v3_ensemble.json` | `11c8ab19…5c83` | `python tools/f4_v3_ensemble.py --protocol-sha <sha>` |
 | `data/aether_f4_v3_probe.json` | `49d55eb0…cf00` | `python tools/f4_v3_probe.py --protocol-sha <sha>` |
@@ -419,7 +420,7 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 4 partial · 2 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `f5773fd2b3961f8d3f584490c34aee17208d707ba96a35daf3230cd7a4834743`.
+  SHA-256 `1a0875827d54f1ec11f5df4f816dc463e5f5bac0fa86bfe14d0ebc04cc37c38d`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -850,3 +851,25 @@ treinados para esse score, e tokens de consulta casam com tokens comuns dos
 documentos longos. O caminho que resta é o reranker cross-encoder, que já tem
 0,9577 medido como teto histórico. Artefato: `data/aether_f4_v3_maxsim.json`
 (SHA-256 `dff6d373…c362`).
+
+### 11.20 Reranker cross-encoder sobre o ensemble top10 (F4 v3)
+
+`tools/f4_v3_rerank.py` com **Qwen3-Reranker-0.6B** (receita oficial: `P(yes)` sobre
+`log_softmax([no, yes])` no último logit), candidatos = **ensemble top10**. O K=10 foi escolhido
+por regra declarada antes: menor K com teto ≥139/142 (teto medido: K5=138, K10=141, K15=141,
+K20=142). Rodou 1.420 pares em CPU (8 threads, agrupamento por comprimento).
+
+| Medida | Valor |
+|---|---:|
+| hit@5 do ensemble nos mesmos candidatos | 0,9718 |
+| **hit@5 após rerank** | **0,9648** |
+| misses | 5 |
+| gate | 0,974 |
+| veredito | **NO-GO** |
+| tempo | 1.692 s |
+
+Leitura: o cross-encoder **não** melhorou; perdeu 4 hits frente ao teto de 141. O melhor número
+continua sendo o ensemble barato, **0,9718**, a 1 hit do gate. O custo de 28 min em CPU diz que
+iterar mais variantes de reranker só paga com runtime GPU (torch CUDA), que este ambiente não
+tem. Artefato: `data/aether_f4_v3_rerank.json` (SHA-256 `0b57d0bd…5471`); protocolo
+`e939b8bc…3d55` registrado antes de medir.

@@ -1,0 +1,38 @@
+{
+  "schema": "aether.f4_v3_rerank/1",
+  "dataset": "data/embed_eval_set_v2.jsonl",
+  "dataset_sha256": "c422a1a00fc18c9335b437f507f8bf250f8df2a1689f3ef2f2259c7fad0f3397",
+  "protocol_sha256": "e939b8bcfc9e00c009ab1ef251b4105385225f4af0ba717fd707e6c2ca083d55",
+  "model_id": "Qwen/Qwen3-Reranker-0.6B",
+  "instruction": "Given a web search query, retrieve relevant passages that answer the query",
+  "max_len": 512,
+  "ensemble_weights": {
+    "dense_instr": 0.8,
+    "bm25": 0.2
+  },
+  "candidates": {
+    "k": 10,
+    "ceiling": {
+      "5": 138,
+      "10": 141,
+      "15": 141,
+      "20": 142
+    },
+    "need": 139,
+    "pairs": 1420
+  },
+  "n_queries": 142,
+  "ensemble_hit5": 0.9718,
+  "rerank_hit5": 0.9648,
+  "misses": 5,
+  "miss_ids": [
+    "d04",
+    "d24",
+    "d43",
+    "d95",
+    "d96"
+  ],
+  "gate": 0.974,
+  "verdict": "NO-GO",
+  "elapsed_s": 1692.2
+}
