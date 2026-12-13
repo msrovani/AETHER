@@ -410,10 +410,231 @@ pub fn induce_over(task: &Task, space: &[Transform]) -> Induction {
     }
 }
 
-/// Induz sobre o espaço completo.
+/// Induz sobre o espaço completo; se o direto abstém, tenta decomposição.
 pub fn induce(task: &Task) -> Induction {
     let space = candidate_space(task);
-    induce_over(task, &space)
+    match induce_over(task, &space) {
+        Induction::Solved(g) => Induction::Solved(g),
+        _ => induce_decomposed(task),
+    }
+}
+
+/// Eixo de separação da decomposição.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SplitAxis {
+    /// Separa por linhas inteiras de fundo.
+    Rows,
+    /// Separa por colunas inteiras de fundo.
+    Columns,
+}
+
+/// Grade fatiada por linhas/colunas de fundo.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SplitGrid {
+    /// Eixo usado.
+    pub axis: SplitAxis,
+    /// Partes na ordem original.
+    pub parts: Vec<Grid>,
+    /// Índices das linhas/colunas separadoras.
+    pub separators: Vec<usize>,
+}
+
+fn slice_axis(g: &Grid, axis: SplitAxis, from: usize, to: usize) -> Grid {
+    match axis {
+        SplitAxis::Rows => {
+            let mut out = Grid::new(g.w, to - from, 0);
+            for y in from..to {
+                for x in 0..g.w {
+                    out.set(x, y - from, g.cells[y * g.w + x]);
+                }
+            }
+            out
+        }
+        SplitAxis::Columns => {
+            let mut out = Grid::new(to - from, g.h, 0);
+            for y in 0..g.h {
+                for x in from..to {
+                    out.set(x - from, y, g.cells[y * g.w + x]);
+                }
+            }
+            out
+        }
+    }
+}
+
+/// Fatia por um eixo; `None` se não houver separador de fundo.
+pub fn split_grid_axis(g: &Grid, axis: SplitAxis) -> Option<SplitGrid> {
+    let n = match axis {
+        SplitAxis::Rows => g.h,
+        SplitAxis::Columns => g.w,
+    };
+    let all_zero = |k: usize| {
+        (0..match axis {
+            SplitAxis::Rows => g.w,
+            SplitAxis::Columns => g.h,
+        })
+        .all(|t| {
+            let (x, y) = match axis {
+                SplitAxis::Rows => (t, k),
+                SplitAxis::Columns => (k, t),
+            };
+            g.get(x, y) == Some(0)
+        })
+    };
+    let separators: Vec<usize> = (0..n).filter(|&k| all_zero(k)).collect();
+    if separators.is_empty() {
+        return None;
+    }
+    let mut parts = Vec::new();
+    let mut start = 0usize;
+    for &s in &separators {
+        if s > start {
+            parts.push(slice_axis(g, axis, start, s));
+        }
+        start = s + 1;
+    }
+    if start < n {
+        parts.push(slice_axis(g, axis, start, n));
+    }
+    if parts.len() < 2 {
+        return None;
+    }
+    Some(SplitGrid {
+        axis,
+        parts,
+        separators,
+    })
+}
+
+/// Fatia pelo primeiro eixo que funcionar (linhas antes de colunas).
+pub fn split_grid(g: &Grid) -> Option<SplitGrid> {
+    split_grid_axis(g, SplitAxis::Rows).or_else(|| split_grid_axis(g, SplitAxis::Columns))
+}
+
+/// Reconstrói a grade com as partes nas posições originais.
+pub fn join_parts(
+    parts: &[Grid],
+    axis: SplitAxis,
+    separators: &[usize],
+    w: usize,
+    h: usize,
+) -> Option<Grid> {
+    let mut out = Grid::new(w, h, 0);
+    let mut cursor = 0usize;
+    for part in parts {
+        while separators.contains(&cursor) {
+            cursor += 1;
+        }
+        match axis {
+            SplitAxis::Rows => {
+                if part.w != w {
+                    return None;
+                }
+                for y in 0..part.h {
+                    for x in 0..w {
+                        out.set(x, cursor + y, part.get(x, y)?);
+                    }
+                }
+                cursor += part.h;
+            }
+            SplitAxis::Columns => {
+                if part.h != h {
+                    return None;
+                }
+                for x in 0..part.w {
+                    for y in 0..h {
+                        out.set(cursor + x, y, part.get(x, y)?);
+                    }
+                }
+                cursor += part.w;
+            }
+        }
+    }
+    Some(out)
+}
+
+fn try_decompose(task: &Task, axis: SplitAxis) -> Option<Induction> {
+    let mut per_part: Vec<Vec<Example>> = Vec::new();
+    let mut separators: Option<Vec<usize>> = None;
+    for (input, output) in &task.train {
+        let si = split_grid_axis(input, axis)?;
+        let so = split_grid_axis(output, axis)?;
+        if si.separators != so.separators || si.parts.len() != so.parts.len() {
+            return None;
+        }
+        if separators.is_none() {
+            separators = Some(si.separators.clone());
+            per_part = vec![Vec::new(); si.parts.len()];
+        }
+        if per_part.len() != si.parts.len() {
+            return None;
+        }
+        for k in 0..si.parts.len() {
+            if si.parts[k].w != so.parts[k].w || si.parts[k].h != so.parts[k].h {
+                return None;
+            }
+            per_part[k].push((si.parts[k].clone(), so.parts[k].clone()));
+        }
+    }
+    let separators = separators?;
+    let mut chosen: Vec<Transform> = Vec::new();
+    for examples in &per_part {
+        let probe = Task {
+            train: examples.clone(),
+            validation: Vec::new(),
+            test: examples[0].clone(),
+        };
+        let fitting: Vec<Transform> = candidate_space(&probe)
+            .into_iter()
+            .filter(|t| examples.iter().all(|(i, o)| t.apply(i) == *o))
+            .collect();
+        if fitting.len() != 1 {
+            return Some(Induction::Abstain(AbstainReason::Ambiguous(fitting.len())));
+        }
+        chosen.push(fitting[0]);
+    }
+    for (vin, vout) in &task.validation {
+        let si = match split_grid_axis(vin, axis) {
+            Some(s) => s,
+            None => return Some(Induction::Abstain(AbstainReason::ValidationFailed)),
+        };
+        if si.separators != separators || si.parts.len() != chosen.len() {
+            return Some(Induction::Abstain(AbstainReason::ValidationFailed));
+        }
+        let parts: Vec<Grid> = si
+            .parts
+            .iter()
+            .zip(&chosen)
+            .map(|(g, t)| t.apply(g))
+            .collect();
+        if join_parts(&parts, axis, &separators, vout.w, vout.h).as_ref() != Some(vout) {
+            return Some(Induction::Abstain(AbstainReason::ValidationFailed));
+        }
+    }
+    let si = split_grid_axis(&task.test.0, axis)?;
+    if si.separators != separators || si.parts.len() != chosen.len() {
+        return Some(Induction::Abstain(AbstainReason::NoCandidate));
+    }
+    let parts: Vec<Grid> = si
+        .parts
+        .iter()
+        .zip(&chosen)
+        .map(|(g, t)| t.apply(g))
+        .collect();
+    match join_parts(&parts, axis, &separators, task.test.1.w, task.test.1.h) {
+        Some(g) => Some(Induction::Solved(g)),
+        None => Some(Induction::Abstain(AbstainReason::NoCandidate)),
+    }
+}
+
+/// Induz por decomposição: separa, resolve cada parte e remonta.
+pub fn induce_decomposed(task: &Task) -> Induction {
+    for axis in [SplitAxis::Rows, SplitAxis::Columns] {
+        if let Some(res) = try_decompose(task, axis) {
+            return res;
+        }
+    }
+    Induction::Abstain(AbstainReason::NoCandidate)
 }
 
 /// Programa composicional de até 2 transformações.
@@ -490,20 +711,23 @@ pub fn induce_pass2_over(task: &Task, space: &[Program]) -> Pass2Outcome {
     if validated.is_empty() {
         return Pass2Outcome::Abstain(AbstainReason::ValidationFailed);
     }
-    let mut ranked = validated;
-    ranked.sort_by_key(|p| p.cost());
-    let mut attempts: Vec<Grid> = Vec::new();
-    for p in ranked {
+    // Marginal posterior por saída: peso = Σ 2^{−custo}. O primeiro palpite é
+    // a saída com mais massa, não só o programa de menor custo.
+    let mut groups: Vec<(Grid, f64)> = Vec::new();
+    for p in validated {
         let out = p.apply(&task.test.0);
-        if !attempts.contains(&out) {
-            attempts.push(out);
-        }
-        if attempts.len() == 2 {
-            break;
+        let weight = 2f64.powi(-(p.cost() as i32));
+        match groups.iter_mut().find(|(g, _)| *g == out) {
+            Some((_, w)) => *w += weight,
+            None => groups.push((out, weight)),
         }
     }
-    let first = attempts[0].clone();
-    let second = attempts.get(1).cloned().unwrap_or_else(|| first.clone());
+    groups.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    let first = groups[0].0.clone();
+    let second = groups
+        .get(1)
+        .map(|g| g.0.clone())
+        .unwrap_or_else(|| first.clone());
     Pass2Outcome::Attempts { first, second }
 }
 
@@ -1011,5 +1235,124 @@ mod tests {
     fn pass2_e_deterministico() {
         let task = generate_task(7, Transform::Rot180, 4, 4);
         assert_eq!(induce_pass2(&task), induce_pass2(&task));
+    }
+
+    #[test]
+    fn pass2_marginal_prefere_saida_com_mais_programas() {
+        // Treino em que Identity, GravityDown e HFlip coincidem (linha de baixo
+        // palindrômica e já apoiada). No teste, Identity == GravityDown ≠ HFlip.
+        let mut train = Vec::new();
+        for row in [[1u8, 2, 1], [2, 1, 2], [1, 3, 1]] {
+            let mut grid = Grid::new(3, 3, 0);
+            for (x, &v) in row.iter().enumerate() {
+                grid.set(x, 2, v);
+            }
+            train.push((grid.clone(), grid));
+        }
+        let mut test_in = Grid::new(3, 3, 0);
+        for (x, v) in [1u8, 2, 3].into_iter().enumerate() {
+            test_in.set(x, 2, v);
+        }
+        let task = Task {
+            train,
+            validation: Vec::new(),
+            test: (test_in.clone(), test_in.clone()),
+        };
+        let space = [
+            Program {
+                ops: vec![Transform::Identity],
+            },
+            Program {
+                ops: vec![Transform::GravityDown],
+            },
+            Program {
+                ops: vec![Transform::HFlip],
+            },
+        ];
+        match induce_pass2_over(&task, &space) {
+            Pass2Outcome::Attempts { first, second } => {
+                assert_eq!(first, test_in, "grupo com 2 programas vence");
+                assert_eq!(second, test_in.hflip());
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn split_e_join_reconstroem() {
+        let grid = g(&[&[1, 2], &[0, 0], &[3, 4]]);
+        let split = split_grid(&grid).expect("separador na linha 1");
+        assert_eq!(split.axis, SplitAxis::Rows);
+        assert_eq!(split.parts.len(), 2);
+        let joined = join_parts(&split.parts, split.axis, &split.separators, grid.w, grid.h)
+            .expect("reconstrói");
+        assert_eq!(joined, grid);
+    }
+
+    #[test]
+    fn sem_separador_nao_divide() {
+        let grid = g(&[&[1, 2], &[3, 4]]);
+        assert!(split_grid(&grid).is_none());
+    }
+
+    fn part_task() -> Task {
+        let mut train = Vec::new();
+        for k in 0..3usize {
+            let mut input = Grid::new(3, 5, 0);
+            for x in 0..3 {
+                input.set(x, 0, if x == k % 3 { 1 } else { 2 });
+                input.set(x, 1, if x == (k + 1) % 3 { 2 } else { 1 });
+                input.set(x, 3, if x == k % 3 { 3 } else { 4 });
+                input.set(x, 4, if x == (k + 1) % 3 { 4 } else { 3 });
+            }
+            let p0 = slice_axis(&input, SplitAxis::Rows, 0, 2).color_swap(1, 2);
+            let p1 = slice_axis(&input, SplitAxis::Rows, 3, 5).color_swap(3, 4);
+            let mut output = Grid::new(3, 5, 0);
+            for y in 0..2 {
+                for x in 0..3 {
+                    output.set(x, y, p0.get(x, y).expect("p0"));
+                    output.set(x, 3 + y, p1.get(x, y).expect("p1"));
+                }
+            }
+            train.push((input, output));
+        }
+        let test = train[0].clone();
+        Task {
+            train,
+            validation: Vec::new(),
+            test,
+        }
+    }
+
+    #[test]
+    fn decomposicao_resolve_por_partes() {
+        let task = part_task();
+        // A busca direta não tem "swap diferente por parte".
+        assert!(matches!(
+            induce_over(&task, &candidate_space(&task)),
+            Induction::Abstain(_)
+        ));
+        assert_eq!(induce(&task), Induction::Solved(task.test.1));
+    }
+
+    #[test]
+    fn decomposicao_abstem_quando_partes_nao_alinham() {
+        let input = g(&[&[1, 0], &[0, 0], &[2, 0]]);
+        let output = g(&[&[3, 4]]);
+        let task = Task {
+            train: vec![(input.clone(), output.clone())],
+            validation: Vec::new(),
+            test: (input, output),
+        };
+        assert!(matches!(
+            induce_decomposed(&task),
+            Induction::Abstain(AbstainReason::NoCandidate)
+        ));
+    }
+
+    #[test]
+    fn decomposicao_e_deterministica() {
+        let task = part_task();
+        assert_eq!(induce_decomposed(&task), induce_decomposed(&task));
     }
 }

@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **196 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **202 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -68,7 +68,7 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `f61e5fa0…3a9a` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `10ae6862…f7cf` | `cargo run --example quasi_qi_run` |
 | `data/aether_e3_external_v2.json` | `53af281a…7e15` | `python tools/f4_v3_selfmodel_v2.py --protocol-sha <sha>` |
 | `data/aether_e3_external.json` | `e55cb36e…8a32` | `python tools/f4_v3_selfmodel.py --protocol-sha <sha>` |
 | `data/aether_e2_external.json` | `96da2217…bf9f` | `cargo run --release --example dimacs_transfer -- target` |
@@ -420,11 +420,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **196 testes** em `src/quasi_qi/`; **530/530** na suíte da biblioteca.
+- **202 testes** em `src/quasi_qi/`; **536/537** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 3 partial · 3 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `f61e5fa0d084be3c27848e7b5b792e27d4f2ddff1dc8b261da84d0c87ace3a9a`.
+  SHA-256 `10ae68620bb8f3b409f00237894d7827beceac113f42041c5f1f8439ee63f7cf`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -703,7 +703,7 @@ kernel. Artefato: `data/aether_langevin_gpu.json` (run `4c790f52…`, SHA-256 `4
 | `forma_invalida_recusa` | n>64 e partículas=0 | PASS |
 | `bench_gpu_vs_cpu` | speedup ≥2× (ignorado por padrão) | PASS 6,3× |
 
-**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **530/530**; com `--features gpu`
+**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **536/537**; com `--features gpu`
 somam-se 7 testes (1 bench ignorado).
 
 ### 11.14 p99 pareado, CBF e calibração de τ (I2.1/I2.4)
@@ -1170,3 +1170,27 @@ Leitura: não há separação do baseline. O 0,705 de 1.000 pares não se susten
 melhora; o temperamento espectral também não. **I5.0 vira NO-GO** para a alegação do mapa
 semântico do doador. O próximo passo, se houver, é um embedding melhor (outro doador ou treino),
 não mais pós-processamento.
+
+### 11.34 Decomposição e pass@2 marginal (I5.4)
+
+- **Seletor pass@2 marginal:** agrupa programas validados pela saída no teste e pesa cada grupo por
+  `Σ 2^{−custo}`; o 1º palpite é o grupo de maior massa, o 2º o seguinte. Substitui a ordenação
+  por menor custo.
+- **Decomposição:** `split_grid`/`split_grid_axis` fatiam por linhas ou colunas inteiras de fundo;
+  `join_parts` remonta; `induce_decomposed` induz uma transformação por parte e só responde se
+  cada parte tiver hipótese única e a validação bater. `induce` usa decomposição como fallback
+  quando a busca direta abstém.
+
+| Teste | Valida | Parecer |
+|---|---|---|
+| `pass2_marginal_prefere_saida_com_mais_programas` | massa posterior vence empate de custo | PASS |
+| `split_e_join_reconstroem` | round-trip com separador | PASS |
+| `sem_separador_nao_divide` | grade sem linha/coluna de fundo | PASS |
+| `decomposicao_resolve_por_partes` | swap diferente por parte; direto abstém | PASS |
+| `decomposicao_abstem_quando_partes_nao_alinham` | número de partes difere | PASS |
+| `decomposicao_e_deterministica` | mesma tarefa ⇒ mesmo resultado | PASS |
+
+**Estado:** I5.4 segue `partial` (ARC livre não coberto). **Nota de build:** a suíte completa tem
+1 falha **pré-existente** em `agent::router::tests::selecoes_sem_update_ficam_limitadas`, em
+arquivos com mudanças não commitadas do usuário (`router.rs`, `epistemic_budget.rs`, `api/*`), que
+eu não toquei; os 536 demais testes passam.
