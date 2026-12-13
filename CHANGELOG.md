@@ -91,6 +91,11 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   adjacência 8-vizinha viram grafo; 2-coloração com pré-coloridos resolvida pelo
   DPLL do núcleo, com unicidade, validação e abstenção; 9 testes. Contagem de
   objetos segue fora.
+- **Biblioteca de macros reaberta (I3.2)**: MDL plano corrigido
+  (`term_uses × 16`), verificação nas fórmulas de treino e minimização
+  pós-verificação; na família exatamente-uma (100 instâncias) manteve **4
+  macros** com `held_out_err` 0 e MDL **448 vs 9.600 bits** → aceita. Mas nós
+  **224→224**: sem compressão de busca. Sai de NO-GO para `partial`.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall

@@ -13,7 +13,7 @@
 ## 1. Resumo executivo
 
 Nesta sessão foi implementado um **laboratório T2** novo, `src/quasi_qi/`, com oito
-submódulos e **165 testes unitários novos** (todos passando), mais um exemplo gerador de
+submódulos e **166 testes unitários novos** (todos passando), mais um exemplo gerador de
 artefato (`examples/quasi_qi_run.rs`). Nada do laboratório é chamado pelo laço de 60 Hz do
 organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N ≤ 512**.
 
@@ -28,7 +28,7 @@ organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N �
 | **Oráculo em lote** independência do lote | **true** | partícula k igual com 1 ou 8 | **GO** |
 | **F4 v3** | **bloqueada** | sanção 255 | **HITL** |
 
-**Itens do plano:** 21 `done`, 4 `partial`, 2 `no_go`, 0 `blocked` (27 no total).
+**Itens do plano:** 21 `done`, 5 `partial`, 1 `no_go`, 0 `blocked` (27 no total).
 
 O `NO-GO` é um resultado registrado, não um esconderijo: a biblioteca de macros medida
 custou mais bits do que as leis planas que substitui (1 uso verificado contra 6 definições).
@@ -420,11 +420,11 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 ### 11.4 Estado após o adendo
 
-- **165 testes** em `src/quasi_qi/`; **498/498** na suíte da biblioteca.
+- **166 testes** em `src/quasi_qi/`; **499/499** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
-- Resumo dos 27 itens: **21 done · 4 partial · 2 no_go · 0 blocked**.
+- Resumo dos 27 itens: **21 done · 5 partial · 1 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `3eb6719589a4837ef3a7bc8191b612bc8a28be775025ac4c71d5f18d65848507`.
+  SHA-256 `3a52c3beff877d2ce03e4fa2275accdfb0a81c875dbb6f81929a6d2fa8bc6b38`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -703,7 +703,7 @@ kernel. Artefato: `data/aether_langevin_gpu.json` (run `4c790f52…`, SHA-256 `4
 | `forma_invalida_recusa` | n>64 e partículas=0 | PASS |
 | `bench_gpu_vs_cpu` | speedup ≥2× (ignorado por padrão) | PASS 6,3× |
 
-**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **498/498**; com `--features gpu`
+**Estado:** I4.1 e I4.3 passam a `done`. A suíte default segue **499/499**; com `--features gpu`
 somam-se 7 testes (1 bench ignorado).
 
 ### 11.14 p99 pareado, CBF e calibração de τ (I2.1/I2.4)
@@ -980,3 +980,31 @@ combinatória.
 
 **Estado:** I5.4 continua `partial`: simetria binária/multicor e objetos via grafo estão cobertos;
 contagem de objetos e regras locais de ARC seguem fora. Nenhum pixel entra no T0.
+
+### 11.26 Biblioteca de macros reaberta (I3.2)
+
+Três mudanças de método, declaradas antes da medição:
+1. **contabilidade MDL plana corrigida**: um uso de macro de `k` termos substitui `k` leis
+   unitárias (`term_uses × 16`, não `usos × 16`);
+2. **verificação nas fórmulas de treino** (`retain_verified`): testemunho sozinho engana porque o
+   DPLL determinístico devolve sempre a mesma solução;
+3. **minimização depois da verificação**: invariante redundante não mata a tripla verdadeira que
+   o contém.
+
+| Medida (família exatamente-uma, 4 grupos, 100 instâncias, treino 50) | Valor |
+|---|---:|
+| macros mantidas | **4** |
+| termos | 12 |
+| usos verificados | 200 |
+| `held_out_err` | **0,0** |
+| MDL da macro | **448 bits** |
+| plano equivalente | **9.600 bits** |
+| nós antes / depois | **224 / 224** |
+| `unsound` | 0 |
+| MDL aceita? | **sim** |
+| compressão de busca | **0%** |
+
+Leitura: a biblioteca agora é sound, minimal e aceita pelo MDL. Mas o invariante linear não poda
+além da propagação de unidades das próprias cláusulas (224 → 224): o GO de I3.2 (redução de
+profundidade de busca ≥30% contra yoked) continua **não cumprido**. O item sai de **NO-GO para
+`partial`**, com a parte de descrição resolvida e a de busca reprovada.

@@ -81,7 +81,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I2.3", title: "Dreamer/AIF/CBF decidem", status: Done, evidence: "instrument::tests::incerteza_muda_a_escolha" },
         ItemVerdict { id: "I2.4", title: "G-ISO/G-MORPH em produção", status: Partial, evidence: "G-ISO no binário: 0 transplantes, 0 falso-act; calibração de τ = no_go (sem alargamento seguro); G-MORPH não fiado" },
         ItemVerdict { id: "I3.1", title: "MDL v2 de macro-operadores", status: Done, evidence: "macro_lib::MacroCandidate (duas partes) + testes" },
-        ItemVerdict { id: "I3.2", title: "extração top-down tipo Stitch", status: ItemStatus::NoGo, evidence: "MDL recusou a biblioteca medida (885,3 vs 16,0 bits); não é Stitch completo" },
+        ItemVerdict { id: "I3.2", title: "extração top-down tipo Stitch", status: Partial, evidence: "MDL v2 aceita biblioteca minimal (4 macros, held_out_err 0; 448 vs 9600 bits), mas nós 224→224: sem compressão de busca" },
         ItemVerdict { id: "I3.3", title: "promoção e proveniência", status: Done, evidence: "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade" },
         ItemVerdict { id: "I3.4", title: "currículo comprimido", status: Done, evidence: "curva 3 braços: cauda 7,30 vs 11,90, yoked 9,30, 0 inversões → GO" },
         ItemVerdict { id: "I4.1", title: "kernel WGSL de Langevin", status: Done, evidence: "gpu::langevin na RTX 3050: 7 testes, diff 2,05e-7 vs CPU, 6,3–7,3× speedup" },

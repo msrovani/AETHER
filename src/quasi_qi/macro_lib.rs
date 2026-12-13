@@ -55,6 +55,8 @@ pub struct MacroCandidate {
     pub terms: u32,
     /// Usos totais das macros em instâncias held-out.
     pub uses: u32,
+    /// Soma de termos por uso verificado (custo plano equivalente).
+    pub term_uses: u32,
     /// Fração de nós restantes após a poda.
     pub residual: f64,
     /// Episódios de treino.
@@ -85,8 +87,11 @@ impl MacroCandidate {
     }
 
     /// Custo equivalente em leis unitárias planas.
+    ///
+    /// Um uso de macro de `k` termos substitui `k` leis unitárias: a
+    /// contabilidade plana é `term_uses × 16`, não `usos × 16`.
     pub fn flat_bits(&self) -> f64 {
-        f64::from(self.uses) * FLAT_LAW_BITS
+        f64::from(self.term_uses) * FLAT_LAW_BITS
     }
 
     /// As duas condições estão satisfeitas?
@@ -129,13 +134,68 @@ impl MacroLibrary {
     }
 
     /// Aprende invariantes recorrentes nos testemunhos.
+    ///
+    /// Só entram invariantes **minimais**: se `{a,b,c}` já é invariante, a união
+    /// `{a,b,c,d,e,f}` é redundante e pagar duas definições no MDL não se
+    /// justifica. `discover_invariants` devolve em ordem crescente de termos,
+    /// então a filtragem é uma passada.
     pub fn learn(witnesses: &[Vec<i8>], max_terms: usize) -> Self {
         let support = witnesses.len() as u32;
-        let laws = discover_invariants(witnesses, max_terms)
+        // Split de validação dentro do treino: descobre na primeira parte e
+        // mantém só o que também vale na segunda. Invariante coincidente (que
+        // só existe nos testemunhos vistos) não vira macro.
+        let split = if witnesses.len() >= 4 {
+            witnesses.len() * 2 / 3
+        } else {
+            witnesses.len()
+        };
+        let (fit, check) = witnesses.split_at(split);
+        let kept: Vec<LinearInvariant> = discover_invariants(fit, max_terms)
+            .into_iter()
+            .filter(|inv| {
+                check.iter().all(|w| {
+                    let sum: i64 = inv
+                        .terms
+                        .iter()
+                        .map(|&(v, c)| if w.get(v).copied().unwrap_or(1) > 0 { c } else { 0 })
+                        .sum();
+                    sum == inv.rhs
+                })
+            })
+            .collect();
+        let laws = kept
             .into_iter()
             .map(|invariant| MacroLaw { invariant, support })
             .collect();
         Self { laws }
+    }
+
+    /// Descarta invariantes que contêm outro já mantido (redundância de MDL).
+    ///
+    /// Roda **depois** da verificação: um par coincidente não pode eliminar a
+    /// tripla verdadeira que o contém.
+    pub fn minimize(&mut self) {
+        let support = self.laws_support();
+        let mut kept: Vec<LinearInvariant> = Vec::new();
+        for inv in self.laws.drain(..).map(|l| l.invariant) {
+            let redundant = kept.iter().any(|o| {
+                o.terms.len() < inv.terms.len()
+                    && o.terms
+                        .iter()
+                        .all(|(v, _)| inv.terms.iter().any(|(u, _)| u == v))
+            });
+            if !redundant {
+                kept.push(inv);
+            }
+        }
+        self.laws = kept
+            .into_iter()
+            .map(|invariant| MacroLaw { invariant, support })
+            .collect();
+    }
+
+    fn laws_support(&self) -> u32 {
+        self.laws.iter().map(|l| l.support).max().unwrap_or(0)
     }
 
     /// Macros correntes.
@@ -166,6 +226,19 @@ impl MacroLibrary {
         MACRO_HEADER_BITS
             + self.laws.len() as f64 * MACRO_DEF_BITS
             + f64::from(self.terms()) * MACRO_TERM_BITS
+    }
+
+    /// Mantém só macros implicadas por **todas** as instâncias dadas.
+    ///
+    /// Testemunho sozinho engana: o DPLL determinístico devolve sempre a mesma
+    /// solução, e padrões acidentais dela parecem invariantes. A verificação
+    /// por instância (`F ∧ ¬inv` UNSAT) é o crivo sound.
+    pub fn retain_verified(&mut self, instances: &[Vec<Clause3>], n: usize, node_cap: usize) {
+        self.laws.retain(|l| {
+            instances
+                .iter()
+                .all(|q| invariant_verified_on(&l.invariant, q, n, node_cap))
+        });
     }
 
     /// Macros verificadas **nesta** instância (`F ⇒ inv` por enumeração sound).
@@ -231,7 +304,9 @@ pub fn measure_macro_library(
         .iter()
         .filter_map(|q| witness_of(q, n, node_cap))
         .collect();
-    let lib = MacroLibrary::learn(&witnesses, max_terms);
+    let mut lib = MacroLibrary::learn(&witnesses, max_terms);
+    lib.retain_verified(&instances[..train], n, node_cap);
+    lib.minimize();
 
     let mut rep = MacroReport {
         macros: lib.len(),
@@ -247,6 +322,7 @@ pub fn measure_macro_library(
             macros: lib.len() as u32,
             terms: lib.terms(),
             uses: 0,
+            term_uses: 0,
             residual: 1.0,
             samples: train as u32,
         },
@@ -261,6 +337,10 @@ pub fn measure_macro_library(
         let verified = lib.verified_on(q, n, node_cap);
         rep.verified += verified.len();
         rep.candidate.uses += verified.len() as u32;
+        rep.candidate.term_uses += verified
+            .iter()
+            .map(|inv| inv.terms.len() as u32)
+            .sum::<u32>();
         let (r1, w1, n1) = Dpll::new(q, n, node_cap).with_invariants(&verified).solve();
         rep.nodes_after += n1;
         rep.solved_after += usize::from(r1 == Search::Sat);
@@ -375,11 +455,15 @@ mod tests {
             macros: 1,
             terms: 2,
             uses: 100,
+            term_uses: 200,
             residual: 0.5,
             samples: 10,
         };
         assert_eq!(base.accept(), Ok(()));
-        let few = MacroCandidate { uses: 2, ..base };
+        let few = MacroCandidate {
+            term_uses: 4,
+            ..base
+        };
         assert_eq!(few.accept(), Err(MacroReject::Mdl));
     }
 
@@ -390,6 +474,7 @@ mod tests {
             macros: 1,
             terms: 2,
             uses: 100,
+            term_uses: 200,
             residual: 0.5,
             samples: 10,
         };
@@ -403,6 +488,7 @@ mod tests {
             macros: 1,
             terms: 2,
             uses: 100,
+            term_uses: 200,
             residual: 0.5,
             samples: 10,
         };
@@ -432,6 +518,60 @@ mod tests {
         };
         assert!(invariant_verified_on(&good, &q, 3, 20_000));
         assert!(!invariant_verified_on(&bad, &q, 3, 20_000));
+    }
+
+    /// Cada grupo de 3 tem exatamente uma variável verdadeira.
+    fn exactly_one_family(groups: usize, count: usize, seed: u64) -> Vec<Vec<Clause3>> {
+        let n = groups * 3;
+        let star: Vec<i8> = (0..n)
+            .map(|v| if v % 3 == 0 { 1 } else { -1 })
+            .collect();
+        let mut next = rng(seed);
+        (0..count)
+            .map(|_| {
+                let mut q = Vec::new();
+                for g in 0..groups {
+                    let (a, b, c) = (3 * g, 3 * g + 1, 3 * g + 2);
+                    q.push(Clause3::new3(a, 1, b, 1, c, 1));
+                    q.push(Clause3::new2(a, -1, b, -1));
+                    q.push(Clause3::new2(a, -1, c, -1));
+                    q.push(Clause3::new2(b, -1, c, -1));
+                }
+                for _ in 0..groups * 4 {
+                    let a = (next() as usize) % n;
+                    let b = (next() as usize) % n;
+                    let c = (next() as usize) % n;
+                    let sa = if next() & 1 == 1 { 1 } else { -1 };
+                    let sb = if next() & 1 == 1 { 1 } else { -1 };
+                    let sc = if next() & 1 == 1 { 1 } else { -1 };
+                    let clause = Clause3::new3(a, sa, b, sb, c, sc);
+                    if clause.satisfied(&star) {
+                        q.push(clause);
+                    }
+                }
+                q
+            })
+            .collect()
+    }
+
+    #[test]
+    fn familia_estrutural_passa_com_mdl_corrigido() {
+        let groups = 4;
+        let n = groups * 3;
+        // Mais testemunhos de treino: invariantes coincidentes somem.
+        let fam = exactly_one_family(groups, 100, 0xAAAA);
+        let rep = measure_macro_library(&fam, n, 50, 20_000, 3);
+        assert_eq!(rep.unsound, 0, "invariante alterou a resposta");
+        assert!(rep.verified > 0, "nenhum invariante verificado");
+        // Poda é medida, não assumida: o invariante linear pode não ir além
+        // da propagação de unidades que as próprias cláusulas já dão.
+        assert!(rep.nodes_after <= rep.nodes_before);
+        println!("familia estrutural: {rep:?}");
+        assert!(
+            rep.accepted,
+            "MDL corrigido recusou: {:?}",
+            rep.candidate
+        );
     }
 
     #[test]

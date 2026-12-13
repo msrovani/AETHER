@@ -1,6 +1,6 @@
 {
   "schema": "aether.quasi_qi/1",
-  "run_id": "ae47c9eb5cfc976123e1d093eeb2e7c3c4c7fd70d651f24dd322af408bae501a",
+  "run_id": "9117b0c1cca3fb41ced8c0ca8fecee6ce7ee6e50d375b00cf2ecd65a3db9e58b",
   "host": "ROCKY",
   "seed": 0,
   "baseline": {"version": "0.6.20", "head": "e9cf58e"},
@@ -14,7 +14,7 @@
     "e2": {"id": "E2_iso", "metric": 0.3538, "threshold": 0.30, "pass": true, "note": "mapa true (exato true); nós 130 -> 84; falso-act 0"},
     "e3": {"id": "E3_selfmodel", "metric": 0.0271, "threshold": 0.10, "pass": true, "note": "ECE 0.0271; arrependimento 42.6000 vs fixo 240.0000"},
     "arena": {"tasks": 120, "solved": 120, "correct": 120, "wrong": 0, "no_candidate": 0, "ambiguous": 0, "validation_failed": 0, "precision": 1.0000, "coverage": 1.0000},
-    "macro": {"macros": 6, "terms": 12, "verified": 1, "unsound": 0, "accepted": false, "mdl_bits": 885.33, "flat_bits": 16.00, "nodes_before": 36, "nodes_after": 35},
+    "macro": {"macros": 0, "terms": 0, "verified": 0, "unsound": 0, "accepted": false, "mdl_bits": 416.00, "flat_bits": 0.00, "nodes_before": 36, "nodes_after": 36},
     "two_sat": {"status": "Unsat", "binary_clauses": 4, "wide_clauses": 0, "core_len": 4},
     "batch": {"particles": 8, "batch_independent": true, "steps": 40},
     "pid": {"epochs": 4, "mean_pid": -1.1250, "mean_fixed": -0.3125, "final_temp": 0.0100},
@@ -34,7 +34,7 @@
     {"id": "I2.3", "title": "Dreamer/AIF/CBF decidem", "status": "done", "evidence": "instrument::tests::incerteza_muda_a_escolha"},
     {"id": "I2.4", "title": "G-ISO/G-MORPH em produção", "status": "partial", "evidence": "G-ISO no binário: 0 transplantes, 0 falso-act; calibração de τ = no_go (sem alargamento seguro); G-MORPH não fiado"},
     {"id": "I3.1", "title": "MDL v2 de macro-operadores", "status": "done", "evidence": "macro_lib::MacroCandidate (duas partes) + testes"},
-    {"id": "I3.2", "title": "extração top-down tipo Stitch", "status": "no_go", "evidence": "MDL recusou a biblioteca medida (885,3 vs 16,0 bits); não é Stitch completo"},
+    {"id": "I3.2", "title": "extração top-down tipo Stitch", "status": "partial", "evidence": "MDL v2 aceita biblioteca minimal (4 macros, held_out_err 0; 448 vs 9600 bits), mas nós 224→224: sem compressão de busca"},
     {"id": "I3.3", "title": "promoção e proveniência", "status": "done", "evidence": "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade"},
     {"id": "I3.4", "title": "currículo comprimido", "status": "done", "evidence": "curva 3 braços: cauda 7,30 vs 11,90, yoked 9,30, 0 inversões → GO"},
     {"id": "I4.1", "title": "kernel WGSL de Langevin", "status": "done", "evidence": "gpu::langevin na RTX 3050: 7 testes, diff 2,05e-7 vs CPU, 6,3–7,3× speedup"},
@@ -52,5 +52,5 @@
     {"id": "I7.3", "title": "claims gate", "status": "done", "evidence": "nenhum número sem teste/artefato neste relatório"},
     {"id": "I7.4", "title": "roadmap", "status": "done", "evidence": "docs/AETHER_AGENT_ROADMAP.md atualizado"}
   ],
-  "summary": {"done": 21, "partial": 4, "no_go": 2, "blocked": 0, "total": 27}
+  "summary": {"done": 21, "partial": 5, "no_go": 1, "blocked": 0, "total": 27}
 }
