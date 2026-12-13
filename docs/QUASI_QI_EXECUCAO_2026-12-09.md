@@ -68,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `54beec99…fef9` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `809bc2de…d183` | `cargo run --example quasi_qi_run` |
+| `data/aether_f4_v3_ensemble.json` | `11c8ab19…5c83` | `python tools/f4_v3_ensemble.py --protocol-sha <sha>` |
 | `data/aether_f4_v3_probe.json` | `49d55eb0…cf00` | `python tools/f4_v3_probe.py --protocol-sha <sha>` |
 | `data/aether_rg_calibration.json` | `28c0bf5d…487c` | `cargo run --release --example rg_calibration` |
 | `data/aether_langevin_gpu.json` | `472e9c32…c22f` | `cargo run --release --features gpu --example langevin_gpu` |
@@ -417,7 +418,7 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
 - Resumo dos 27 itens: **21 done · 4 partial · 2 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `54beec990491ae30a364e87d49c46e4d5a6228428d02177cc5c80848e21dfef9`.
+  SHA-256 `809bc2de2d18b3d5a43057d67d5ad60c9f2d11f1cac08ee1ea9b8e5c0deda183`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -804,3 +805,25 @@ consultas; o gate precisa de 139. Um seletor/reranker quase perfeito sobre a uni
 irredutíveis no top20. O próximo ataque é reranking sobre a união, não outro embedding.
 Artefato: `data/aether_f4_v3_probe.json` (SHA-256 `49d55eb0…cf00`). Veredito do probe:
 **NO-GO** (0,9366 < 0,974).
+
+### 11.18 Ensemble barato de scores (F4 v3)
+
+`tools/f4_v3_ensemble.py`: pesos escolhidos na metade de **treino** (índice par) e reportados uma
+vez na metade de **teste** (ímpar), com grid de 0,1 declarado antes. Embeddings em cache
+`target/f4_v3_emb.npz` (não versionado).
+
+| Medida | Valor |
+|---|---:|
+| pesos escolhidos | dense_instr **0,8** · BM25 **0,2** · dense_raw 0,0 |
+| hit@5 treino | 0,9718 |
+| **hit@5 teste** | **0,9718** (69/71) |
+| denso+instrução no teste | 0,9437 |
+| BM25 no teste | 0,8732 |
+| RRF no teste | 0,9014 |
+| gate | 0,974 |
+
+Leitura: o ensemble barato sobe de 0,9366 para **0,9718** no teste e fica **1 hit** abaixo do gate
+(70/71 = 0,9859). O ganho vem de misturar BM25 ao denso com instrução, o que justifica o próximo
+passo (MaxSim/reranker) e mostra que outro embedding não é o que falta. Artefato:
+`data/aether_f4_v3_ensemble.json` (SHA-256 `11c8ab19…5c83`); protocolo `09ed5a2d…22bf`
+registrado antes de medir.

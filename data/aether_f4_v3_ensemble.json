@@ -1,0 +1,31 @@
+{
+  "schema": "aether.f4_v3_ensemble/1",
+  "dataset": "data/embed_eval_set_v2.jsonl",
+  "dataset_sha256": "c422a1a00fc18c9335b437f507f8bf250f8df2a1689f3ef2f2259c7fad0f3397",
+  "protocol_sha256": "09ed5a2db601e674ad8fa87cbbc9d80079191ac00fd6cbf4b60e95530abe22bf",
+  "split": {
+    "train": 71,
+    "test": 71,
+    "rule": "indice par = treino, impar = teste"
+  },
+  "views": [
+    "dense_instr",
+    "bm25",
+    "dense_raw"
+  ],
+  "grid_step": 0.1,
+  "chosen_weights": {
+    "dense_instr": 0.8,
+    "bm25": 0.2,
+    "dense_raw": 0.0
+  },
+  "train_hit5": 0.971830985915493,
+  "test_hit5": 0.971830985915493,
+  "test_baselines": {
+    "dense_instr": 0.9436619718309859,
+    "bm25": 0.8732394366197183,
+    "hybrid_rrf60": 0.9014084507042254
+  },
+  "gate": 0.974,
+  "verdict": "NO-GO"
+}
