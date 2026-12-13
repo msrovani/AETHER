@@ -32,7 +32,7 @@
     {"id": "I2.1", "title": "RG no laço M4", "status": "done", "evidence": "p99 pareado Δ mediana −69 µs (limite 50), CBF 0/100 µs, 0 drops; sombra 0,52 µs/quadro"},
     {"id": "I2.2", "title": "SINDy → lei no ledger", "status": "done", "evidence": "instrument::tests::lei_com_autoridade_120_nunca_aciona"},
     {"id": "I2.3", "title": "Dreamer/AIF/CBF decidem", "status": "done", "evidence": "instrument::tests::incerteza_muda_a_escolha"},
-    {"id": "I2.4", "title": "G-ISO/G-MORPH em produção", "status": "no_go", "evidence": "verificação circular no laço-sombra (ordem é gate e veredito); precisa de episódios com fórmula de destino"},
+    {"id": "I2.4", "title": "G-ISO/G-MORPH em produção", "status": "partial", "evidence": "episódio com fórmula de destino verifica a lei independentemente (5 testes); monitor de produção ainda usa ordem macro"},
     {"id": "I3.1", "title": "MDL v2 de macro-operadores", "status": "done", "evidence": "macro_lib::MacroCandidate (duas partes) + testes"},
     {"id": "I3.2", "title": "extração top-down tipo Stitch", "status": "partial", "evidence": "MDL v2 aceita (4 macros, 448 vs 9600 bits); busca não cai: seleção 0, branching 134→134, reescrita 130→249, decomposição 38→40"},
     {"id": "I3.3", "title": "promoção e proveniência", "status": "done", "evidence": "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade"},
@@ -52,5 +52,5 @@
     {"id": "I7.3", "title": "claims gate", "status": "done", "evidence": "nenhum número sem teste/artefato neste relatório"},
     {"id": "I7.4", "title": "roadmap", "status": "done", "evidence": "docs/AETHER_AGENT_ROADMAP.md atualizado"}
   ],
-  "summary": {"done": 21, "partial": 3, "no_go": 3, "blocked": 0, "total": 27}
+  "summary": {"done": 21, "partial": 4, "no_go": 2, "blocked": 0, "total": 27}
 }

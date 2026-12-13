@@ -133,6 +133,10 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   `project_component` e `measure_components` com curto-circuito em
   UNSAT/Unknown; 6 blocos independentes → **38 nós inteiros vs 40 por partes**
   (−5,3%), 0 `unsound`. Sem ganho de busca: a linha de busca fica fechada.
+- **Episódio de transferência com fórmula de destino (I2.4)**: `TransferEpisode`
+  + `decide_episode` verificam a lei na CNF de destino antes de transplantar;
+  autoridade 120/128 por corroboração; 5 testes. I2.4 sai de NO-GO para
+  `partial`.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall

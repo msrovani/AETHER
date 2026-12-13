@@ -79,7 +79,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I2.1", title: "RG no laço M4", status: Done, evidence: "p99 pareado Δ mediana −69 µs (limite 50), CBF 0/100 µs, 0 drops; sombra 0,52 µs/quadro" },
         ItemVerdict { id: "I2.2", title: "SINDy → lei no ledger", status: Done, evidence: "instrument::tests::lei_com_autoridade_120_nunca_aciona" },
         ItemVerdict { id: "I2.3", title: "Dreamer/AIF/CBF decidem", status: Done, evidence: "instrument::tests::incerteza_muda_a_escolha" },
-        ItemVerdict { id: "I2.4", title: "G-ISO/G-MORPH em produção", status: ItemStatus::NoGo, evidence: "verificação circular no laço-sombra (ordem é gate e veredito); precisa de episódios com fórmula de destino" },
+        ItemVerdict { id: "I2.4", title: "G-ISO/G-MORPH em produção", status: Partial, evidence: "episódio com fórmula de destino verifica a lei independentemente (5 testes); monitor de produção ainda usa ordem macro" },
         ItemVerdict { id: "I3.1", title: "MDL v2 de macro-operadores", status: Done, evidence: "macro_lib::MacroCandidate (duas partes) + testes" },
         ItemVerdict { id: "I3.2", title: "extração top-down tipo Stitch", status: Partial, evidence: "MDL v2 aceita (4 macros, 448 vs 9600 bits); busca não cai: seleção 0, branching 134→134, reescrita 130→249, decomposição 38→40" },
         ItemVerdict { id: "I3.3", title: "promoção e proveniência", status: Done, evidence: "macro_lib::tests::yoked_permutado_nao_verifica + regra de autoridade" },
