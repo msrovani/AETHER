@@ -79,6 +79,10 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   0,0 = 40 leis/**54,7%**; **0 falso-act** em todos. O filtro 0,9 é o bloqueio
   externo; o default não foi alterado (decisão separada). Artefato
   `data/aether_e2_external.json`.
+- **E3 externo (calibração)** (`tools/f4_v3_selfmodel.py`): confiança da
+  recuperação nos pares PAWS; ECE bruto 0,2238 → calibrado **0,1089** (>0,10) e
+  arrependimento guiado = fixo (**17 vs 17**) → **NO-GO**. O E3 interno era
+  proxy otimista; I1.3 passa a `partial`.
 - **M5 denso como caminho T2 opt-in** (`src/quasi_qi/m5_dense.rs` +
   `examples/m5_dense_t2.rs`): `AETHER_M5_DENSE=1` liga o recall denso; default
   off; 9 testes. Medido: **128 padrões** em D=160, erro **0,0000 rad**, recall

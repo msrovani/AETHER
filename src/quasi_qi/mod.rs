@@ -73,7 +73,7 @@ pub fn item_verdicts() -> Vec<ItemVerdict> {
         ItemVerdict { id: "I1.0", title: "baseline dos artefatos E1/E2/E3", status: Done, evidence: "instrument: GateLine + exemplo gera data/aether_quasi_qi_report.json" },
         ItemVerdict { id: "I1.1", title: "E1/G-ABD com yoked", status: Done, evidence: "SATLIB externo (100 uf20): cauda 11,12 vs 22,80, yoked 12,16, 0 inversões → GO" },
         ItemVerdict { id: "I1.2", title: "E2/G-ISO isomórfico e não-isomórfico", status: Done, evidence: "SATLIB externo: support 0,5 → redução 51,2%, mapa exato, 0 falso-act; 0,9 → 0 leis" },
-        ItemVerdict { id: "I1.3", title: "E3/self-model calibrado", status: Done, evidence: "instrument::tests::self_model_* + e3_line" },
+        ItemVerdict { id: "I1.3", title: "E3/self-model calibrado", status: Partial, evidence: "interno ECE 0,0485 GO; externo ECE 0,1089 (>0,10) e arrependimento = fixo → NO-GO" },
         ItemVerdict { id: "I1.4", title: "benchmark externo declarado", status: Done, evidence: "SATLIB uf20 externo: 5 SAT, 0 UNSAT, 0 unknown, 123 nós; parser+runner 12 testes" },
         ItemVerdict { id: "I2.1", title: "RG no laço M4", status: Done, evidence: "p99 pareado Δ mediana −69 µs (limite 50), CBF 0/100 µs, 0 drops; sombra 0,52 µs/quadro" },
         ItemVerdict { id: "I2.2", title: "SINDy → lei no ledger", status: Done, evidence: "instrument::tests::lei_com_autoridade_120_nunca_aciona" },

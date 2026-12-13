@@ -1,0 +1,29 @@
+{
+  "schema": "aether.e3_external/1",
+  "dataset": "data/embed_eval_set_v2.jsonl",
+  "dataset_sha256": "c422a1a00fc18c9335b437f507f8bf250f8df2a1689f3ef2f2259c7fad0f3397",
+  "protocol_sha256": "10108e0d376bf2b1aab78863d52589f627289eb389d771c89b8930cec03a7c9d",
+  "split": {
+    "train": 71,
+    "test": 71
+  },
+  "top1_accuracy": 0.7676056338028169,
+  "calibration": {
+    "temperature": 0.1,
+    "ece_raw": 0.2238,
+    "ece_calibrated": 0.1089,
+    "log_loss_train": 0.4769
+  },
+  "policy": {
+    "threshold": 0.0,
+    "fixed_reward": 37.0,
+    "guided_reward": 37.0,
+    "oracle_reward": 54.0,
+    "regret_guided": 17.0,
+    "regret_fixed": 17.0
+  },
+  "gate": {
+    "ece_max": 0.1
+  },
+  "verdict": "NO-GO"
+}

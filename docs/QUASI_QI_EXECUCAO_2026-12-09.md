@@ -28,7 +28,7 @@ organismo: o T0 continua com o contrato de **81,3 µs/quadro, 0 B alocados, N �
 | **Oráculo em lote** independência do lote | **true** | partícula k igual com 1 ou 8 | **GO** |
 | **F4 v3** | **bloqueada** | sanção 255 | **HITL** |
 
-**Itens do plano:** 21 `done`, 4 `partial`, 2 `no_go`, 0 `blocked` (27 no total).
+**Itens do plano:** 20 `done`, 5 `partial`, 2 `no_go`, 0 `blocked` (27 no total).
 
 O `NO-GO` é um resultado registrado, não um esconderijo: a biblioteca de macros medida
 custou mais bits do que as leis planas que substitui (1 uso verificado contra 6 definições).
@@ -68,7 +68,8 @@ solver ou do caminho de 60 Hz foi alterado.
 | `data/aether_e1_abd.json` | `426f5c38…a97b` | `cargo run --release --example law_curriculum_probe` |
 | `data/aether_e2_binding.json` | `34d3d664…1a8` | `cargo test --release --test agent_law_pruning_gate` |
 | `data/aether_e3_selfmodel.json` | `f7fae503…8b45` | `cargo run --release --example self_model_policy_probe` |
-| `data/aether_quasi_qi_report.json` | `0992824d…56b1` | `cargo run --example quasi_qi_run` |
+| `data/aether_quasi_qi_report.json` | `f1d1884f…c935` | `cargo run --example quasi_qi_run` |
+| `data/aether_e3_external.json` | `e55cb36e…8a32` | `python tools/f4_v3_selfmodel.py --protocol-sha <sha>` |
 | `data/aether_e2_external.json` | `96da2217…bf9f` | `cargo run --release --example dimacs_transfer -- target` |
 | `data/aether_e1_external.json` | `55bb2cff…65d4` | `cargo run --release --example dimacs_curriculum -- target` |
 | `data/aether_f4_v3_rerank.json` | `0b57d0bd…5471` | `python tools/f4_v3_rerank.py --protocol-sha <sha>` |
@@ -420,9 +421,9 @@ válido. A comparação é de uma corrida determinística; não é alegação de
 
 - **156 testes** em `src/quasi_qi/`; **489/489** na suíte da biblioteca.
 - I4.2 passou de `blocked` a **done**; I4.3 a **partial** (fonte GPU ainda pendente).
-- Resumo dos 27 itens: **21 done · 4 partial · 2 no_go · 0 blocked**.
+- Resumo dos 27 itens: **20 done · 5 partial · 2 no_go · 0 blocked**.
 - Artefato: `data/aether_quasi_qi_report.json`, run `ae47c9eb…`,
-  SHA-256 `0992824da8de5ad1ca7d0e942e1a137d381a43275f47a826b8c5edafe96d56b1`.
+  SHA-256 `f1d1884f0c285a1c06d6431a238f4e6a551a9997cf138d683cc3d70cf9d2c935`.
 
 ### 11.5 Block-Gibbs (I4.1, lado B do caminho)
 
@@ -913,3 +914,26 @@ Leitura: o filtro de suporte 0,9 é o bloqueio do E2 em instâncias externas het
 transferência comprime mais da metade da busca sem nenhum falso-act, porque a poda é verificada
 por instância. O default **não** foi alterado: mudá-lo é decisão separada. Artefato:
 `data/aether_e2_external.json` (run `718de2e6…`, SHA-256 `96da2217…bf9f`).
+
+### 11.23 E3 externo: calibração do self-model (T1)
+
+`tools/f4_v3_selfmodel.py` mede a confiança da própria recuperação nos pares PAWS rotulados: o
+top-1 está correto? A confiança bruta é o softmax dos dois melhores scores; a temperatura é
+ajustada no treino e avaliada no teste; o limiar da política também é escolhido no treino.
+Split par/ímpar; protocolo `10108e0d…` registrado antes.
+
+| Medida | Valor |
+|---|---:|
+| acurácia top-1 | 0,7676 |
+| ECE bruto | 0,2238 |
+| **ECE calibrado** | **0,1089** (teto 0,10) |
+| temperatura | 0,1 (fronteira do grid) |
+| recompensa fixa | 37 |
+| recompensa guiada | 37 |
+| oráculo | 54 |
+| arrependimento guiado / fixo | **17 / 17** |
+| veredito | **NO-GO** |
+
+Leitura: a calibração reduz o ECE, mas não o suficiente, e a política guiada não supera a fixa.
+O E3 interno (ECE 0,0485) era proxy otimista; no dado externo o critério não fecha. **I1.3 passa a
+`partial`.** Artefato: `data/aether_e3_external.json` (SHA-256 `e55cb36e…8a32`).
