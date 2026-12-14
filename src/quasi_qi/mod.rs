@@ -25,6 +25,7 @@ pub mod objects;
 pub mod pid;
 pub mod rg_shadow;
 pub mod sanction;
+pub mod semantic_edge;
 pub mod two_sat;
 pub mod verify;
 pub mod zca;

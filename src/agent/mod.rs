@@ -63,6 +63,7 @@ pub mod hitl_queue;
 pub mod identity;
 pub mod junction;
 pub mod language;
+pub mod law_distill;
 pub mod law_pruning;
 pub mod learner;
 pub mod llm;
@@ -100,6 +101,7 @@ pub mod tool_agent;
 pub mod tools;
 pub mod undo_sgdb;
 pub mod vision;
+pub mod vertical;
 
 use std::path::PathBuf;
 
@@ -165,6 +167,7 @@ pub use language::{
     adapt_text, GoalSchema, LanguageCaps, LanguageError, LanguageParseTool, LanguagePort,
     ParserPort, Style, Style as LanguageStyle,
 };
+pub use law_distill::{distill, fit_law, DistillDecision, DistilledLaw, ExistingLaw};
 pub use law_pruning::{
     discover_invariants, discover_permutation, invariant_verified_on, measure_curriculum,
     measure_curriculum_yoked, measure_family, measure_invariants, measure_transfer,
@@ -229,6 +232,10 @@ pub use tools::{
 };
 pub use undo_sgdb::SgdbUndoBackend;
 pub use vision::{VisionObs, VisionPort, VISION_AUTH_CAP};
+pub use vertical::{
+    ascend_guarded, compression_residual, law_phase_vector, transfer_law, Ascent,
+    SpecialistRegistry, MAX_RESIDUAL, MAX_SPECIALISTS, SPECIALIST_DIM,
+};
 
 /// Identidade estável de um especialista (1 byte para logs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

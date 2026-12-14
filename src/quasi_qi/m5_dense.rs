@@ -100,7 +100,13 @@ pub fn run(cfg: M5Config, enabled: bool) -> Option<M5Report> {
     let cue: Vec<Option<f32>> = patterns[target]
         .iter()
         .enumerate()
-        .map(|(j, &p)| if j % cfg.occlusion == 0 { None } else { Some(p) })
+        .map(|(j, &p)| {
+            if j % cfg.occlusion == 0 {
+                None
+            } else {
+                Some(p)
+            }
+        })
         .collect();
 
     let t = Instant::now();
@@ -131,6 +137,221 @@ pub fn run(cfg: M5Config, enabled: bool) -> Option<M5Report> {
         honeycomb_capacity,
         honeycomb_basin,
     })
+}
+
+// ---------------------------------------------------------------------------
+// S-Hop / DenseAM de alta ordem em D=160 (experimento de capacidade)
+// ---------------------------------------------------------------------------
+
+/// Dimensão canônica do experimento S-Hop.
+pub const SHOP_DIM: usize = 160;
+/// Padrões máximos armazenados.
+pub const SHOP_MAX_K: usize = 32;
+/// Iterações máximas do recall.
+pub const SHOP_MAX_ITERS: usize = 10;
+/// Tolerância de convergência (componentes complexas).
+pub const SHOP_EPS: f32 = 1e-6;
+
+/// Leitura de um recall S-Hop.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SHopRecall {
+    /// Índice do padrão vencedor no estado final.
+    pub best: usize,
+    /// Alinhamento do vencedor (`[-1, 1]`) no estado final.
+    pub best_m: f32,
+    /// Alinhamento máximo calculado na **pista** (antes da dinâmica): é a
+    /// evidência de que a consulta se parece com algum padrão.
+    pub cue_best_m: f32,
+    /// Margem da pista (1º − 2º alinhamento): evidência de que a consulta
+    /// identifica **um** padrão, não apenas se aproxima de algum.
+    pub cue_margin: f32,
+    /// Iterações executadas.
+    pub iters: usize,
+    /// Convergiu sem ciclo-limite.
+    pub converged: bool,
+    /// Detectou alternância de período 2 (A, B, A).
+    pub cyclic: bool,
+}
+
+/// Memória associativa densa de alta ordem com buffers fixos.
+///
+/// Guarda os padrões como fasores unitários pré-computados (`re`, `im`) e
+/// executa o recall com arrays de pilha: **zero alocação** no laço.
+pub struct SHopMemory {
+    pre: [[f32; SHOP_DIM]; SHOP_MAX_K],
+    pim: [[f32; SHOP_DIM]; SHOP_MAX_K],
+    k: usize,
+    beta: f32,
+}
+
+impl std::fmt::Debug for SHopMemory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SHopMemory")
+            .field("k", &self.k)
+            .field("beta", &self.beta)
+            .field("dim", &SHOP_DIM)
+            .finish()
+    }
+}
+
+impl SHopMemory {
+    /// Cria a memória a partir de `K` padrões de fase (`1..=SHOP_MAX_K`).
+    pub fn new(patterns: &[[f32; SHOP_DIM]], beta: f32) -> Option<Self> {
+        if patterns.is_empty() || patterns.len() > SHOP_MAX_K {
+            return None;
+        }
+        if !beta.is_finite() || beta <= 0.0 {
+            return None;
+        }
+        let mut mem = Self {
+            pre: [[0.0; SHOP_DIM]; SHOP_MAX_K],
+            pim: [[0.0; SHOP_DIM]; SHOP_MAX_K],
+            k: patterns.len(),
+            beta,
+        };
+        for (mu, pattern) in patterns.iter().enumerate() {
+            for (j, phase) in pattern.iter().enumerate() {
+                mem.pre[mu][j] = phase.cos();
+                mem.pim[mu][j] = phase.sin();
+            }
+        }
+        Some(mem)
+    }
+
+    /// Padrões armazenados.
+    pub fn len(&self) -> usize {
+        self.k
+    }
+
+    /// `true` sem padrões (nunca acontece após `new`; satisfaz o lint).
+    pub fn is_empty(&self) -> bool {
+        self.k == 0
+    }
+
+    /// Inverso da temperatura.
+    pub fn beta(&self) -> f32 {
+        self.beta
+    }
+
+    /// Um passo de recall completo, sem alocar.
+    ///
+    /// `m_μ = Re⟨z, ξ_μ⟩/D`; `w = softmax(β·m)`; `z̃ = Σ w_μ ξ_μ`; projeta no
+    /// círculo (mantém `z_k` se `|z̃_k| < 1e-12`). Para em `‖Δz‖∞ < 1e-6` ou
+    /// em [`SHOP_MAX_ITERS`].
+    pub fn recall(&self, cue: &[f32; SHOP_DIM]) -> SHopRecall {
+        let mut zr = [0.0f32; SHOP_DIM];
+        let mut zi = [0.0f32; SHOP_DIM];
+        for j in 0..SHOP_DIM {
+            zr[j] = cue[j].cos();
+            zi[j] = cue[j].sin();
+        }
+        let mut m = [0.0f32; SHOP_MAX_K];
+        let mut w = [0.0f32; SHOP_MAX_K];
+        let mut prev = usize::MAX;
+        let mut prev2 = usize::MAX;
+        let mut cyclic = false;
+        let mut converged = false;
+        let mut iters = 0usize;
+        let mut cue_best_m = f32::NEG_INFINITY;
+        let mut cue_second_m = f32::NEG_INFINITY;
+
+        for it in 0..SHOP_MAX_ITERS {
+            iters = it + 1;
+            // Alinhamento normalizado de fase.
+            for mu in 0..self.k {
+                let mut acc = 0.0f32;
+                for j in 0..SHOP_DIM {
+                    acc += zr[j] * self.pre[mu][j] + zi[j] * self.pim[mu][j];
+                }
+                m[mu] = acc / SHOP_DIM as f32;
+            }
+            if it == 0 {
+                for value in m[..self.k].iter().copied() {
+                    if value > cue_best_m {
+                        cue_second_m = cue_best_m;
+                        cue_best_m = value;
+                    } else if value > cue_second_m {
+                        cue_second_m = value;
+                    }
+                }
+            }
+            // Softmax estável (subtrai o máximo).
+            let mx = m[..self.k]
+                .iter()
+                .copied()
+                .fold(f32::NEG_INFINITY, f32::max);
+            let mut sum = 0.0f32;
+            for mu in 0..self.k {
+                let e = (self.beta * (m[mu] - mx)).exp();
+                w[mu] = e;
+                sum += e;
+            }
+            let inv = 1.0 / sum.max(f32::MIN_POSITIVE);
+            for weight in w.iter_mut().take(self.k) {
+                *weight *= inv;
+            }
+            // Bundle ponderado.
+            let mut nr = [0.0f32; SHOP_DIM];
+            let mut ni = [0.0f32; SHOP_DIM];
+            for mu in 0..self.k {
+                let a = w[mu];
+                for j in 0..SHOP_DIM {
+                    nr[j] += a * self.pre[mu][j];
+                    ni[j] += a * self.pim[mu][j];
+                }
+            }
+            // Projeção no círculo + convergência.
+            let mut delta = 0.0f32;
+            for j in 0..SHOP_DIM {
+                let mag = (nr[j] * nr[j] + ni[j] * ni[j]).sqrt();
+                let (r, i) = if mag > 1e-12 {
+                    (nr[j] / mag, ni[j] / mag)
+                } else {
+                    (zr[j], zi[j])
+                };
+                delta = delta.max((r - zr[j]).abs()).max((i - zi[j]).abs());
+                zr[j] = r;
+                zi[j] = i;
+            }
+            // Ciclo-limite de período 2 no vencedor discreto.
+            let best = (0..self.k)
+                .max_by(|a, b| m[*a].total_cmp(&m[*b]))
+                .unwrap_or(0);
+            if it >= 2 && best == prev2 && best != prev {
+                cyclic = true;
+            }
+            prev2 = prev;
+            prev = best;
+            if delta < SHOP_EPS {
+                converged = true;
+                break;
+            }
+        }
+
+        // Readout final.
+        let mut best = 0usize;
+        let mut best_m = f32::NEG_INFINITY;
+        for mu in 0..self.k {
+            let mut acc = 0.0f32;
+            for j in 0..SHOP_DIM {
+                acc += zr[j] * self.pre[mu][j] + zi[j] * self.pim[mu][j];
+            }
+            let m = acc / SHOP_DIM as f32;
+            if m > best_m {
+                best_m = m;
+                best = mu;
+            }
+        }
+        SHopRecall {
+            best,
+            best_m,
+            cue_best_m,
+            cue_margin: (cue_best_m - cue_second_m).max(0.0),
+            iters,
+            converged: converged && !cyclic,
+            cyclic,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -184,8 +405,20 @@ mod tests {
         let a = run(M5Config::default(), true).expect("a");
         let b = run(M5Config::default(), true).expect("b");
         assert_eq!(
-            (a.patterns, a.dim, a.recalled, a.honeycomb_capacity, a.honeycomb_basin),
-            (b.patterns, b.dim, b.recalled, b.honeycomb_capacity, b.honeycomb_basin)
+            (
+                a.patterns,
+                a.dim,
+                a.recalled,
+                a.honeycomb_capacity,
+                a.honeycomb_basin
+            ),
+            (
+                b.patterns,
+                b.dim,
+                b.recalled,
+                b.honeycomb_capacity,
+                b.honeycomb_basin
+            )
         );
         assert!((a.mean_angular_err - b.mean_angular_err).abs() < 1e-6);
     }

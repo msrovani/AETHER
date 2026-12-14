@@ -44,8 +44,10 @@ use aether_engine::core::sindy_jit::SindyJit;
 use aether_engine::platform::cadence::{CadenceStats, HybridCadence};
 use aether_engine::platform::host_transducer::{HostTransducer, WAVE_CHANNELS};
 use aether_engine::platform::lan;
+use aether_engine::platform::stage_profile::{
+    StageProfiler, STAGE_INFERENCE, STAGE_KOOPMAN, STAGE_PUBLISH, STAGE_RG, STAGE_SPSC,
+};
 use aether_engine::platform::state_bridge::{FrameV2Bridge, GovernorState, S0Bridge, StateBridge};
-
 /// Período nominal do ciclo (s).
 const PERIOD: Duration = Duration::from_millis(10);
 /// Ciclos descartados da estatística (JIT, cache frio, alocação do processo).
@@ -258,14 +260,17 @@ fn run() -> Result<(), String> {
     let mut cadence = HybridCadence::new();
     let mut work_samples: Vec<u32> = Vec::with_capacity(MAX_SAMPLES);
     let mut period_samples: Vec<u32> = Vec::with_capacity(MAX_SAMPLES);
+    let mut profiler = StageProfiler::new(MAX_SAMPLES);
 
     loop {
         let cycle_start = Instant::now();
         let next_tick = cycle_start + PERIOD;
+        profiler.restart();
 
         // 1. Sensores reais (zero alocação).
         transducer.sample_wave_into(&mut wave).map_err(err)?;
         let sample = transducer.sample();
+        profiler.mark(STAGE_SPSC);
 
         // 2. Estado latente: onda + jitter + carga + cadência + identidade.
         z[0] = sample.wave[0].tanh();
@@ -285,14 +290,17 @@ fn run() -> Result<(), String> {
         if out.violated {
             violations += 1;
         }
+        profiler.mark(STAGE_INFERENCE);
 
         // 4. Koopman on-line (aprende o par z_t → z_{t+1}).
         koopman.observe_state(&z, &out.z_next).map_err(err)?;
         let _ = koopman.predict_steps(&out.z_next, 1, &mut pred);
+        profiler.mark(STAGE_KOOPMAN);
 
         // 5. Inferência ativa: energia livre esperada da política escolhida.
         inference.observe(out.policy.min(2), out.v);
         let free_energy = inference.expected_free_energy(out.policy.min(2));
+        profiler.mark(STAGE_INFERENCE);
 
         // 6. Kuramoto LAN (multicast 239.255.42.99:7777).
         let (lan_order, peers, lan_phase) = match node.as_mut() {
@@ -316,6 +324,7 @@ fn run() -> Result<(), String> {
             eprintln!("[governor] RG indisponivel: {e}");
         }
         let rg_order = hierarchy.macro_order().clamp(0.0, 1.0);
+        profiler.mark(STAGE_RG);
 
         // 8. Coerência: local (RG) + LAN quando há peers.
         let coherence = if peers > 0 {
@@ -363,6 +372,8 @@ fn run() -> Result<(), String> {
         s0_bridge.maybe_write(&s0).map_err(err)?;
         // Um único rename publica S0 e estado da MESMA iteração (B-07).
         frame_v2.write_now(&s0, &state).map_err(err)?;
+        profiler.mark(STAGE_PUBLISH);
+        profiler.frame_done();
         cycles += 1;
 
         // 9. Telemetria viva (a cada 500 ms).
@@ -431,6 +442,13 @@ fn run() -> Result<(), String> {
         cadence.stats(),
         cli.metrology.as_deref(),
     )?;
+    // UG-01: breakdown por estágio (independe de --quiet).
+    let profile_path = std::env::var("AETHER_GOVERNOR_PROFILE")
+        .unwrap_or_else(|_| "target/governor_stage_profile.json".into());
+    if let Some(parent) = std::path::Path::new(&profile_path).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::write(&profile_path, profiler.json(&period_samples, violations)).map_err(err)?;
     Ok(())
 }
 

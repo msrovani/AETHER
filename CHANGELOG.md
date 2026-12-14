@@ -177,6 +177,54 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.7.0] - 2026-12-13
+
+### Adicionado
+
+- **G-LAW sob demanda** (`src/agent/law_distill.rs`): `fit_law` (SINDy + erro
+  held-out) → `LawCandidate` → `Accepted` (claim `<= 120`), `Duplicate` (nunca
+  sobrescreve) ou `Contradicts` (HITL quando a lei existente é `>= 200`). Gate
+  `g_law_distill_gate` 4/4.
+- **M5 de alta ordem S-Hop** (`SHopMemory` em `src/quasi_qi/m5_dense.rs`):
+  `D=160`, `K<=32`, buffers fixos, `0` alocações no recall, detecção de
+  ciclo-limite de período 2. Gate `m5_high_order_gate`: `recall@1 = 1,0` em
+  `K=12/16/24/32` e sob 25% de ruído; `p50 14,3 us / p99 30,4 us`.
+- **Borda semântica calibrada** (`src/quasi_qi/semantic_edge.rs`): ZCA completo
+  fundido com projeção Rademacher, calibração Platt/ECE/Brier. Gate
+  `e1_e3_curriculum_gate`: E2/E3 **GO** (currículo de 50 tarefas, candidatos
+  `42,5 -> 5,8`, redução 86,4%, `unsound = 0`); E1 **NO-GO** (ZCA não superou o
+  escore cru; ECE 0,2045).
+- **Escalada vertical RG + G-ISO/G-MORPH** (`src/agent/vertical.rs`): guarda de
+  resíduo (`0,04`), transferência por assinatura macro e registro de 16
+  especialistas com Fast-J em 1 passo. Gate `g_iso_morph_vertical_gate` **GO**.
+- **Plataforma S0 mmap + SPSC + UG-01** (`src/platform/s0_mmap.rs`,
+  `transducer_pump.rs`, `stage_profile.rs`): view zero-copy de 80 B, anel SPSC de
+  sensores alinhado a 64 B e perfil por estágio do governador. Gate
+  `s0_mmap_spsc_gate` **GO**; UG-01 mediu `publish` = 84% do trabalho
+  (3,6 ms p50), não a física.
+
+### Mudado
+
+- Autoridade de texto de memória capada em `120`; `Transplant` só chega a `128`
+  com duas cadeias independentes; escopo do token em `Task::Memory`; `G-ABD`
+  ligado no `/agent` com orçamento por `AbdSession`; `evidence_chains` honrado no
+  `/decision`; postura cacheada por tick; solver com workspace reutilizado e
+  `c0` explícito; merge de coerência incremental.
+- `SolverExpert`/`ThermodynamicIsingSolver`: `reset_default` entre requests e
+  fuga limitada a `N/4`.
+
+### Corrigido
+
+- `try_probe` por CAS (recusa não consome orçamento); `selected` do router com
+  poda amortizada; `TransplantExpert::learn` valida `(subject, relation)`.
+- 15 alvos de teste (87 testes) e 579 testes de lib verdes; `fmt`/`clippy` sem
+  novos avisos nos arquivos alterados.
+
+### Notas
+
+- Abertos: `UB-08` bloqueado (sem crate Ed25519/openssl e zero dependências
+  novas); contenção com SGDB real; `p99.9` do governador sob carga.
+
 ## [0.6.20] - 2026-12-08 (harness fase 1: família real)
 
 ### Adicionado

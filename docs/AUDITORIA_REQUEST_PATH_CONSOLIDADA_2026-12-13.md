@@ -1122,5 +1122,260 @@ porque o valor é explícito do chamador.
 | UC-05 | PARCIAL | PARCIAL (inalterado) |
 | UB-08 | BLOQUEADO | BLOQUEADO (inalterado) |
 
+---
+
+# 26. 2ª prioridade: M5 de alta ordem (DenseAM / S-Hop, D=160)
+
+**Contrato:** `SHopMemory` em `src/quasi_qi/m5_dense.rs` (T2, feature `agent`).
+Guarda até 32 padrões como fasores pré-computados (`re`, `im`) em arrays fixos e
+executa o recall com arrays de pilha:
+
+$$
+m_\mu = \frac{1}{D}\sum_k \operatorname{Re}(z_k \overline{\xi^{(\mu)}_k}),\quad
+w = \operatorname{softmax}(\beta m),\quad
+\tilde z = \sum_\mu w_\mu \xi^{(\mu)},\quad
+z \leftarrow \tilde z / |\tilde z|
+$$
+
+com subtração do máximo antes do `exp` (sem overflow), projeção no círculo
+(mantém `z` se `|z̃| < 1e-12`), parada em `‖Δz‖∞ < 1e-6` ou 10 iterações e
+detecção de ciclo-limite de período 2.
+
+**Gate:** `tests/m5_high_order_gate.rs` (20 sementes por ponto, `β = 32`).
+
+| Medida | Resultado |
+|---|---|
+| Capacidade `K=12` | recall@1 **1,0000** · 1 iteração · sem ciclo |
+| Capacidade `K=16` | recall@1 **1,0000** · 1 iteração · sem ciclo |
+| Capacidade `K=24` | recall@1 **1,0000** · 1 iteração · sem ciclo |
+| Capacidade `K=32` | recall@1 **1,0000** · 1 iteração · sem ciclo |
+| Ruído uniforme `±π/4` (`K=24`) | recall@1 **1,0000** · 2 iterações · sem ciclo |
+| Corrupção total de 25% dos slots (`K=24`) | recall@1 **1,0000** · 2 iterações · sem ciclo |
+| Alocações no recall | **0** |
+| Latência (`K=24`, 2.000 amostras) | p50 **14,3 µs** · p99 **30,4 µs** (< 50 µs) |
+| Veredito | **GO** |
+
+O teto de 4-8 padrões da memória de fase de 2 corpos é rompido com margem: 32
+padrões aleatórios em `D=160` são recuperados com 100% de acerto no primeiro
+candidato, e a mesma taxa se mantém sob 25% de ruído. O artefato está em
+`target/m5_high_order_gate.json`.
+
+**Ressalvas honestas:**
+- O p99 é sensível a preempção do SO: com 200 amostras uma execução marcou
+  83,8 µs; com 2.000 amostras (cauda mais estável) ficou em 30,4 µs. O p50 é o
+  número robusto; o alvo de p99 foi mantido, não afrouxado.
+- Os padrões são fasores aleatórios, não conceitos semânticos; isto mede
+  **capacidade associativa**, não qualidade de representação.
+- `dense_recall` já existia e já escalava; o ganho deste experimento é a
+  implementação com buffers fixos (0 alloc), a telemetria de iterações/ciclos e
+  os critérios de ruído e latência falsificáveis.
+
+**Validação:** `m5_high_order_gate` 1/1 · `alloc_invariants` 6/6 ·
+`--lib` 550/550 (default) e 574/574 (api) · `fmt` limpo nos arquivos novos ·
+`clippy` sem avisos nos arquivos novos. **Sem commit** (decisão explícita desta
+prioridade).
+
+---
+
+# 27. 3ª prioridade: borda semântica calibrada e currículo E1-E3
+
+**Contrato:** `src/quasi_qi/semantic_edge.rs` (T2, feature `agent`):
+
+- `SemanticEdge::fit(corpus, supports, seed)` — ZCA completo (`Zca::fit`,
+  regularização `1e-2`), projeção Rademacher esparsa (32 toques) **fundida
+  offline** em `P = projeção ∘ ZCA` (`320 × 1024` `f32`) + viés da média. A
+  consulta é um único produto matriz-vetor com `dot16`; nada de materializar o
+  vetor branqueado.
+- `project_raw_into` (320 dims, preserva magnitude), `project_into` (ponte para
+  as 160 fases consumidas por `SHopMemory`) e `recall` (cosseno no espaço
+  projetado → `SemanticRecall { best, score, margin }`), **zero alocação**.
+- `Calibration` (ECE/Brier em 10 bins) e `Platt` (calibração logística
+  determinística).
+
+**Gate:** `tests/e1_e3_curriculum_gate.rs`. Embeddings **sintéticas** de 1024
+dimensões (16 conceitos, mistura esparsa + anisotropia): o modelo BGE-M3 real
+não está disponível offline. O currículo usa `law_distill::fit_law` real.
+
+| Medida | Resultado |
+|---|---|
+| **E1** ZCA — ECE / Brier | **0,2045** / 0,0607 |
+| **E1** ZCA — OOD rejeitado / `false_act` / suporte | 0,9667 / **2** / 0,9833 |
+| **E1** comparador cru — ECE / OOD rejeitado | 0,0655 / 1,0000 |
+| **E2** tarefas resolvidas / `unsound` / contradições | **50/50** / **0** / 0 |
+| **E3** candidatos Q1 → Q5 (controle) | 42,5 → **5,8** (42,5 → 42,5) |
+| **E3** redução | **86,353%** (≥ 30%) |
+| Latência projeção + lookup | p50 **14,2 µs** · p99 64,4 µs |
+| Veredito | **E1 NO-GO** · **E2/E3 GO** |
+
+**Interpretação honesta:** o currículo funciona — leis aceitas por held-out +
+MDL reduzem a busca em 86,4% sem nenhuma poda da resposta certa. Mas o ZCA
+**não** superou o escore cru neste banco (ECE 0,2045 vs 0,0655; cosseno
+branqueado 0,39 vs cru 0,66), e a calibração não chegou a ECE ≤ 0,05. Isso é
+consistente com a medição real de BGE-M3 já registrada na memória (AUC cru
+0,6892 vs ZCA 0,6866): ZCA não é o divisor de águas prometido. A leitura por
+fase pura perde magnitude; o cosseno do vetor projetado é melhor, mas ainda
+sobrepõe as classes. O gate **afirma o NO-GO medido**: se alguém melhorar a
+calibração/ZCA, ele falha e força a revisão.
+
+**Validação:** `e1_e3_curriculum_gate` 1/1 (com NO-GO registrado) ·
+`m5_high_order_gate` 1/1 · `g_law_distill_gate` 4/4 · `alloc_invariants` 6/6 ·
+`--lib` 552/552 (default) · `fmt`/`clippy` limpos nos arquivos novos.
+**Sem commit** (contrato desta prioridade).
+
+---
+
+# 28. 4ª prioridade: escalada vertical RG + G-ISO + G-MORPH/Fast-J
+
+**Contrato:** `src/agent/vertical.rs` (T2, feature `agent`), reusando o que já
+existe (`RenormalizationHierarchy::macro_signature`, `iso_transfer`,
+`MorphogeneticField::new_basin_count`/`set_fast_g`, `ComplexPhaseMemory::imprint`):
+
+- `compression_residual(&hierarchy) -> (r1, r2)` — `r1` é a perda de coerência
+  média nos blocos de 4 micro (`64 → 16`); `r2` o mesmo nos blocos de 4 meso
+  (`16 → 4`), com as fases meso reconstruídas como no `forward`.
+- `ascend_guarded(micro, coupling)` — sobe a hierarquia e **aborta** no primeiro
+  degrau com resíduo `> 0,04`; `Aborted` é `Abstain`, nunca `Act`.
+- `law_phase_vector(terms)` — codifica só a **estrutura** ativa da lei (índices),
+  não os coeficientes: mesma estrutura em outro domínio ⇒ mesmo vetor.
+- `transfer_law(...)` — delega ao `iso_transfer::transfer` (assinatura macro
+  invariante de domínio, teto 120).
+- `SpecialistRegistry` — até 16 padrões de fase (`imprint` na
+  `ComplexPhaseMemory`), ganho Fast-J em uma passada: o especialista ativo
+  governa 4 unidades com `1,5`; os demais ficam em `0,5`; sem ativo, identidade.
+
+**Gate:** `tests/g_iso_morph_vertical_gate.rs`.
+
+| Medida | Resultado |
+|---|---|
+| G-ISO zero-shot (lei do domínio A → B isomórfico) | **transplantado**, autoridade `≤ 120` |
+| Violações da lei transferida no domínio B | **0** |
+| Guarda de sobre-abstração | **abortou em `16 → 4`** (`r1 = 0`, `r2 = 1`) |
+| `false_act` | **0** |
+| Eventos de bacia (`G-MORPH`, 80 ciclos × 2 regimes) | **160** (80 + 80) |
+| Densidade após os regimes | 1,0 / 1,0 (≥ piso 0,15) |
+| Especialistas cristalizados | **2** (registro de 16) |
+| Troca Fast-J | **1 passo**, `0` alocações |
+| Veredito | **GO** |
+
+**Notas honestas:** `basins_detected = 160` conta *eventos* de bacia (um por
+ciclo em que surpresa e densidade cruzam o limiar), não 160 bacias distintas; o
+registro cristalizou **2** padrões distintos, um por regime. A troca Fast-J
+muda o vetor de ganho em um passo e o campo evolui com ele sem erro. A
+transferência G-ISO é estrutural: o domínio B compartilha a mesma lei dinâmica
+com condições iniciais e identificadores diferentes; a validação é a explicação
+local de cada transição, não uma promessa de generalização além disso.
+
+**Validação:** `g_iso_morph_vertical_gate` 1/1 · `e1_e3_curriculum_gate` 1/1 ·
+`m5_high_order_gate` 1/1 · `g_law_distill_gate` 4/4 · `alloc_invariants` 6/6 ·
+`--lib` **554/554** (default) · `fmt`/`clippy` limpos nos arquivos novos.
+Artefato: `target/g_iso_morph_vertical_gate.json`. **Sem commit** (contrato
+desta prioridade).
+
+---
+
+# 29. 5ª prioridade: S0 por mmap, SPSC de sensores e UG-01
+
+**Contratos novos (todos `T2`, nenhum no laço matemático do `T0`):**
+
+- `src/platform/s0_mmap.rs` — `MappedS0`: view **somente leitura** do frame de
+  80 B via `CreateFileMappingW`/`MapViewOfFile` (kernel32), com `unsafe`
+  confinado ao módulo e invariantes de tamanho/alinhamento. A validação continua
+  sendo `S0Snapshot::decode` (magic + CRC) e `reconcile` (divergência tipada,
+  nunca LWW). Em sistemas não-Windows, fallback documentado por leitura de
+  arquivo.
+- `src/platform/transducer_pump.rs` — `SensorFrame` `#[repr(align(64))]` +
+  `Copy`, produtor dedicado amostrando `HostTransducer` e empurrando por
+  `SpscRingBuffer<_, 64>`; `TransducerSink::drain` consome sem alocar.
+  Afinidade de E-core só com a feature `affinity` (no-op sem ela).
+- `src/platform/stage_profile.rs` — `StageProfiler` com 5 estágios
+  (`spsc`, `rg`, `koopman_sindy`, `active_inference`, `publish`), buffers
+  pré-alocados, p50/p99/p99.9 e JSON.
+- `aether-governor` instrumentado nos mesmos 5 estágios; grava
+  `target/governor_stage_profile.json` (override por
+  `AETHER_GOVERNOR_PROFILE`).
+
+**Gate:** `tests/s0_mmap_spsc_gate.rs`.
+
+| Medida | Resultado |
+|---|---|
+| Round-trip mmap bit-a-bit + campos | **ok** |
+| Mesmo tick, conteúdo diferente | `SameTickDifferentDigest` (sem LWW) |
+| Tick anterior | `OlderTick` |
+| Leituras concorrentes aceitas / rejeitadas | 11 / 0 |
+| Leituras aceitas que não re-codificam | **0** |
+| Frames SPSC drenados | 52 |
+| Alocações no consumidor SPSC | **0** |
+| `cbf_violations` | **0** |
+| Veredito do gate | **GO** |
+
+**Perfil `UG-01` (30 s, 2.753 quadros; `target/governor_stage_profile.json`):**
+
+| Estágio | p50 | p99 | p99.9 |
+|---|---:|---:|---:|
+| `publish` | **3.610 µs** | 15.317 | 24.910 |
+| `spsc` (sensores) | 436 µs | 2.577 | 6.064 |
+| `rg` | 234 µs | 2.201 | 3.684 |
+| `koopman_sindy` | 4 µs | 12 | 212 |
+| `active_inference` | 1 µs | 5 | 8 |
+| **Soma (p50)** | **4.285 µs** | | |
+
+`period_us` p50 = 10.000 µs, p99.9 = **28.352 µs** nesta execução (alvo
+16.667 µs): **84 quadros acima do alvo** sob carga. A execução ociosa anterior
+tinha p99.9 = 10.143 µs com 0 quadros acima do alvo; o alvo é sensível à carga do
+SO, não é garantido.
+
+**Achado principal (`UG-01` fazendo seu trabalho):** o `work_us` antigo (678 µs
+p50 nesta execução, 549 µs na execução ociosa) é medido **antes** da publicação
+(`cycle_us` na linha 327, antes das escritas de 338-365). A soma dos estágios
+não-publicação é ~675 µs, igual ao `work_us`; o trabalho real por quadro é
+~4,3 ms, dos quais **84% são `fsync` + `rename` da publicação**. O governador é
+limitado por I/O durável, não pela física. Próximo passo óbvio: publicar em
+buffer compartilhado (ou `fsync` amortizado) em vez de `fsync`+`rename` por
+quadro.
+
+**Limitação do Windows medida:** uma view mapeada **impede** escrita/rename do
+arquivo alvo (`ERROR_USER_MAPPED_FILE`, 1224). Por isso o padrão correto é
+publicar por `tmp+rename` e mapear em janelas curtas (o gate faz isso); um
+mapeamento persistente com escrita in-place não é viável no Windows.
+
+**Validação:** `s0_mmap_spsc_gate` 1/1 · `g_iso_morph_vertical_gate` 1/1 ·
+`m5_high_order_gate` 1/1 · `g_law_distill_gate` 4/4 · `alloc_invariants` 6/6 ·
+`--lib` **555/555** (default) e **579/579** (`--features api`) ·
+`fmt`/`clippy` limpos nos arquivos novos. O `e1_e3_curriculum_gate` não foi
+reexecutado após esta prioridade (código não tocado); a última execução foi 1/1.
+`claims_gate`/`cycle_gate` seguem com as falhas pré-existentes do baseline.
+**Sem commit** (contrato desta prioridade).
+
+---
+
+# 30. Lições das cinco prioridades (0.7.0)
+
+1. **Cache reutilizado exige reset explícito.** Reusar o solver sem
+   `reset_default` transformou o estado do request anterior em warm start
+   invisível: o mesmo input deixou de dar o mesmo output. Todo cache precisa de
+   um teste de repetição.
+2. **Medir antes de promover.** O ZCA completo não superou o escore cru neste
+   banco (ECE 0,2045 vs 0,0655) — e a medição real de BGE-M3 já registrada na
+   memória apontava na mesma direção (AUC cru 0,6892 vs ZCA 0,6866). A hipótese
+   "ZCA é o divisor de águas" não se sustentou.
+3. **Fase pura perde magnitude.** Converter a projeção em fasores unitários antes
+   de comparar derrubou a separação; o cosseno no vetor projetado preserva o
+   sinal. A ponte para `SHopMemory` fica como caminho separado.
+4. **Capacidade associativa não é representação semântica.** O S-Hop recupera 32
+   padrões aleatórios com 100% de acerto, mas isso mede memória, não significado.
+5. **`UG-01` antes de otimizar:** o `work_us` antigo parava antes da publicação;
+   o trabalho real é ~4,3 ms, 84% em `fsync`+`rename`. O gargalo era I/O, não a
+   física.
+6. **mmap no Windows não convive com escrita no alvo** (`ERROR_USER_MAPPED_FILE`
+   1224): o desenho obrigatório é `tmp+rename` + janela de leitura curta.
+7. **`p99.9` é sensível à carga.** O mesmo governador fez 10.143 µs ocioso e
+   28.352 µs sob carga; reportar as duas condições, nunca só a boa.
+8. **Cadeia declarada no corpo só rebaixa.** `evidence_chains` evita a queda
+   128→120, mas não é prova de independência: a única cadeia server-side é o
+   certificado S0.
+9. **Gate verde absoluto não existe nesta árvore.** `fmt`, `clippy`,
+   `claims_gate` e `cycle_gate` têm falhas pré-existentes; o critério é delta zero
+   contra o baseline, com a lista de falhas registrada.
+
 
 
