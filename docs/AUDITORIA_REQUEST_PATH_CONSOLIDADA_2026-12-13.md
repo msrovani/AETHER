@@ -1377,5 +1377,105 @@ reexecutado após esta prioridade (código não tocado); a última execução fo
    `claims_gate` e `cycle_gate` têm falhas pré-existentes; o critério é delta zero
    contra o baseline, com a lista de falhas registrada.
 
+---
+
+# 31. Iteração pós-0.7.0: I/O durável amortizado (UG-01) e UB-08
+
+## 31.1 Publicação com `fsync` amortizado (APLICADO)
+
+`FrameV2Bridge::write_now_with(s0, state, durable)` mantém o `rename` atômico
+**por quadro** (o leitor externo nunca vê quadro parcial) e amortiza apenas o
+`fsync`: durável a cada `PUBLISH_SYNC_EVERY = 25` quadros (250 ms a 100 Hz),
+via `state_bridge::sync_due(cycle, every)`. Os arquivos de 80 B (`S0Snapshot`) e
+32 B (`GovernorState`) continuam duráveis pelos próprios bridges (250 ms). O
+frame v2 é propriocepção efêmera: em crash ele é recalculado de S0 + estado.
+
+| Estágio (30 s) | Antes p50 | Depois p50 | Δ |
+|---|---:|---:|---:|
+| `publish` | 3.610 µs | **654 µs** | **−81,9%** |
+| `publish` (média) | 4.318 µs | 995 µs | −77,0% |
+| `spsc` | 436 µs | 428 µs | ruído |
+| `rg` | 234 µs | 138 µs | melhor |
+| `koopman_sindy` | 4 µs | 1 µs | ruído |
+| `active_inference` | 1 µs | 0 µs | ruído |
+| **Soma p50** | **4.285 µs** | **1.221 µs** | **−71,5%** |
+
+`period_us` p99.9 = **10.123 µs** nesta execução (alvo 16.667), 0 quadros acima
+do alvo; a execução anterior sob carga havia falhado (28.352 µs), confirmando
+que o p99.9 depende da carga do SO.
+
+O `rename` remanescente (~654 µs p50) é o próximo alvo: memória partilhada ou
+publicação só quando o consumidor pede. O contrato de arquivo externo não mudou.
+
+## 31.2 UB-08 (BLOQUEADO por decisão de dependência)
+
+Não há crate Ed25519 (`ed25519-dalek`/`ring`) no `Cargo.lock` **nem no cache local
+do registro** (`~/.cargo/registry`), e `openssl` não existe no PATH desta máquina.
+Assinar `receipt_v2` in-process sem dependência nova é impossível. Opções:
+
+1. aprovar `ed25519-dalek` (dependência nova; exige rede e revisão);
+2. manter o assinador externo (`openssl`) quando disponível;
+3. trocar o esquema do recibo v2 por HMAC-SHA256 (já in-process), com mudança
+   versionada de contrato e decisão HITL.
+
+Nenhuma foi aplicada sem decisão humana.
+
+## 31.3 Contenção SGDB e p99.9 (já medidos)
+
+- Contenção: `api_agent_memoria_lenta_nao_bloqueia_fact` prova `Fact < 200 ms`
+  com memória mock de 300 ms (UB-01).
+- p99.9 do governador: 10.123-10.154 µs ocioso (passa) e 28.352 µs sob carga
+  (falha). O alvo é sensível à carga; não é garantido.
+
+**Validação:** `--lib state_bridge` 6/6 (inclui `fsync_amortizado_conta_um_em_cada_k`)
+· `s0_mmap_spsc_gate` 1/1. `fmt`/`clippy` sem avisos novos nos trechos alterados.
+**Sem commit** nesta iteração.
+
+## 31.4 Publicação adaptativa no `FrameV2Bridge` (APLICADO)
+
+`publish_interval()` devolve `1` em `tmpfs` (`/dev/shm`) e `5` em disco
+persistente. `write_adaptive(s0, state, violations, durable)` publica:
+sempre em transição de `(flow_regime, niche_role, flags, contradictions,
+state.niche_role, violations > 0)`, senão a cada `interval` quadros. O
+`rename` atômico continua por publicação; o leitor nunca vê quadro parcial.
+
+| `publish` (30 s, NTFS) | p50 | p99 | p99.9 | média |
+|---|---:|---:|---:|---:|
+| Original (fsync por quadro) | 3.610 µs | 15.317 | 24.910 | 4.318 |
+| `fsync` amortizado (25) | 654 µs | 5.574 | 7.887 | 995 |
+| **+ publicação adaptativa (5)** | **1 µs** | 4.927 | 6.614 | 401 |
+
+Soma dos estágios p50: **4.285 → 1.221 → 555 µs** (−87,1% no total).
+`period_us` p99.9 = **10.117 µs**, 0 quadros acima do alvo, 0 violações CBF.
+
+O `p50` de 1 µs significa que 4 de 5 quadros não tocam o arquivo; o `p99` de
+~4,9 ms é o quadro que publica (rename + fsync periódico). O arquivo fica no
+máximo 50 ms defasado, dentro de `max_age_s = 2.0` e da `CERT_WINDOW` de 16
+quadros (~250 ms). Em `tmpfs` o intervalo é 1 (todo quadro), sem regressão.
+
+**UB-08:** decisão registrada pela Opção 2 (manter o assinador `openssl`
+externo; contrato Ed25519 assimétrico intacto; custo só em chamadas humanas
+255). Nenhuma mudança de código; a ausência do binário no Windows fica
+documentada como limitação de host.
+
+**Validação atualizada:** `--lib` **557/557** · `s0_mmap_spsc_gate` 1/1 ·
+`fmt`/`clippy` sem avisos novos nos trechos alterados.
+**Sem commit** nesta iteração.
+
+## 31.5 Lições da rodada de I/O
+
+1. **Amortizar o `fsync` corta o custo dominante sem tocar a atomicidade de
+   leitura.** O `rename` por quadro é o contrato; a durabilidade é política.
+2. **Publicação adaptativa move o custo do p50 para o p99.** É obrigatório
+   reportar os dois e o intervalo de defasagem que o consumidor aceita
+   (aqui 50 ms << 2 s).
+3. **Heurística de backend explícita e conservadora:** `/dev/shm` é `tmpfs`;
+   em dúvida, publique mais (intervalo menor), nunca menos.
+4. **Decisão de dependência é humana.** `UB-08` manteve o contrato assimétrico
+   (verificador só com chave pública) ao custo de um spawn restrito ao caminho
+   255, em vez de reintroduzir segredo simétrico na borda.
+5. **O perfil por estágio paga-se na primeira execução:** sem `UG-01`, o
+   gargalo seria atribuído à física (549 µs) quando 84% era publicação.
+
 
 

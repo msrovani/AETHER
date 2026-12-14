@@ -177,6 +177,23 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.7.1] - 2026-12-13
+
+### Mudado
+
+- **Publicação do governador amortizada e adaptativa** (`FrameV2Bridge`):
+  `fsync` a cada 25 quadros e arquivo atômico publicado a cada 5 quadros em
+  disco persistente (todo quadro em `tmpfs`, imediato em transição de estado).
+  `publish` p50 **3.610 → 1 µs**; soma dos estágios p50 **4.285 → 555 µs**
+  (−87,1%); `period_us` p99.9 **10.117 µs**, 0 quadros acima do alvo.
+- **`UG-01`** instrumentado por estágio (`spsc`, `rg`, `koopman_sindy`,
+  `active_inference`, `publish`) com `target/governor_stage_profile.json`.
+
+### Notas
+
+- `UB-08` decidido pela Opção 2: o assinador `openssl` externo é mantido e o
+  contrato Ed25519 assimétrico fica intacto (custo só em chamadas humanas 255).
+
 ## [0.7.0] - 2026-12-13
 
 ### Adicionado

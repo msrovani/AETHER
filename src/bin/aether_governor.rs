@@ -54,6 +54,10 @@ const PERIOD: Duration = Duration::from_millis(10);
 const WARMUP_CYCLES: u64 = 1_000;
 /// Teto de amostras guardadas (60 000 × 2 × 4 B ≈ 480 KB, pré-alocado).
 const MAX_SAMPLES: usize = 60_000;
+
+/// `fsync` da publicação a cada K quadros (250 ms a 100 Hz). O `rename`
+/// atômico continua por quadro; só a durabilidade é amortizada.
+const PUBLISH_SYNC_EVERY: u64 = 25;
 /// Alvo de `p99.9` do período ponta a ponta (um quadro de 60 Hz).
 const TARGET_PERIOD_US: u32 = 16_667;
 /// Canais micro da hierarquia de renormalização.
@@ -241,6 +245,9 @@ fn run() -> Result<(), String> {
     // num único rename. v1 continua publicado para consumidores antigos.
     let mut frame_v2 = FrameV2Bridge::new().map_err(err)?;
     frame_v2.clean_stale_tmp();
+    // Publicação adaptativa: por quadro em tmpfs, a cada 50 ms (ou transição)
+    // em disco persistente. O contrato de leitura atômica não muda.
+    frame_v2.set_interval(aether_engine::platform::state_bridge::publish_interval());
 
     let mut wave = [0.0f32; WAVE_CHANNELS];
     let mut z = [0.0f32; LATENT_DIM];
@@ -371,7 +378,18 @@ fn run() -> Result<(), String> {
         };
         s0_bridge.maybe_write(&s0).map_err(err)?;
         // Um único rename publica S0 e estado da MESMA iteração (B-07).
-        frame_v2.write_now(&s0, &state).map_err(err)?;
+        // UG-01: fsync amortizado (a cada 250 ms) e publicação adaptativa:
+        // por quadro em tmpfs, a cada 50 ms (ou transição de regime/papel/
+        // contradição/violação) em disco persistente. O S0/estado de 80/32 B
+        // seguem duráveis pelos próprios bridges.
+        let _ = frame_v2
+            .write_adaptive(
+                &s0,
+                &state,
+                violations,
+                aether_engine::platform::state_bridge::sync_due(cycles, PUBLISH_SYNC_EVERY),
+            )
+            .map_err(err)?;
         profiler.mark(STAGE_PUBLISH);
         profiler.frame_done();
         cycles += 1;

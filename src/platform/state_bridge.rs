@@ -46,6 +46,39 @@ pub const STATE_CRC_SPAN: usize = 28;
 /// Intervalo de publicação.
 pub const STATE_INTERVAL: Duration = Duration::from_millis(250);
 
+/// `true` se o quadro `cycle` deve ser durável (`fsync`) na publicação
+/// amortizada. `every == 0` desliga a amortização (sempre durável).
+pub const fn sync_due(cycle: u64, every: u64) -> bool {
+    every == 0 || cycle % every == 0
+}
+
+/// `true` se este quadro deve ser publicado no arquivo atômico.
+///
+/// `changed` (regime/papel/contradição/violação) força publicação imediata;
+/// `interval == 0` publica todo quadro (tmpfs/RAM); em disco persistente o
+/// default é `5` quadros (50 ms a 100 Hz), compatível com consumidores de
+/// `max_age_s = 2.0` e com a janela de `CERT_WINDOW`.
+pub const fn adaptive_due(interval: u64, frames: u64, changed: bool) -> bool {
+    changed || interval == 0 || frames % interval == 0
+}
+
+/// Intervalo de publicação do frame v2 para o backend atual.
+///
+/// Em `tmpfs` (Linux, `/dev/shm`) o `rename` é barato: publica por quadro. Em
+/// disco persistente (Windows/NTFS ou diretório comum) publica a cada 5
+/// quadros; mudanças de estado continuam publicando na hora.
+pub fn publish_interval() -> u64 {
+    let dest = shared_frame_path();
+    #[cfg(unix)]
+    {
+        if dest.starts_with("/dev/shm") {
+            return 1;
+        }
+    }
+    let _ = dest;
+    5
+}
+
 /// CRC-32 IEEE (polinômio refletido `0xEDB8_8320`), sem tabela e sem alocação.
 pub fn crc32_ieee(data: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
@@ -457,6 +490,12 @@ pub struct FrameV2Bridge {
     tmp: PathBuf,
     buf: [u8; FRAME_V2_BYTES],
     enabled: bool,
+    /// Intervalo de publicação em quadros (0 = todo quadro).
+    interval: u64,
+    /// Quadros vistos desde a criação (só a política adaptativa usa).
+    frames: u64,
+    /// Última assinatura de estado publicada (força escrita na transição).
+    last_key: Option<(u8, u8, u16, u32, u8, bool)>,
 }
 
 impl FrameV2Bridge {
@@ -474,7 +513,15 @@ impl FrameV2Bridge {
             dest,
             buf: [0u8; FRAME_V2_BYTES],
             enabled,
+            interval: 0,
+            frames: 0,
+            last_key: None,
         })
+    }
+
+    /// Intervalo de publicação em quadros (`0` = todo quadro).
+    pub fn set_interval(&mut self, frames: u64) {
+        self.interval = frames;
     }
 
     pub fn enabled(&self) -> bool {
@@ -538,18 +585,69 @@ impl FrameV2Bridge {
     }
 
     pub fn write_now(&mut self, s0: &S0Snapshot, state: &GovernorState) -> Result<()> {
+        self.write_now_with(s0, state, true)
+    }
+
+    /// Grava o frame; `durable` controla o `fsync` do temporário.
+    ///
+    /// O `rename` continua por quadro (o leitor externo nunca vê quadro
+    /// parcial). `durable = false` troca durabilidade sob queda de energia por
+    /// latência: o frame v2 é propriocepção efêmera e o `S0Snapshot` de 80 B
+    /// continua durável no seu próprio arquivo (250 ms). Em crash, o consumidor
+    /// recalcula o v2 a partir do S0 + estado.
+    pub fn write_now_with(
+        &mut self,
+        s0: &S0Snapshot,
+        state: &GovernorState,
+        durable: bool,
+    ) -> Result<()> {
         if !self.enabled {
             return Ok(());
         }
         self.buf = Self::encode(s0, state);
-        // fsync do temporário antes do rename: quando `AETHER_S0_DIR` não é
-        // tmpfs, o rename sozinho não garante durabilidade em queda de energia.
         let mut handle = create_tmp(&self.tmp).map_err(AetherError::Io)?;
         handle.write_all(&self.buf).map_err(AetherError::Io)?;
-        handle.sync_all().map_err(AetherError::Io)?;
+        if durable {
+            handle.sync_all().map_err(AetherError::Io)?;
+        }
         drop(handle);
         fs::rename(&self.tmp, &self.dest).map_err(AetherError::Io)?;
         Ok(())
+    }
+
+    /// Publica de forma adaptativa: sempre em transição de estado, senão
+    /// respeitando `interval`. Devolve `true` se escreveu.
+    ///
+    /// A atomicidade de leitura é a mesma (`tmp` + `rename`); o que muda é a
+    /// frequência com que o arquivo é substituído. Consumidores que exigem
+    /// todo quadro devem usar `interval = 0` (tmpfs) ou ler o `S0Snapshot`.
+    pub fn write_adaptive(
+        &mut self,
+        s0: &S0Snapshot,
+        state: &GovernorState,
+        violations: u64,
+        durable: bool,
+    ) -> Result<bool> {
+        if !self.enabled {
+            return Ok(false);
+        }
+        let key = (
+            s0.flow_regime,
+            s0.niche_role,
+            s0.flags,
+            s0.contradictions,
+            state.niche_role,
+            violations > 0,
+        );
+        let changed = self.last_key != Some(key);
+        let due = adaptive_due(self.interval, self.frames, changed);
+        self.frames = self.frames.wrapping_add(1);
+        if !due {
+            return Ok(false);
+        }
+        self.last_key = Some(key);
+        self.write_now_with(s0, state, durable)?;
+        Ok(true)
     }
 
     pub fn clean_stale_tmp(&self) {
@@ -578,6 +676,26 @@ mod tests {
     fn crc32_ieee_vetor_conhecido() {
         // "123456789" ⇒ 0xCBF43926 (vetor canônico do CRC-32/ISO-HDLC).
         assert_eq!(crc32_ieee(b"123456789"), 0xCBF4_3926);
+    }
+
+    #[test]
+    fn fsync_amortizado_conta_um_em_cada_k() {
+        let durables = (0..100u64).filter(|c| sync_due(*c, 25)).count();
+        assert_eq!(durables, 4, "100 quadros com fsync a cada 25 = 4");
+        assert!(sync_due(0, 0), "every=0 desliga a amortizacao");
+        assert!(!sync_due(1, 25));
+    }
+
+    #[test]
+    fn publicacao_adaptativa_respeita_intervalo_e_transicao() {
+        // Intervalo 5: publica nos quadros 0 e 5, não no 1..4.
+        assert!(adaptive_due(5, 0, false));
+        assert!(!adaptive_due(5, 1, false));
+        assert!(adaptive_due(5, 5, false));
+        // Transição força publicação imediata.
+        assert!(adaptive_due(5, 2, true));
+        // tmpfs (intervalo 0) publica sempre.
+        assert!(adaptive_due(0, 3, false));
     }
 
     #[test]
