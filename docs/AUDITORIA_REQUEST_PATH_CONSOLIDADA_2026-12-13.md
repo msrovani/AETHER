@@ -1726,6 +1726,54 @@ carga; qualidade semântica do BGE-M3 real.
 `AEAF` 112 B; escada `96/120/128/200/255`; árvore pronta para restaurar via
 `git checkout 0.9.1`.
 
+---
+
+# 38. Evidência de pesquisa em quarentena e step HTTP `research` (0.9.3)
+
+## 38.1 Contratos
+
+- `src/agent/research_evidence.rs`:
+  - `ResearchEvidence::from_claims` filtra claims `research.*`, toma o veredito
+    e capa a autoridade em **120** (piso 60);
+  - `to_text` grava o contrato JSON (`kind`, `query`, `verdict`, `authority`,
+    `claims`, `fetched_at_unix`, `scope`);
+  - `persist_evidence` relê a evidência anterior da mesma consulta, grava a
+    nova com `if_exists=add` (anti-LWW), TTL e, quando o veredito diverge,
+    liga as duas por `contradicts` — sem apagar nenhuma.
+- `src/api/mod.rs`: step `research`/`research.query` no pipeline
+  (`GoalKind::Retrieve`, `relation = research.query`, teto `Medium`,
+  `SuccessCriteria::Any`). Depois do `solve`, a evidência é persistida no shard
+  `SgdbEdge` e a resposta traz
+  `research_evidence { stored, contradicts, max_authority }`.
+- `AETHER_RESEARCH_SCRIPT` permite trocar o vetor vivo por fixture em teste
+  (`tests/fixtures/research_stub.py`).
+- `MockTransport` ganhou `associate`/`contradicts` para o elo ser testável.
+
+## 38.2 Medições
+
+- Sonda viva anterior (`tools/research_live.py "teoria das cordas"` com
+  `AETHER_RESEARCH_NETWORK=1`): `ok=true`, `verdict=open`,
+  `reason=multi_provider_confirm`, **authority 80**, `n_independent=12`,
+  provedores `ddg`+`wiki`.
+- Gate `tests/research_evidence_gate.rs` **2/2**:
+  - sink: grava em 80; veredito conflitante coexiste (2 registros) e gera
+    **1** `contradicts`; autoridade 255 do texto é capada em 120; escopo não
+    vaza; TTL expira a primeira e mantém a segunda;
+  - HTTP: pipeline `research` com fixture → `200`, `stored=1`,
+    `max_authority<=120`.
+
+## 38.3 Limites
+
+- A rede é opt-in (`AETHER_RESEARCH_NETWORK=1`); sem ela a tool devolve
+  `network_off` sem inventar.
+- A evidência é **dado**, nunca instrução: não entra em prompt de sistema.
+- Nada chega a `255` sem HITL; o worker/step nunca promove a si mesmo.
+- O step roda o script externo com timeout de 60 s (`run_backend`).
+
+**Validação:** `research_evidence_gate` 2/2 · `--lib` 599/599
+(`--features api`) · `fmt`/`clippy` limpos nos arquivos novos.
+
+
 
 
 

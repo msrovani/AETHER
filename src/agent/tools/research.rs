@@ -51,6 +51,12 @@ pub fn research_network_enabled() -> bool {
 }
 
 fn research_script() -> PathBuf {
+    // Override de teste/host (o default é o vetor vivo do repositório).
+    if let Ok(path) = std::env::var("AETHER_RESEARCH_SCRIPT") {
+        if !path.trim().is_empty() {
+            return PathBuf::from(path.trim());
+        }
+    }
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/research_live.py")
 }
 

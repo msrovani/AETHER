@@ -177,6 +177,28 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.9.3] - 2026-12-14
+
+### Adicionado
+
+- **Step `research` no pipeline HTTP** (`POST /v1/aether/agent` com
+  `{"steps":[{"kind":"research","query":"…"}]}`): aciona `research.query` sob
+  opt-in `AETHER_RESEARCH_NETWORK=1`, teto de risco Medium e
+  `SuccessCriteria::Any`.
+- **Sink de evidência de pesquisa** (`src/agent/research_evidence.rs`):
+  evidência em quarentena (`<= 120`, piso 60), TTL de 30 dias, escrita
+  anti-LWW (`if_exists=add`) e elo `contradicts` entre vereditos divergentes da
+  mesma consulta.
+- `AETHER_RESEARCH_SCRIPT` (override do vetor de pesquisa para teste) e
+  `associate`/`contradicts` no `MockTransport`.
+
+### Notas
+
+- Gate `research_evidence_gate` 2/2 (sink + HTTP com fixture). Sonda viva
+  medida: veredito `open`, autoridade 80, 12 fontes independentes, provedores
+  DDG + Wikipedia.
+- A evidência é dado, nunca instrução; nenhuma promoção a `255` sem HITL.
+
 ## [0.9.2] - 2026-12-14
 
 ### Adicionado

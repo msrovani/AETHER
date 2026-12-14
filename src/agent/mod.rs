@@ -62,6 +62,9 @@ pub mod hier_moe;
 pub mod hitl;
 pub mod hitl_queue;
 pub mod identity;
+/// JEPA donor + good-view protocol (research; feature `jepa_donor`).
+#[cfg(feature = "jepa_donor")]
+pub mod jepa;
 pub mod junction;
 pub mod language;
 pub mod law_distill;
@@ -87,6 +90,7 @@ pub mod policy;
 pub mod predict;
 pub mod provenance;
 pub mod registry;
+pub mod research_evidence;
 pub mod retraction;
 pub mod risk_policy;
 pub mod robot;

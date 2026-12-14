@@ -145,6 +145,8 @@ pub struct MockTransport {
     recalls: u64,
     commits: u64,
     checkpoints: u64,
+    /// Associações tipadas entre chaves (`contradicts`, `related`, …).
+    associations: Vec<(String, String, String)>,
 }
 
 impl Default for MockTransport {
@@ -167,6 +169,7 @@ impl MockTransport {
             recalls: 0,
             commits: 0,
             checkpoints: 0,
+            associations: Vec::new(),
         }
     }
 
@@ -598,6 +601,41 @@ impl MockTransport {
                 self.entries.retain(|e| e.storage_key != old);
                 self.texts.retain(|t| t.storage_key != old);
                 Ok(Json::obj([("status", Json::str("ok"))]))
+            }
+            "associate" => {
+                let a = args
+                    .get("a")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| SgdbError::Protocol("associate sem a".into()))?;
+                let b = args
+                    .get("b")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| SgdbError::Protocol("associate sem b".into()))?;
+                let kind = args
+                    .get("kind")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("related");
+                self.associations
+                    .push((a.to_string(), b.to_string(), kind.to_string()));
+                Ok(Json::obj([
+                    ("status", Json::str("ok")),
+                    ("kind", Json::str(kind)),
+                ]))
+            }
+            "contradicts" => {
+                let key = args
+                    .get("key")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| SgdbError::Protocol("contradicts sem key".into()))?;
+                let list: Vec<Json> = self
+                    .associations
+                    .iter()
+                    .filter(|(a, b, kind)| (a == key || b == key) && kind == "contradicts")
+                    .map(|(a, b, _)| {
+                        Json::obj([("a", Json::str(a.as_str())), ("b", Json::str(b.as_str()))])
+                    })
+                    .collect();
+                Ok(Json::obj([("contradicts", Json::Arr(list))]))
             }
             other => Err(SgdbError::Tool(format!("curate op desconhecida: {other}"))),
         }

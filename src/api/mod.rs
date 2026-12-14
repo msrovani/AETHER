@@ -47,6 +47,7 @@ use aether_decision::{Answer, DecisionMeta, DecisionPort, DecisionRequest, Decis
 use ndarray::{Array2, Array3};
 
 use crate::agent::degradation::DegradationLatch;
+use crate::agent::research_evidence::{persist_evidence, ResearchEvidence, EVIDENCE_TTL_MS};
 use crate::agent::{
     observed_claim, probe_action, Action, AetherAgent, AgentConfig, Budget, Claim, DecTomadaStatus,
     Goal, GoalKind, Risk, SgdbUndoBackend, SuccessCriteria, Task, ToolAgent, AUTHORITY_QUARANTINE,
@@ -2023,7 +2024,7 @@ fn agent_route(
     // `pipeline`/`steps` só desviam a rota quando são **array** (`null` num
     // corpo de tarefa única continua sendo tarefa única).
     match pipeline_requested(&doc) {
-        Ok(true) => return agent_pipeline_route(state, &doc, bound),
+        Ok(true) => return agent_pipeline_route(state, sgdb, &doc, bound),
         Ok(false) => {}
         Err(e) => return bad(&e),
     }
@@ -2257,7 +2258,12 @@ fn agent_route(
 /// `memory.write` funcione pela borda e o rollback do workflow seja real:
 /// `SgdbUndoBackend::new` nunca panica em erro de I/O, então a rota não tem
 /// caminho de falha por causa do arquivo.
-fn agent_pipeline_route(state: &Mutex<ApiState>, doc: &Json, bound: Option<u64>) -> Reply {
+fn agent_pipeline_route(
+    state: &Mutex<ApiState>,
+    sgdb: &Mutex<SgdbEdge>,
+    doc: &Json,
+    bound: Option<u64>,
+) -> Reply {
     let scope = if doc.get("scope").is_some() {
         let Some(scope) = scope_or_bound(doc.get("scope"), bound) else {
             return bad("scope ausente: use {organism,run,app}");
@@ -2278,6 +2284,32 @@ fn agent_pipeline_route(state: &Mutex<ApiState>, doc: &Json, bound: Option<u64>)
     let undo = Arc::clone(&lock_state(state).undo_backend);
     let mut agent = ToolAgent::new(&agent_pipeline_config(bound, scope)).with_undo_backend(undo);
     let outcome = agent.solve(&workflow);
+    // Evidência de pesquisa em quarentena: grava com TTL e anti-LWW no shard
+    // SGDB (fora de qualquer lock do agente). Autoridade nunca acima de 120.
+    let mut evidence_report = (0usize, 0usize, 0u8);
+    if let Some(evidence) = ResearchEvidence::from_claims(None, &outcome.claims) {
+        let scope_for_evidence = scope.unwrap_or_else(|| {
+            bound
+                .map(|o| ScopeId::new(o, 0, 0))
+                .unwrap_or_else(|| ScopeId::new(1, 0, 1))
+        });
+        let mut edge = lock_edge(sgdb);
+        if let Some(client) = edge.client.as_mut() {
+            match persist_evidence(
+                client,
+                scope_for_evidence,
+                &evidence,
+                Some(EVIDENCE_TTL_MS),
+                now_ms() / 1000,
+            ) {
+                Ok(report) => evidence_report = (report.stored, report.contradicts, report.max_authority),
+                Err(_) => {
+                    edge.had_error
+                        .store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+        }
+    }
     let answer = outcome
         .outcome
         .as_ref()
@@ -2293,6 +2325,14 @@ fn agent_pipeline_route(state: &Mutex<ApiState>, doc: &Json, bound: Option<u64>)
             ("rationale", Json::str(outcome.rationale.clone())),
             ("answer", answer),
             ("step_count", Json::num(outcome.steps.len() as f64)),
+            (
+                "research_evidence",
+                Json::obj([
+                    ("stored", Json::num(evidence_report.0 as f64)),
+                    ("contradicts", Json::num(evidence_report.1 as f64)),
+                    ("max_authority", Json::num(f64::from(evidence_report.2))),
+                ]),
+            ),
             ("trace", outcome.trace.to_json()),
         ]),
     )
@@ -2433,6 +2473,23 @@ fn pipeline_step_from_json(json: &Json) -> Result<Goal, String> {
             // `memory.write` é risco Medium: sem teto Medium a pré-condição
             // nunca passa e o passo não teria efeito para desfazer.
             goal.risk_ceiling = Risk::Medium;
+            goal
+        }
+        "research" | "research.query" => {
+            // Evidência externa (T-NET): a tool `research.query` exige
+            // `relation = research.query` e `query` não vazia.
+            let query = json
+                .get("query")
+                .and_then(|v| v.as_str())
+                .ok_or("research sem query")?;
+            let mut goal = Goal::fact("research", "query");
+            goal.kind = GoalKind::Retrieve;
+            goal.relation = Some("research.query".into());
+            goal.query = Some(query.to_string());
+            goal.risk_ceiling = Risk::Medium;
+            // Qualquer claim de pesquisa satisfaz o passo (o veredito pode ser
+            // `open`); a qualidade é da evidência, não do critério.
+            goal.success = SuccessCriteria::Any;
             goal
         }
         "sat" => {
