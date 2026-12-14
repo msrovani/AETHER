@@ -2092,8 +2092,29 @@ fn agent_route(
             scope,
             preloaded: None,
         }
+    } else if let Some(series) = doc.get("series").and_then(|v| v.as_arr()) {
+        // Série contínua (T-PRED): habilita o caminho de episódios do agente.
+        let values: Vec<f32> = series
+            .iter()
+            .map(|v| v.as_f64().map(|x| x as f32))
+            .collect::<Option<Vec<f32>>>()
+            .unwrap_or_default();
+        if values.len() < 8 || values.len() > 4096 {
+            return bad("series deve ter 8..=4096 amostras numericas");
+        }
+        let horizon = doc
+            .get("horizon")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(1)
+            .clamp(1, 5) as usize;
+        Task::Predict {
+            series: values,
+            horizon,
+        }
     } else {
-        return bad("use {subject,relation}, {clauses,n}, {n,j,h}, {query} ou {steps|pipeline}");
+        return bad(
+            "use {subject,relation}, {clauses,n}, {n,j,h}, {query}, {series,horizon} ou {steps|pipeline}",
+        );
     };
     // UB-01: a consulta ao SGDB acontece no shard próprio (SgdbEdge), FORA do
     // lock do agente. O especialista recebe os hits prontos.

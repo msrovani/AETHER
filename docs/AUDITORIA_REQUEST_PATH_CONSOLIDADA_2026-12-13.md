@@ -1523,5 +1523,69 @@ chama (`SleepCycle`) ainda não existe.
 **Validação:** `consolidation_worker_gate` 1/1 · `--lib` **582/582**
 (`--features api`) · `fmt`/`clippy` limpos nos arquivos novos. **Sem commit.**
 
+---
+
+# 33. Fiação de tarefa única (ii): SelfField + SHopMemory + episódios
+
+**Checkpoint (iii):** commit `8a21799` registrado antes de tocar o fluxo do agente.
+
+**Contratos:**
+- `src/agent/working.rs` (`WorkingMemory`): chave de fase determinística por
+  tarefa (`task_key`), índice associativo `SHopMemory` (`D=160`), capacidade 32,
+  autoridade de toda entrada `≤ 120` e recall `(índice, alinhamento)`; FIFO no teto.
+- `AetherAgent`: `self_field: SelfField` (consulta antes de aceitar `Act`,
+  `observe` depois; **só veta**, nunca promove), `working: WorkingMemory` (recall
+  no início do turno, insert no fim) e `episodes` (buffer de 64, drenável por
+  `take_episodes`).
+- `Outcome.working_hit: Option<(usize, f32)>`.
+- **Episódio contínuo:** `Task::Predict` com série `≥ 8` vira trajetória
+  `[x, dx]` → `Episode { family: 0, series, surprise: 1−support }`.
+- **Borda HTTP:** `{series, horizon}` agora constrói `Task::Predict` (antes a rota
+  não tinha esse caminho).
+
+**Gate `tests/single_task_circuit_gate.rs` (2/2):**
+
+| Medida | Resultado |
+|---|---|
+| Passos do `SelfField` | 4 |
+| Episódios emitidos | 1 (219 pontos) |
+| Lei aceita pelo worker | sim (janela `[0,022; 0,027]`) |
+| Hit na memória de trabalho | **1,0000** no rótulo `law/0` |
+| Contradição preservada (sem LWW) | sim — janela idêntica antes/depois |
+| Autoridade máxima das claims | **120** |
+| Falso `Act` | **0** |
+| Rota HTTP `Predict` | 200 |
+
+**Desvios declarados:**
+- O `SelfField` é aplicado como veto **ao final** do laço (sobre o resultado), não
+  antes da abdução. No warmup de 24 quadros ele só olha `margem < 0,20`; usá-lo
+  para gatear a sonda suprimiria o `G-ABD` recém-ligado em turnos legítimos.
+- O mapeamento automático lei→chave de trabalho é do `SleepCycle` (i); aqui a API
+  `seed_working` é explícita e o gate a exercita.
+
+**Validação:** `single_task_circuit_gate` 2/2 · `consolidation_worker_gate` 1/1 ·
+`alloc_invariants` 6/6 · `--lib` **584/584** (`--features api`) · `fmt`/`clippy`
+limpos nos arquivos novos. **Sem novo commit após a Etapa 2** (aguardando
+revisão, conforme o contrato).
+
+---
+
+# 34. Lições da fiação de tarefa única (0.8.0)
+
+1. **O `SelfField` como veto final é seguro; como gate da sonda antes do warmup,
+   é contraproducente.** Com 24 quadros de aquecimento ele só olha a margem, e
+   usá-lo para decidir *se investiga* suprimiria o `G-ABD` em turnos legítimos.
+2. **`SHopMemory` é imutável depois de construído.** Um cache que cresce
+   reconstrói o índice a cada inserção; isso é aceitável em `T2`, mas o teto de
+   32 e a autoridade `≤120` têm de estar no tipo, não no chamador.
+3. **Turno discreto não tem trajetória.** Episódio para o `G-LAW` só nasce de
+   tarefa contínua (`Predict`); transformar `Fact` em série seria inventar dado.
+4. **A rota HTTP precisa expor o caminho contínuo** (`{series, horizon}`) para o
+   circuito ser testável de ponta a ponta; sem isso o `PredictExpert` era
+   inalcançável pela borda.
+5. **Hint nunca promove.** Memória de trabalho e especialistas entram com
+   `authority ≤ 120` e postura máxima `Propose`/`Cite`; o gate confirma
+   `false_act = 0`.
+
 
 

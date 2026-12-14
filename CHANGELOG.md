@@ -177,6 +177,35 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.8.0] - 2026-12-13
+
+### Adicionado
+
+- **Fiação de tarefa única** (`src/agent/working.rs`, `AetherAgent`):
+  `SelfField` persistente como veto final (nunca promove), memória de trabalho
+  associativa sobre `SHopMemory` (`D=160`, 32 entradas, autoridade `≤120`) e
+  buffer drenável de episódios contínuos.
+- **`Task::Predict` na borda HTTP** (`POST /v1/aether/agent` com
+  `{series, horizon}`), habilitando o caminho de episódios do agente.
+- **Gate `single_task_circuit_gate`**: circuito `/agent → episódio →
+  ConsolidationWorker → lei/especialista → memória de trabalho`, com hit
+  associativo `1,0000`, contradição preservada sem LWW, autoridade máxima 120
+  e 0 falso `Act`.
+
+### Mudado
+
+- `Outcome` ganhou `working_hit: Option<(usize, f32)>` (campo novo; consumidores
+  que constroem o struct literal precisam atualizar).
+- `ComplexPhaseMemory`/`SpecialistRegistry`: registro deduplica padrões
+  isomórficos.
+
+### Notas
+
+- O `SelfField` veta ao final do laço por decisão documentada (§33); o
+  mapeamento automático lei→memória de trabalho fica para o `SleepCycle`.
+- Abertos: `UB-08` (assinatura in-process exige decisão de dependência),
+  `p99.9` do governador sob carga, `UC-05` parcial.
+
 ## [0.7.1] - 2026-12-13
 
 ### Mudado

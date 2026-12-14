@@ -101,8 +101,9 @@ pub mod tool;
 pub mod tool_agent;
 pub mod tools;
 pub mod undo_sgdb;
-pub mod vision;
 pub mod vertical;
+pub mod vision;
+pub mod working;
 
 use std::path::PathBuf;
 
@@ -111,9 +112,12 @@ use crate::core::knowledge_bridge_f1::{Certificate as BridgeCertificate, ScopeId
 use crate::json::Json;
 
 use self::coherence::{CoherenceEngine, CoherenceResult};
+use self::consolidation::Episode as ConsolidationEpisode;
 use self::experts::{default_experts, Expert};
 pub use self::experts::{MemoryCitations, RecallCitation};
 use self::router::MoERouter;
+use self::working::WorkingMemory;
+use crate::core::self_field::{SelfField, SelfFrame};
 
 pub use a8_v1::{
     a8_v1_flag, criteria as a8_v1_criteria, enter_v1_allowed, enter_v1_default, hitl_sanction_255,
@@ -134,6 +138,10 @@ pub use answer_contract::{
 pub use backbone::{probe_never_acts, CognitiveBackbone, Episode, MorphInput, T_MOE_EXPERTS_CAP};
 pub use bus::{promote_key_255, run_trio_turn, TrioOpts, TrioTurn, LEARN_AUTH_CAP};
 pub use cancel::{CancelReason, CancelToken};
+pub use consolidation::{
+    ConsolidationReport, ConsolidationWorker, EpisodeSource, FixtureEpisodeSource,
+    SgdbEpisodeSource,
+};
 pub use dec_status::DecTomadaStatus;
 pub use dec_upgrade::{
     abort_rollback, active_model_paths, apply_smoke_result, begin_upgrade, cutover_promote,
@@ -169,10 +177,6 @@ pub use language::{
     ParserPort, Style, Style as LanguageStyle,
 };
 pub use law_distill::{distill, fit_law, DistillDecision, DistilledLaw, ExistingLaw};
-pub use consolidation::{
-    ConsolidationReport, ConsolidationWorker, EpisodeSource, FixtureEpisodeSource,
-    SgdbEpisodeSource,
-};
 pub use law_pruning::{
     discover_invariants, discover_permutation, invariant_verified_on, measure_curriculum,
     measure_curriculum_yoked, measure_family, measure_invariants, measure_transfer,
@@ -236,11 +240,11 @@ pub use tools::{
     SHELL_AUTH_CAP,
 };
 pub use undo_sgdb::SgdbUndoBackend;
-pub use vision::{VisionObs, VisionPort, VISION_AUTH_CAP};
 pub use vertical::{
     ascend_guarded, compression_residual, law_phase_vector, transfer_law, Ascent,
     SpecialistRegistry, MAX_RESIDUAL, MAX_SPECIALISTS, SPECIALIST_DIM,
 };
+pub use vision::{VisionObs, VisionPort, VISION_AUTH_CAP};
 
 /// Identidade estável de um especialista (1 byte para logs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -548,6 +552,8 @@ pub struct Outcome {
     pub action: Action,
     /// Resposta principal (se houver).
     pub answer: Option<Claim>,
+    /// Vizinho mais próximo da memória de trabalho: `(índice, alinhamento)`.
+    pub working_hit: Option<(usize, f32)>,
 }
 
 /// Configuração do agente.
@@ -643,6 +649,9 @@ pub struct AgentMetrics {
     pub wrong: u64,
 }
 
+/// Teto do buffer de episódios do agente (drenado pelo worker).
+const EPISODE_CAP: usize = 64;
+
 /// Agente AETHER.
 pub struct AetherAgent {
     experts: Vec<Box<dyn Expert>>,
@@ -654,6 +663,12 @@ pub struct AetherAgent {
     abd: AbdSession,
     /// Latch monotônico de degradação (fail-closed na atuação).
     degradation: DegradationLatch,
+    /// Campo metacognitivo de 16 canais (persistente entre requests).
+    self_field: SelfField,
+    /// Cache associativo de trabalho (S-Hop, `D=160`).
+    working: WorkingMemory,
+    /// Episódios contínuos observados (buffer limitado; drenado pelo worker).
+    episodes: Vec<ConsolidationEpisode>,
 }
 
 impl std::fmt::Debug for AetherAgent {
@@ -680,6 +695,9 @@ impl AetherAgent {
             metrics: AgentMetrics::default(),
             abd: AbdSession::new(),
             degradation: DegradationLatch::new(),
+            self_field: SelfField::new(),
+            working: WorkingMemory::default(),
+            episodes: Vec::new(),
         }
     }
 
@@ -704,6 +722,51 @@ impl AetherAgent {
             .iter()
             .map(|e| (e.id(), self.router.weight_of(e.id())))
             .collect()
+    }
+
+    /// Passos observados pelo `SelfField`.
+    pub fn self_field_steps(&self) -> u64 {
+        self.self_field.steps()
+    }
+
+    /// Abstenções declaradas pelo `SelfField`.
+    pub fn self_field_abstained(&self) -> u64 {
+        self.self_field.abstained()
+    }
+
+    /// Erro corrente de auto-predição do `SelfField`.
+    pub fn self_field_error(&self) -> f32 {
+        self.self_field.self_prediction_error()
+    }
+
+    /// Drena os episódios contínuos observados.
+    pub fn take_episodes(&mut self) -> Vec<ConsolidationEpisode> {
+        std::mem::take(&mut self.episodes)
+    }
+
+    /// Entradas da memória de trabalho.
+    pub fn working_len(&self) -> usize {
+        self.working.len()
+    }
+
+    /// Semeia uma chave consolidada no cache de trabalho (`authority <= 120`).
+    pub fn seed_working(
+        &mut self,
+        key: [f32; crate::quasi_qi::m5_dense::SHOP_DIM],
+        label: &str,
+        support: f32,
+    ) -> usize {
+        self.working.insert(key, label, support)
+    }
+
+    /// Limpa o cache de trabalho.
+    pub fn reset_working(&mut self) {
+        self.working = WorkingMemory::default();
+    }
+
+    /// Rótulo de uma entrada do cache de trabalho.
+    pub fn working_label(&self, idx: usize) -> Option<&str> {
+        self.working.entry(idx).map(|e| e.label.as_str())
     }
 
     /// Executa o laço agêntico (sem aprender).
@@ -731,6 +794,8 @@ impl AetherAgent {
         let features = TaskFeatures::from_task(&task);
         self.abd.reset_turn();
         self.coherence.begin_turn();
+        let working_key = working::task_key(&task);
+        let working_hit = self.working.recall(&working_key);
         let mut outputs: Vec<ExpertOutput> = Vec::new();
         let mut used: Vec<ExpertId> = Vec::new();
         let mut steps = 0usize;
@@ -786,6 +851,30 @@ impl AetherAgent {
             }
             last.rationale = format!("{} [latch: atuacao bloqueada]", last.rationale);
         }
+        // Metacognição (T2): o campo de 16 canais é consultado antes de aceitar
+        // `Act` e aprende com o quadro observado. Ele só veta (nunca promove).
+        let frame = SelfFrame::new(last.support, 1.0 - last.support, last.consensus, 0.0);
+        if last.action == Action::Act && self.self_field.should_abstain(last.support, frame) {
+            last.action = Action::Cite;
+            last.rationale = format!("{} [self-field: novidade]", last.rationale);
+        }
+        let _ = self.self_field.observe(frame, 16.7);
+
+        // Episódio contínuo: só tarefas com trajetória real (Predict). O estado
+        // vira (x, dx) para o SINDy do worker de consolidação.
+        if let Task::Predict { series, .. } = &task {
+            if series.len() >= 8 && self.episodes.len() < EPISODE_CAP {
+                let trajectory: Vec<[f32; 2]> =
+                    series.windows(2).map(|w| [w[0], w[1] - w[0]]).collect();
+                self.episodes.push(ConsolidationEpisode {
+                    family: 0,
+                    series: trajectory,
+                    surprise: (1.0 - last.support).clamp(0.0, 1.0),
+                });
+            }
+        }
+        // Registra o turno no cache de trabalho (o recall foi do início).
+        self.working.insert(working_key, task.kind(), last.support);
         if last.action == Action::Act {
             self.metrics.acts += 1;
         }
@@ -800,6 +889,7 @@ impl AetherAgent {
             coherence: last,
             experts_used: used,
             steps,
+            working_hit,
         }
     }
 

@@ -195,10 +195,7 @@ impl SpecialistRegistry {
     /// Padrão já registrado devolve o índice existente (não duplica bacias
     /// isomórficas).
     pub fn register(&mut self, pattern: &[f32; SPECIALIST_DIM]) -> Option<usize> {
-        if let Some(existing) = self.patterns[..self.len]
-            .iter()
-            .position(|p| p == pattern)
-        {
+        if let Some(existing) = self.patterns[..self.len].iter().position(|p| p == pattern) {
             return Some(existing);
         }
         if self.len >= MAX_SPECIALISTS {
