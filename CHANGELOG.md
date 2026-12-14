@@ -177,6 +177,33 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.8.1] - 2026-12-14
+
+### Adicionado
+
+- **`SleepCycle` (elo i)** (`src/agent/sleep_cycle.rs`): consolidação automática
+  em ócio por gatilho de estado (energia livre, episódios, cooldown em turnos),
+  drenando o buffer do agente, aceitando leis por held-out + MDL e semeando a
+  memória de trabalho com autoridade `120`. Gate `sleep_cycle_gate` 1/1.
+- **Multi-hop I5.2** (`src/knowledge/multihop.rs` + `multihop_manifest_gate`):
+  loader do corpus L2, manifesto determinístico de 40 perguntas (20/10/10),
+  10 países held-out, hashes do corpus/manifesto. Braços A-D em
+  `multihop_i52_gate`: A 20/20 (saturou), B 20/20 com precisão 0,667 e
+  abstenção 0,50, C 3/20 (macro é prejudicial), D 0 promoções a 128.
+  **Veredito I5.2: NO-GO** registrado, sem reabrir o teto.
+- **Contrato de identidade de cadeia**: `chain_digest = (scope, root)`;
+  `Witness::in_scope`; `evidence_chains` estruturado com dedup por
+  `chain_digest` (mesma raiz não promove a 128).
+
+### Corrigido
+
+- Imports usados só em `#[cfg(test)]` em `identity.rs`/`provenance.rs`.
+
+### Notas
+
+- `evidence_chains` numérico ainda é asserção do cliente; o endurecimento
+  (numérico = no máximo 1 cadeia) está aprovado para fatia dedicada.
+
 ## [0.8.0] - 2026-12-13
 
 ### Adicionado

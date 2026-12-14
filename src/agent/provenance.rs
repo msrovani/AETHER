@@ -9,8 +9,9 @@
 //! * duas inferências que descendem da **mesma raiz** (mesmo sensor, mesmo
 //!   axioma, mesmo nó) são **a mesma** testemunha.
 //!
-//! A cadeia é o digest `(provenance, source, root, sujeito, relação)` — sem
-//! `HashMap`, sem timestamp: identidade por conteúdo.
+//! A cadeia é o digest `(scope, root)` quando há raiz, e
+//! `(scope, provenance, source, sujeito, relação)` na observação direta sem
+//! raiz — sem `HashMap`, sem timestamp: identidade por conteúdo.
 //!
 //! # Rastro de replay
 //!
@@ -23,8 +24,11 @@ use crate::agent::tool::AUTHORITY_CORROBORATED;
 use crate::agent::{Claim, ExpertId, LEARN_AUTH_CAP};
 use crate::core::canonical::CanonicalHasher;
 use crate::core::certificate::Provenance;
+use crate::core::knowledge_bridge_f1::ScopeId;
 
 use super::identity::chain_digest;
+#[cfg(test)]
+use super::identity::NO_ROOT;
 
 /// Cadeias independentes mínimas para promover a `128`.
 pub const MIN_INDEPENDENT_CHAINS: usize = 2;
@@ -47,8 +51,28 @@ impl Witness {
         subject: &str,
         relation: &str,
     ) -> Self {
+        Self::in_scope(
+            ScopeId::default(),
+            provenance,
+            source,
+            root,
+            subject,
+            relation,
+        )
+    }
+
+    /// Testemunha com escopo explícito: a mesma raiz em organismos diferentes
+    /// não é a mesma cadeia epistêmica.
+    pub fn in_scope(
+        scope: ScopeId,
+        provenance: Provenance,
+        source: ExpertId,
+        root: u64,
+        subject: &str,
+        relation: &str,
+    ) -> Self {
         Self {
-            chain: chain_digest(provenance.code(), source, root, subject, relation),
+            chain: chain_digest(scope, provenance.code(), source.code(), root, subject, relation),
             authority: 0,
         }
     }
@@ -179,6 +203,7 @@ pub fn corroborated_claim(mut claim: Claim, witnesses: &[Witness]) -> Claim {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::identity::NO_ROOT;
 
     #[test]
     fn duas_cadeias_independentes_promovem_a_128() {
@@ -199,6 +224,64 @@ mod tests {
         let p2 = Witness::probe("Brasil", "capital");
         assert_eq!(corroborate(120, &[p1, p2]).chains, 1);
         assert_eq!(corroborate(120, &[p1, p2]).authority, 120);
+    }
+
+    #[test]
+    fn mesma_raiz_especialistas_diferentes_contam_uma_vez() {
+        // Dois especialistas lendo o mesmo documento raiz não são duas
+        // testemunhas: a independência é da raiz, não da fonte.
+        let a = Witness::inference(ExpertId::Transplant, 7, "Brasil", "capital");
+        let b = Witness::inference(ExpertId::Logic, 7, "Brasil", "capital");
+        let c = corroborate(120, &[a, b]);
+        assert_eq!(c.chains, 1, "mesma raiz = uma cadeia");
+        assert_eq!(c.authority, 120, "uma raiz só não promove a 128");
+    }
+
+    #[test]
+    fn mesma_raiz_multihop_grupos_diferentes_contam_uma_vez() {
+        // hop1 = (A, r1, B), hop2 = (B, r2, C): grupos diferentes, mesma raiz.
+        let hop1 = Witness::inference(ExpertId::Transplant, 7, "A", "r1");
+        let hop2 = Witness::inference(ExpertId::Logic, 7, "B", "r2");
+        assert_eq!(corroborate(120, &[hop1, hop2]).chains, 1);
+
+        // Raízes disjuntas continuam promovendo.
+        let hop1 = Witness::inference(ExpertId::Transplant, 7, "A", "r1");
+        let hop2 = Witness::inference(ExpertId::Logic, 8, "B", "r2");
+        let c = corroborate(120, &[hop1, hop2]);
+        assert_eq!(c.chains, 2);
+        assert_eq!(c.authority, AUTHORITY_CORROBORATED);
+    }
+
+    #[test]
+    fn sem_raiz_sensores_distintos_continuam_independentes() {
+        let a = Witness::new(Provenance::Observed, ExpertId::Phase, NO_ROOT, "x", "y");
+        let b = Witness::new(Provenance::Observed, ExpertId::Memory, NO_ROOT, "x", "y");
+        let c = corroborate(120, &[a, b]);
+        assert_eq!(c.chains, 2, "duas fontes sensoriais = duas testemunhas");
+        assert_eq!(c.authority, AUTHORITY_CORROBORATED);
+    }
+
+    #[test]
+    fn mesma_raiz_em_escopos_diferentes_continua_independente() {
+        let s1 = ScopeId::new(1, 0, 1);
+        let s2 = ScopeId::new(2, 0, 1);
+        let a = Witness::in_scope(
+            s1,
+            Provenance::Inferred,
+            ExpertId::Transplant,
+            7,
+            "Brasil",
+            "capital",
+        );
+        let b = Witness::in_scope(
+            s2,
+            Provenance::Inferred,
+            ExpertId::Logic,
+            7,
+            "Brasil",
+            "capital",
+        );
+        assert_eq!(corroborate(120, &[a, b]).chains, 2);
     }
 
     #[test]

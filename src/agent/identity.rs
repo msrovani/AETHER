@@ -12,8 +12,16 @@
 //! diferente (uma é hipótese, a outra é fato corroborado).
 
 use crate::core::canonical::CanonicalHasher;
+use crate::core::knowledge_bridge_f1::ScopeId;
 
-use super::{Claim, ExpertId};
+use super::Claim;
+#[cfg(test)]
+use super::ExpertId;
+
+/// Raiz epistêmica ausente: observação direta, sem origem única.
+///
+/// É sentinela (não `0`) porque índices de fato legítimos começam em `0`.
+pub const NO_ROOT: u64 = u64::MAX;
 
 /// Digest canônico de uma `Claim`.
 pub fn claim_digest(claim: &Claim) -> [u8; 32] {
@@ -40,23 +48,37 @@ pub fn group_digest(subject: &str, relation: &str) -> [u8; 32] {
 
 /// Digest de identidade de uma testemunha de proveniência.
 ///
-/// `root` é a origem concreta (id do sensor, id do axioma, id do ledger): duas
-/// inferências sobre a **mesma** raiz produzem o mesmo digest, e portanto
-/// contam como uma cadeia só.
+/// `root` é a origem concreta (id do sensor, id do axioma, id do ledger). Com
+/// raiz presente, a identidade é **`(scope, root)`**: duas inferências sobre a
+/// mesma raiz produzem o mesmo digest mesmo vindo de especialistas diferentes
+/// ou de saltos diferentes, e portanto contam como uma cadeia só.
+///
+/// Sem raiz ([`NO_ROOT`]), a identidade é sensorial:
+/// `(scope, provenance, source, subject, relation)` — dois sensores físicos
+/// distintos continuam sendo duas testemunhas.
 pub fn chain_digest(
+    scope: ScopeId,
     provenance: u8,
-    source: ExpertId,
+    source: u8,
     root: u64,
     subject: &str,
     relation: &str,
 ) -> [u8; 32] {
     let mut h = CanonicalHasher::new();
-    h.feed_str("aether-chain/1");
-    h.feed_u8(provenance);
-    h.feed_u8(source.code());
-    h.feed_u64(root);
-    h.feed_str(subject.trim());
-    h.feed_str(relation.trim());
+    h.feed_str("aether-chain/2");
+    h.feed_scope(scope.organism_id, scope.run_id, scope.app_tag);
+    if root != NO_ROOT {
+        // Independência é da raiz epistêmica, não da fonte nem do grupo.
+        h.feed_str("root");
+        h.feed_u64(root);
+    } else {
+        // Observação direta: fonte + pergunta definem a testemunha.
+        h.feed_str("sensor");
+        h.feed_u8(provenance);
+        h.feed_u8(source);
+        h.feed_str(subject.trim());
+        h.feed_str(relation.trim());
+    }
     h.finish()
 }
 
@@ -111,6 +133,7 @@ impl ClaimIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::ExpertId;
     use crate::core::certificate::Provenance;
 
     fn claim(value: &str, authority: u8) -> Claim {

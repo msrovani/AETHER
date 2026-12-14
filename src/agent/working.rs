@@ -46,6 +46,13 @@ impl Default for WorkingMemory {
     }
 }
 
+fn is_task_kind(label: &str) -> bool {
+    matches!(
+        label,
+        "fact" | "recall" | "satisfy" | "optimize" | "memory" | "predict"
+    )
+}
+
 impl WorkingMemory {
     /// Cache com capacidade `cap` (limitada a 32, o teto do S-Hop).
     pub fn new(cap: usize) -> Self {
@@ -80,8 +87,19 @@ impl WorkingMemory {
 
     /// Insere (FIFO no teto) e reconstrói o índice S-Hop.
     ///
-    /// A autoridade é capada em [`WORKING_AUTH_CAP`]; devolve o índice.
+    /// Chave já presente é **atualizada** (rótulo/suporte), não duplicada; a
+    /// autoridade é capada em [`WORKING_AUTH_CAP`]. Devolve o índice.
     pub fn insert(&mut self, key: [f32; SHOP_DIM], label: &str, support: f32) -> usize {
+        if let Some(idx) = self.entries.iter().position(|e| e.key == key) {
+            let entry = &mut self.entries[idx];
+            // Rótulo consolidado é pegajoso: um turno cru não o rebaixa.
+            if is_task_kind(&entry.label) || !is_task_kind(label) {
+                entry.label = label.to_string();
+            }
+            entry.support = entry.support.max(support);
+            entry.authority = WORKING_AUTH_CAP;
+            return idx;
+        }
         if self.entries.len() >= self.cap {
             self.entries.remove(0);
         }
@@ -111,7 +129,15 @@ pub fn task_key(task: &Task) -> [f32; SHOP_DIM] {
         Task::Memory { query, scope, .. } => {
             format!("memory|{}|{}", query, scope.organism_id)
         }
-        Task::Predict { series, horizon } => format!("predict|{}|{horizon}", series.len()),
+        Task::Predict { series, horizon } => {
+            let len = series.len().max(1);
+            let mean = series.iter().sum::<f32>() / len as f32;
+            let crossings = series
+                .windows(2)
+                .filter(|w| (w[0] >= 0.0) != (w[1] >= 0.0))
+                .count();
+            format!("predict|{}|{horizon}|{mean:.2}|{crossings}", series.len())
+        }
     };
     let phases = symbol_phases(&label, SHOP_DIM);
     let mut key = [0.0f32; SHOP_DIM];

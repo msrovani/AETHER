@@ -41,6 +41,9 @@ pub struct Episode {
     pub series: Vec<[f32; 2]>,
     /// Surpresa que justificou reter o episódio (`0..=1`).
     pub surprise: f32,
+    /// Chave de fase da tarefa que originou o episódio (auto-semeadura do
+    /// `SleepCycle`). `None` para episódios vindos de texto externo.
+    pub origin_key: Option<[f32; crate::quasi_qi::m5_dense::SHOP_DIM]>,
 }
 
 /// Fonte de episódios (SGDB, outbox ou fixture de gate).
@@ -117,6 +120,7 @@ pub fn parse_episode(text: &str) -> Option<Episode> {
         family,
         series: points,
         surprise,
+        origin_key: None,
     })
 }
 

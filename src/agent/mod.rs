@@ -93,6 +93,7 @@ pub mod scorecard;
 pub mod self_model;
 pub mod semantic;
 pub mod sensor;
+pub mod sleep_cycle;
 pub mod speech;
 pub mod tab;
 pub mod telemetry;
@@ -116,6 +117,7 @@ use self::consolidation::Episode as ConsolidationEpisode;
 use self::experts::{default_experts, Expert};
 pub use self::experts::{MemoryCitations, RecallCitation};
 use self::router::MoERouter;
+use self::sleep_cycle::{SleepConfig, SleepCycle, SleepReport};
 use self::working::WorkingMemory;
 use crate::core::self_field::{SelfField, SelfFrame};
 
@@ -583,6 +585,8 @@ pub struct AgentConfig {
     pub scope: ScopeId,
     /// Política de mundo (A4 / G-A4).
     pub world: WorldPolicy,
+    /// Política do ciclo de consolidação em ócio.
+    pub sleep: SleepConfig,
 }
 
 /// Política de acesso ao mundo (sandbox / HTTP / MCP). Deny-default.
@@ -628,6 +632,7 @@ impl Default for AgentConfig {
             tool_policy_path: None,
             scope: ScopeId::new(1, 0, 1),
             world: WorldPolicy::default(),
+            sleep: SleepConfig::default(),
         }
     }
 }
@@ -669,6 +674,8 @@ pub struct AetherAgent {
     working: WorkingMemory,
     /// Episódios contínuos observados (buffer limitado; drenado pelo worker).
     episodes: Vec<ConsolidationEpisode>,
+    /// Ciclo de consolidação em ócio.
+    sleep: SleepCycle,
 }
 
 impl std::fmt::Debug for AetherAgent {
@@ -687,6 +694,7 @@ impl AetherAgent {
         let experts = default_experts(&cfg);
         let mut router = MoERouter::new(cfg.seed, cfg.policy_path.clone());
         router.load();
+        let sleep = SleepCycle::new(cfg.sleep);
         Self {
             experts,
             router,
@@ -698,6 +706,7 @@ impl AetherAgent {
             self_field: SelfField::new(),
             working: WorkingMemory::default(),
             episodes: Vec::new(),
+            sleep,
         }
     }
 
@@ -767,6 +776,33 @@ impl AetherAgent {
     /// Rótulo de uma entrada do cache de trabalho.
     pub fn working_label(&self, idx: usize) -> Option<&str> {
         self.working.entry(idx).map(|e| e.label.as_str())
+    }
+
+    /// Executa o ciclo de consolidação em ócio (determinístico, `T2`).
+    ///
+    /// O gatilho é por estado (`free_energy`, episódios pendentes e cooldown em
+    /// turnos), nunca por relógio de parede.
+    pub fn run_sleep_cycle(&mut self, free_energy: f32) -> SleepReport {
+        let turn = self.metrics.runs;
+        let mut episodes = std::mem::take(&mut self.episodes);
+        let report = self
+            .sleep
+            .run(free_energy, turn, &mut episodes, &mut self.working);
+        // Devolve o que não foi drenado (ciclo bloqueado ou acima do máximo).
+        let space = EPISODE_CAP.saturating_sub(self.episodes.len());
+        let keep = episodes.len().min(space);
+        self.episodes.extend_from_slice(&episodes[..keep]);
+        report
+    }
+
+    /// Episódios pendentes no buffer.
+    pub fn pending_episodes(&self) -> usize {
+        self.episodes.len()
+    }
+
+    /// Worker do ciclo de sono (leitura para gates).
+    pub fn sleep_worker(&self) -> &ConsolidationWorker {
+        self.sleep.worker()
     }
 
     /// Executa o laço agêntico (sem aprender).
@@ -870,6 +906,7 @@ impl AetherAgent {
                     family: 0,
                     series: trajectory,
                     surprise: (1.0 - last.support).clamp(0.0, 1.0),
+                    origin_key: Some(working_key),
                 });
             }
         }

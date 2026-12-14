@@ -112,6 +112,7 @@ fn gate_consolidation_worker() {
             family: family as u16,
             series: trajectory(omega2, damping, 220),
             surprise: 0.9,
+            origin_key: None,
         };
         let mut source = FixtureEpisodeSource::new(vec![episode]);
         let report = worker.run_once(&mut source, 1);

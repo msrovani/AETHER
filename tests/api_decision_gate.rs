@@ -227,6 +227,29 @@ fn cite_em_consulta_certificada() {
 }
 
 #[test]
+fn cento_e_vinte_e_oito_com_mesma_raiz_cai_para_120() {
+    let _lock = env_lock();
+    let _frames = Frames::publish(&s0_certified(10), None);
+    let addr = start(None);
+
+    // Duas entradas de evidência com a mesma raiz epistêmica e fontes
+    // diferentes não são duas cadeias independentes.
+    let resp = decide(
+        addr,
+        &spec(
+            "action",
+            128,
+            r#","evidence_chains":[{"root":7,"source":0},{"root":7,"source":2}]"#,
+        ),
+        "",
+        None,
+    );
+    let bloco = aether(&resp);
+    assert_eq!(bloco["chains"], 1);
+    assert_eq!(bloco["effective_authority"], 120);
+}
+
+#[test]
 fn propose_em_quarentena_de_120() {
     let _lock = env_lock();
     let _frames = Frames::publish(&s0_certified(9), None);

@@ -1587,5 +1587,42 @@ revisão, conforme o contrato).
    `authority ≤ 120` e postura máxima `Propose`/`Cite`; o gate confirma
    `false_act = 0`.
 
+---
+
+# 35. `SleepCycle` (elo i): consolidação automática em ócio
+
+**Contrato:** `src/agent/sleep_cycle.rs` (`T2`), integrado ao `AetherAgent`.
+
+- `SleepConfig { free_energy_threshold: 0,15, min_episodes: 1,
+  cooldown_turns: 2, max_episodes: 32 }`.
+- `SleepReport { triggered, episodes_drained, laws_accepted, working_seeded,
+  contradictions_preserved, specialists_crystallized, max_authority }`.
+- `SleepCycle::should_run` decide **por estado** (energia livre, episódios,
+  cooldown em turnos) — nunca por relógio de parede (`INV-T5`).
+- `SleepCycle::run` drena até `max_episodes`, roda o `ConsolidationWorker`
+  (held-out + MDL, sem LWW) e semeia a `WorkingMemory` com a chave de origem de
+  cada família consolidada, **autoridade 120**. Se o ciclo registrou
+  contradição, **não** semeia (a lei anterior permanece).
+- `AetherAgent::run_sleep_cycle(free_energy)`, `pending_episodes()` e
+  `sleep_worker()`; `AgentConfig.sleep` carrega a política.
+- `Episode.origin_key` leva a chave da tarefa que gerou o episódio; a
+  `WorkingMemory` deduplica por chave e mantém rótulo consolidado (um turno cru
+  não rebaixa `law/…` ou `sleep/law/…`).
+
+**Gate `tests/sleep_cycle_gate.rs` (1/1):**
+
+| Cenário | Medida |
+|---|---|
+| Alta energia livre (`F=0,9`) | `triggered=false`; 1 episódio retido |
+| Baixa energia livre (`F=0,1`) | `triggered=true`; 1 drenado; 1 lei aceita; 1 semeada; `max_authority=120` |
+| Turno seguinte da mesma família | `working_hit = 1,0000`; rótulo `sleep/law/0` |
+| Episódio divergente (`ω` diferente) | `contradictions_preserved=1`; janela idêntica (sem LWW); `max_authority=120` |
+| Falso `Act` | 0 |
+
+**Validação:** `sleep_cycle_gate` 1/1 · `single_task_circuit_gate` 2/2 ·
+`consolidation_worker_gate` 1/1 · `alloc_invariants` 6/6 · `--lib`
+**591/591** (`--features api`) · `fmt`/`clippy` limpos nos arquivos novos.
+**Sem commit até revisão do diff** (contrato deste prompt).
+
 
 

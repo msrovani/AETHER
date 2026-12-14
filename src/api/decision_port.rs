@@ -49,6 +49,10 @@
 //!   "cert_digest": "<sha256 hex>",   // presença = há certificado
 //!   "certified": true,               // override explícito da presença
 //!   "evidence_chains": 2,            // cadeias independentes (default 1 com cert)
+//!   "evidence_chains": [             // ou identidades das cadeias: dedup por raiz
+//!     {"root": 7, "source": 0},
+//!     {"root": 8, "source": 2}
+//!   ],
 //!   "violations": 0,
 //!   "self_field_err": 0.02,
 //!   "signal": "contradiction"        // none | contradiction | self_error | cert_gap
@@ -73,9 +77,12 @@ use aether_decision::{
 use serde_json::Value;
 
 use crate::agent::degradation::{DegradationLatch, DegradationSignal, Mode};
+use crate::agent::identity::{chain_digest, NO_ROOT};
 use crate::agent::provenance::MIN_INDEPENDENT_CHAINS;
 use crate::agent::Action;
 use crate::core::canonical::{digest_hex, CanonicalHasher};
+use crate::core::certificate::Provenance;
+use crate::core::knowledge_bridge_f1::ScopeId;
 use crate::core::capgate::{
     CapGate, Effect, Subject, AUTH_CORROBORATED, AUTH_HITL, AUTH_QUARANTINE, AUTH_TETHERED,
     AUTH_VERIFIED,
@@ -245,7 +252,7 @@ impl AetherDecisionPort {
         // Cadeias só contam quando há certificado: o corpo não fabrica
         // evidência. Sem `evidence_chains`, o default é 1 (contrato).
         let chains = if has_cert {
-            spec.evidence_chains.max(1)
+            spec.independent_chains().max(1)
         } else {
             0
         };
@@ -496,6 +503,11 @@ struct QuestionSpec {
     signal: Option<DegradationSignal>,
     /// Cadeias de evidência independentes declaradas para esta pergunta.
     evidence_chains: usize,
+    /// Identidades declaradas das cadeias: `(root, source)`.
+    ///
+    /// Quando presentes, vencem a contagem: a independência é decidida pelo
+    /// mesmo `chain_digest` do agente, não por um número do cliente.
+    evidence: Vec<(u64, u8)>,
 }
 
 impl QuestionSpec {
@@ -512,7 +524,32 @@ impl QuestionSpec {
             cert_digest: None,
             signal: None,
             evidence_chains: 0,
+            evidence: Vec::new(),
         }
+    }
+
+    /// Cadeias independentes: identidades canônicas deduplicadas quando a
+    /// borda as declara; senão, a contagem declarada (asserção do cliente).
+    fn independent_chains(&self) -> usize {
+        if self.evidence.is_empty() {
+            return self.evidence_chains;
+        }
+        let scope = ScopeId::default();
+        let mut keys: Vec<[u8; 32]> = Vec::with_capacity(self.evidence.len());
+        for (root, source) in &self.evidence {
+            let key = chain_digest(
+                scope,
+                Provenance::Inferred.code(),
+                *source,
+                *root,
+                &self.subject,
+                &self.relation,
+            );
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        keys.len()
     }
 
     fn parse(raw: &Value) -> Option<Self> {
@@ -549,10 +586,41 @@ impl QuestionSpec {
             Some("cert_gap") => Some(DegradationSignal::LowCertificateGap),
             _ => None,
         };
-        let evidence_chains = raw
-            .get("evidence_chains")
-            .and_then(Value::as_u64)
-            .map_or(0, |n| n.min(usize::MAX as u64) as usize);
+        // `evidence_chains` aceita a contagem legada (número) ou as
+        // identidades das cadeias (array de números ou de `{root, source}`).
+        let mut evidence_chains = 0usize;
+        let mut evidence: Vec<(u64, u8)> = Vec::new();
+        match raw.get("evidence_chains") {
+            Some(Value::Array(items)) => {
+                for item in items {
+                    match item {
+                        Value::Number(n) => {
+                            if let Some(root) = n.as_u64() {
+                                evidence.push((root, 0));
+                            }
+                        }
+                        Value::Object(o) => {
+                            let root = o
+                                .get("root")
+                                .and_then(Value::as_u64)
+                                .unwrap_or(NO_ROOT);
+                            let source = o
+                                .get("source")
+                                .and_then(Value::as_u64)
+                                .map_or(0, |n| n.min(u64::from(u8::MAX)) as u8);
+                            evidence.push((root, source));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Some(value) => {
+                evidence_chains = value
+                    .as_u64()
+                    .map_or(0, |n| n.min(usize::MAX as u64) as usize);
+            }
+            None => {}
+        }
         Some(Self {
             subject: text("subject").unwrap_or_default(),
             relation: text("relation").unwrap_or_default(),
@@ -564,6 +632,7 @@ impl QuestionSpec {
             cert_digest,
             signal,
             evidence_chains,
+            evidence,
         })
     }
 }
@@ -691,6 +760,38 @@ mod tests {
         assert_eq!(bloco.effective_authority, AUTH_TETHERED);
         assert_eq!(bloco.chains, 1);
         assert_eq!(a.choice.as_deref(), Some("Propose"));
+    }
+
+    #[test]
+    fn cento_e_vinte_e_oito_com_mesma_raiz_cai_para_120() {
+        let (p, _) = port(Some(SystemPosture::Normal), false);
+        let mut spec = act_spec();
+        spec["authority"] = json!(128);
+        // Duas entradas, mesma raiz epistêmica, fontes diferentes.
+        spec["evidence_chains"] = json!([
+            {"root": 7, "source": 0},
+            {"root": 7, "source": 2}
+        ]);
+        let a = one(&p, spec);
+        let bloco = a.aether.expect("bloco aether");
+        assert_eq!(bloco.chains, 1, "mesma raiz = uma cadeia");
+        assert_eq!(bloco.effective_authority, AUTH_TETHERED);
+    }
+
+    #[test]
+    fn cento_e_vinte_e_oito_com_raizes_disjuntas_promove() {
+        let (p, _) = port(Some(SystemPosture::Normal), false);
+        let mut spec = act_spec();
+        spec["authority"] = json!(128);
+        spec["evidence_chains"] = json!([
+            {"root": 7, "source": 0},
+            {"root": 8, "source": 2}
+        ]);
+        let a = one(&p, spec);
+        assert_eq!(a.choice.as_deref(), Some("Act"));
+        let bloco = a.aether.expect("bloco aether");
+        assert_eq!(bloco.chains, 2);
+        assert_eq!(bloco.effective_authority, AUTH_CORROBORATED);
     }
 
     #[test]
