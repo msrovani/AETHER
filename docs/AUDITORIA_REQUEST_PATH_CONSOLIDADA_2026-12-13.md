@@ -1477,5 +1477,51 @@ documentada como limitação de host.
 5. **O perfil por estágio paga-se na primeira execução:** sem `UG-01`, o
    gargalo seria atribuído à física (549 µs) quando 84% era publicação.
 
+---
+
+# 32. Worker de consolidação (`G-LAW → G-ISO → G-MORPH`)
+
+**Contrato:** `src/agent/consolidation.rs` (`T2`, feature `agent`).
+
+- `Episode { family, series, surprise }` e `EpisodeSource`:
+  - `FixtureEpisodeSource` (gate/replay);
+  - `SgdbEpisodeSource<T: Transport>`: lê memórias textuais do `neural-sgdb` no
+    escopo `(organism, run, app)` e decodifica o contrato
+    `{"family":N,"surprise":F,"series":[[x,v],…]}`.
+- `ConsolidationWorker::run_once(source, max)`:
+  1. drena episódios;
+  2. `fit_law` (SINDy + held-out) e `LawCandidate::accept` (held-out `< 0,04` +
+     MDL de duas partes);
+  3. estima o acoplamento pelo termo `11` (`dv/dt = −ω²x …`) e abre janela `±10%`;
+  4. assina a estrutura com `ascend_guarded` (`64 → 16 → 4`, guarda de resíduo
+     `0,04`) para o `G-ISO`;
+  5. lei compatível **refina** a janela; incompatível emite
+     `Claim { relation: "contradicts" }` e **não sobrescreve**;
+  6. recorrência (`accepted >= 2`) cristaliza um especialista no
+     `SpecialistRegistry` (16 slots, dedup por padrão).
+- Toda claim nasce com `authority = 120`; o worker não produz `Act`.
+
+**Gate:** `tests/consolidation_worker_gate.rs` (50 episódios, 5 famílias, uma
+família amortecida para gerar estrutura distinta).
+
+| Medida | Resultado |
+|---|---|
+| Candidatos por tarefa: Q1 → Q5 | **25,0 → 4,0** |
+| Redução | **84,0%** (meta ≥ 30%) |
+| `unsound` (lei podou a resposta certa) | **0** |
+| Claims emitidas / autoridade máxima | 6 / **120** |
+| Contradição preservada (sem LWW) | **sim** |
+| Especialistas cristalizados | **2** (de 16) |
+| Episódios drenados da fonte SGDB (mock) | **3** |
+| Veredito | **GO** |
+
+**Ressalva:** o currículo de 50 episódios é procedural sintético; a fonte SGDB
+está implementada e exercitada com o `MockTransport`, mas episódios reais em
+produção ainda são `UNKNOWN`. O worker não roda sozinho: o laço de ócio que o
+chama (`SleepCycle`) ainda não existe.
+
+**Validação:** `consolidation_worker_gate` 1/1 · `--lib` **582/582**
+(`--features api`) · `fmt`/`clippy` limpos nos arquivos novos. **Sem commit.**
+
 
 

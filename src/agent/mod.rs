@@ -46,6 +46,7 @@ pub mod cancel;
 pub mod cli;
 pub mod clip;
 pub mod coherence;
+pub mod consolidation;
 pub mod dec_status;
 pub mod dec_upgrade;
 pub mod degradation;
@@ -168,6 +169,10 @@ pub use language::{
     ParserPort, Style, Style as LanguageStyle,
 };
 pub use law_distill::{distill, fit_law, DistillDecision, DistilledLaw, ExistingLaw};
+pub use consolidation::{
+    ConsolidationReport, ConsolidationWorker, EpisodeSource, FixtureEpisodeSource,
+    SgdbEpisodeSource,
+};
 pub use law_pruning::{
     discover_invariants, discover_permutation, invariant_verified_on, measure_curriculum,
     measure_curriculum_yoked, measure_family, measure_invariants, measure_transfer,

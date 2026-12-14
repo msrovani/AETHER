@@ -1,0 +1,337 @@
+//! Consolidação de experiência em leis (`G-LAW → G-ISO → G-MORPH`), em `T2`.
+//!
+//! O laço de ócio drena episódios de uma [`EpisodeSource`], ajusta uma lei com
+//! [`fit_law`], aceita-a pelo critério de [`crate::core::law_acceptance`]
+//! (held-out `< 0,04` + MDL em duas partes), mede a assinatura macro
+//! (`64 → 16 → 4` com guarda de resíduo) e cristaliza especialistas recorrentes.
+//!
+//! Regras de autoridade:
+//! * toda `Claim` nasce com `authority <= 120` ([`CONSOLIDATION_AUTH_CAP`]);
+//! * lei nova compatível refina a janela; incompatível gera
+//!   `Claim { relation: "contradicts" }` e **nunca** sobrescreve (sem LWW);
+//! * o worker não devolve `Act`: a promoção é do HITL/certificado.
+
+use std::collections::BTreeMap;
+
+use crate::core::certificate::Provenance;
+use crate::core::iso_transfer::MacroSignature;
+use crate::core::knowledge_bridge_f1::ScopeId;
+use crate::json::Json;
+use crate::knowledge::sgdb::{SgdbClient, Transport};
+
+use super::law_distill::fit_law;
+use super::vertical::{
+    ascend_guarded, law_phase_vector, Ascent, SpecialistRegistry, SPECIALIST_DIM,
+};
+use super::{Claim, ExpertId};
+
+/// Passo de integração dos episódios.
+pub const CONSOLIDATION_DT: f32 = 0.1;
+/// Teto de autoridade de qualquer claim do worker.
+pub const CONSOLIDATION_AUTH_CAP: u8 = 120;
+/// Episódios mínimos para ajustar uma lei.
+pub const CONSOLIDATION_MIN_SAMPLES: usize = 180;
+
+/// Episódio de experiência.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Episode {
+    /// Família/domínio de origem (não entra na assinatura de transferência).
+    pub family: u16,
+    /// Trajetória `[x, v]`.
+    pub series: Vec<[f32; 2]>,
+    /// Surpresa que justificou reter o episódio (`0..=1`).
+    pub surprise: f32,
+}
+
+/// Fonte de episódios (SGDB, outbox ou fixture de gate).
+pub trait EpisodeSource {
+    /// Drena até `max` episódios para `out`; devolve quantos entrou.
+    fn drain(&mut self, max: usize, out: &mut Vec<Episode>) -> usize;
+}
+
+/// Episódios em memória (gate e replay).
+#[derive(Debug, Default)]
+pub struct FixtureEpisodeSource {
+    episodes: Vec<Episode>,
+    pos: usize,
+}
+
+impl FixtureEpisodeSource {
+    /// Fonte a partir de uma lista.
+    pub fn new(episodes: Vec<Episode>) -> Self {
+        Self { episodes, pos: 0 }
+    }
+}
+
+impl EpisodeSource for FixtureEpisodeSource {
+    fn drain(&mut self, max: usize, out: &mut Vec<Episode>) -> usize {
+        let end = (self.pos + max).min(self.episodes.len());
+        out.extend_from_slice(&self.episodes[self.pos..end]);
+        let n = end - self.pos;
+        self.pos = end;
+        n
+    }
+}
+
+/// Lê episódios textuais do `neural-sgdb` no escopo dado.
+///
+/// O texto de cada memória é um JSON `{"family":N,"surprise":F,"series":[[x,v],…]}`.
+#[derive(Debug)]
+pub struct SgdbEpisodeSource<T: Transport> {
+    client: SgdbClient<T>,
+    scope: ScopeId,
+    query: String,
+    k: usize,
+}
+
+impl<T: Transport> SgdbEpisodeSource<T> {
+    /// Fonte sobre um cliente já aberto.
+    pub fn new(client: SgdbClient<T>, scope: ScopeId, query: impl Into<String>, k: usize) -> Self {
+        Self {
+            client,
+            scope,
+            query: query.into(),
+            k: k.max(1),
+        }
+    }
+}
+
+/// Decodifica um episódio do texto JSON do SGDB.
+pub fn parse_episode(text: &str) -> Option<Episode> {
+    let doc = Json::parse(text).ok()?;
+    let family = doc.get("family")?.as_u64()? as u16;
+    let surprise = doc.get("surprise").and_then(Json::as_f64).unwrap_or(0.0) as f32;
+    let series = doc.get("series")?.as_arr()?;
+    let mut points = Vec::with_capacity(series.len());
+    for point in series {
+        let pair = point.as_arr()?;
+        points.push([
+            pair.first()?.as_f64()? as f32,
+            pair.get(1)?.as_f64()? as f32,
+        ]);
+    }
+    if points.is_empty() {
+        return None;
+    }
+    Some(Episode {
+        family,
+        series: points,
+        surprise,
+    })
+}
+
+impl<T: Transport> EpisodeSource for SgdbEpisodeSource<T> {
+    fn drain(&mut self, max: usize, out: &mut Vec<Episode>) -> usize {
+        let hits = match self
+            .client
+            .recall_text(self.scope, &self.query, max.min(self.k))
+        {
+            Ok(hits) => hits,
+            Err(_) => return 0,
+        };
+        let mut n = 0;
+        for hit in hits {
+            if let Some(ep) = parse_episode(&hit.text) {
+                out.push(ep);
+                n += 1;
+            }
+        }
+        n
+    }
+}
+
+/// Lei consolidada de uma família.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FamilyLaw {
+    /// Janela de acoplamento aceita.
+    pub window: (f32, f32),
+    /// Assinatura macro do último ajuste aceito.
+    pub signature: Option<MacroSignature>,
+    /// Autoridade da lei (nunca acima de 120).
+    pub authority: u8,
+    /// Ajustes compatíveis acumulados.
+    pub accepted: u32,
+    /// Conflitos estruturais registrados.
+    pub contradicts: u32,
+}
+
+/// Relatório de uma passada do worker.
+#[derive(Clone, Debug, Default)]
+pub struct ConsolidationReport {
+    /// Episódios drenados.
+    pub episodes: usize,
+    /// Leis aceitas/refinadas.
+    pub accepted: usize,
+    /// Leis recusadas por held-out/MDL.
+    pub rejected: usize,
+    /// Conflitos que geraram `contradicts`.
+    pub contradictions: usize,
+    /// Especialistas registrados nesta passada.
+    pub specialists: usize,
+    /// Claims emitidas (`accepted`/`contradicts`).
+    pub claims: Vec<Claim>,
+}
+
+/// Worker de consolidação (estado entre passadas).
+#[derive(Debug, Default)]
+pub struct ConsolidationWorker {
+    families: BTreeMap<u16, FamilyLaw>,
+    registry: SpecialistRegistry,
+    rounds: u64,
+}
+
+fn hex(digest: &[u8; 32]) -> String {
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Padrão de fase de 64 dims derivado da assinatura macro.
+fn specialist_pattern(signature: &MacroSignature) -> [f32; SPECIALIST_DIM] {
+    let words = signature.sig;
+    std::array::from_fn(|i| {
+        let w = u32::from(words[i % 4]).wrapping_mul((i as u32).wrapping_add(1) | 1);
+        (w % 65_536) as f32 / 65_536.0 * std::f32::consts::TAU
+    })
+}
+
+impl ConsolidationWorker {
+    /// Worker vazio.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Passadas executadas.
+    pub fn rounds(&self) -> u64 {
+        self.rounds
+    }
+
+    /// Janela consolidada de uma família.
+    pub fn window(&self, family: u16) -> Option<(f32, f32)> {
+        self.families.get(&family).map(|f| f.window)
+    }
+
+    /// Lei consolidada de uma família.
+    pub fn law(&self, family: u16) -> Option<&FamilyLaw> {
+        self.families.get(&family)
+    }
+
+    /// Especialistas cristalizados.
+    pub fn specialists(&self) -> usize {
+        self.registry.len()
+    }
+
+    /// Registro de especialistas (leitura).
+    pub fn registry(&self) -> &SpecialistRegistry {
+        &self.registry
+    }
+
+    /// Executa uma passada: drena, destila, aceita, transfere e cristaliza.
+    pub fn run_once(&mut self, source: &mut dyn EpisodeSource, max: usize) -> ConsolidationReport {
+        let mut episodes = Vec::with_capacity(max);
+        source.drain(max, &mut episodes);
+        let mut report = ConsolidationReport {
+            episodes: episodes.len(),
+            ..ConsolidationReport::default()
+        };
+        for ep in &episodes {
+            if ep.series.len() < CONSOLIDATION_MIN_SAMPLES {
+                report.rejected += 1;
+                continue;
+            }
+            let (train, held) = ep.series.split_at(ep.series.len() * 3 / 4);
+            let Some(law) = fit_law(train, held, CONSOLIDATION_DT) else {
+                report.rejected += 1;
+                continue;
+            };
+            if law.candidate.accept().is_err() {
+                report.rejected += 1;
+                continue;
+            }
+            let Some((_, coef)) = law.terms.iter().find(|(idx, _)| *idx == 11) else {
+                report.rejected += 1;
+                continue;
+            };
+            let estimate = -(*coef) as f32;
+            let window = (estimate * 0.9, estimate * 1.1);
+            let signature = match ascend_guarded(&law_phase_vector(&law.terms), 0.5) {
+                Ok(Ascent::Reached { signature }) => Some(signature),
+                _ => None,
+            };
+            let confidence = (1.0 - law.candidate.residual.clamp(0.0, 1.0)) as f32;
+            match self.families.get_mut(&ep.family) {
+                None => {
+                    self.families.insert(
+                        ep.family,
+                        FamilyLaw {
+                            window,
+                            signature,
+                            authority: CONSOLIDATION_AUTH_CAP,
+                            accepted: 1,
+                            contradicts: 0,
+                        },
+                    );
+                    report.accepted += 1;
+                    report.claims.push(Claim::new(
+                        "law",
+                        "accepted",
+                        hex(&law.identity),
+                        confidence,
+                        CONSOLIDATION_AUTH_CAP,
+                        ExpertId::Logic,
+                        Provenance::Inferred,
+                    ));
+                }
+                Some(f) => {
+                    let compatible = window.0 <= f.window.1 && window.1 >= f.window.0;
+                    if compatible {
+                        f.window = (f.window.0.min(window.0), f.window.1.max(window.1));
+                        f.accepted = f.accepted.saturating_add(1);
+                        if let Some(sig) = signature {
+                            f.signature = Some(sig);
+                        }
+                        report.accepted += 1;
+                        // Recorrência: a segunda lei compatível cristaliza o
+                        // especialista da família (capacidade fixa de 16).
+                        if f.accepted >= 2 {
+                            if let Some(sig) = f.signature {
+                                let pattern = specialist_pattern(&sig);
+                                if let Some(idx) = self.registry.register(&pattern) {
+                                    let _ = self.registry.activate(idx);
+                                    report.specialists += 1;
+                                }
+                            }
+                        }
+                    } else {
+                        // Conflito: contradiz explicitamente e NÃO sobrescreve.
+                        f.contradicts = f.contradicts.saturating_add(1);
+                        report.contradictions += 1;
+                        report.claims.push(Claim::new(
+                            "law",
+                            "contradicts",
+                            hex(&law.identity),
+                            confidence,
+                            CONSOLIDATION_AUTH_CAP,
+                            ExpertId::Logic,
+                            Provenance::Inferred,
+                        ));
+                    }
+                }
+            }
+        }
+        self.rounds = self.rounds.wrapping_add(1);
+        report
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_episode_le_o_contrato_json() {
+        let ep = parse_episode(r#"{"family":3,"surprise":0.8,"series":[[0.1,0.2],[0.3,0.4]]}"#)
+            .expect("episodio");
+        assert_eq!(ep.family, 3);
+        assert_eq!(ep.series.len(), 2);
+        assert!(parse_episode("texto livre").is_none());
+    }
+}
