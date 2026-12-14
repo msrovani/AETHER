@@ -27,6 +27,7 @@ use crate::json::Json;
 use crate::knowledge::sgdb::{open, SgdbClient, SgdbConfig, TextHit, Transport};
 use crate::phase_memory::ComplexPhaseMemory;
 
+use super::plh::PlhIndex;
 use super::provenance::{corroborate, Witness};
 use super::{AgentConfig, Claim, ExpertId, ExpertOutput, Feedback, Task, TaskFeatures};
 
@@ -58,7 +59,7 @@ pub fn default_experts(cfg: &AgentConfig) -> Vec<Box<dyn Expert>> {
         Ok(expert) => experts.push(Box::new(expert)),
         Err(e) => eprintln!("aviso: transplante indisponível ({e})"),
     }
-    experts.push(Box::new(PhaseExpert::new(64)));
+    experts.push(Box::new(PhaseExpert::with_plh(64, &facts)));
     experts.push(Box::new(LogicExpert::new(96, 512)));
     experts.push(Box::new(SolverExpert::new(256, 400)));
     if let Some(spec) = &cfg.sgdb {
@@ -329,6 +330,8 @@ struct PhaseExpert {
     memory: ComplexPhaseMemory,
     labels: Vec<String>,
     dim: usize,
+    /// Índice PLH para consultas relacionais (opcional).
+    plh: Option<PlhIndex>,
 }
 
 impl PhaseExpert {
@@ -338,7 +341,15 @@ impl PhaseExpert {
             memory: ComplexPhaseMemory::new(dim),
             labels: Vec::new(),
             dim,
+            plh: None,
         }
+    }
+
+    /// Especialista de fase com o índice PLH construído dos fatos.
+    fn with_plh(dim: usize, facts: &[(String, String, String)]) -> Self {
+        let mut expert = Self::new(dim);
+        expert.plh = Some(PlhIndex::new(facts));
+        expert
     }
 
     /// Semeia padrões rotulados (para testes/demos).
@@ -353,6 +364,48 @@ impl PhaseExpert {
         }
         expert
     }
+
+    /// Consulta relacional pelo índice PLH (autoridade ≤ 120, nunca `Act`).
+    fn infer_fact(&mut self, task: &Task) -> ExpertOutput {
+        let Task::Fact { subject, relation } = task else {
+            return ExpertOutput::empty(ExpertId::Phase, "tarefa não é recall nem fato");
+        };
+        let Some(plh) = self.plh.as_mut() else {
+            return ExpertOutput::empty(ExpertId::Phase, "PLH desligado");
+        };
+        let Some((value, confidence)) = plh.query(subject, relation) else {
+            return ExpertOutput::empty(ExpertId::Phase, "PLH sem evidência");
+        };
+        let cert = EngineCertificate::new(
+            0.0,
+            f64::from(confidence),
+            0,
+            f64::from(confidence),
+            Provenance::Inferred,
+        );
+        ExpertOutput {
+            expert: ExpertId::Phase,
+            claims: vec![Claim::new(
+                subject.clone(),
+                relation.clone(),
+                value,
+                confidence,
+                super::LEARN_AUTH_CAP,
+                ExpertId::Phase,
+                Provenance::Inferred,
+            )],
+            confidence,
+            certificate: Some(cert),
+            detail: format!(
+                "PLH ent={} verb={} max_load={} dropped={}",
+                plh.entities(),
+                plh.verbs(),
+                plh.max_load(),
+                plh.dropped()
+            ),
+            cost_us: 0,
+        }
+    }
 }
 
 impl Expert for PhaseExpert {
@@ -361,16 +414,16 @@ impl Expert for PhaseExpert {
     }
 
     fn probe(&self, task: &Task, _features: &TaskFeatures) -> f32 {
-        if matches!(task, Task::Recall { .. }) {
-            1.0
-        } else {
-            0.0
+        match task {
+            Task::Recall { .. } => 1.0,
+            Task::Fact { .. } if self.plh.is_some() => 0.5,
+            _ => 0.0,
         }
     }
 
     fn infer(&mut self, task: &Task) -> ExpertOutput {
         let Task::Recall { cue } = task else {
-            return ExpertOutput::empty(self.id(), "tarefa não é recall");
+            return self.infer_fact(task);
         };
         if cue.len() != self.dim {
             return ExpertOutput::empty(

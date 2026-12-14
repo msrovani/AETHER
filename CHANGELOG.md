@@ -177,6 +177,29 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.9.0] - 2026-12-14
+
+### Adicionado
+
+- **PLH no agente** (`src/agent/plh.rs` + `PhaseExpert::infer_fact`): índice
+  sharded `24 × ≤48` sobre o mundo de fase do núcleo, consulta `hot_query`
+  zero-alocação, autoridade `120` (nunca `Act`). Gate `plh_agent_gate` 3/3.
+- **Plano de mitose celular** (`src/platform/mitosis.rs`): predicado de
+  saturação determinístico (L2, densidade com piso 0,15, shards e ordem local),
+  partição sem perda de fatos e `within_l2`. 2/2 testes de unidade. O supervisor
+  de spawn é a etapa seguinte.
+
+### Bloqueado
+
+- **BGE-M3 real**: o workspace não tem encoder nem pesos; `EmbedPort` é
+  contrato que recusa. O E1 sintético segue NO-GO e a medição real disponível
+  (AUC cru 0,6892 vs ZCA 0,6866) não autoriza declarar GO.
+
+### Notas
+
+- O I5.2 segue NO-GO (A saturado, C prejudicial, D sem 2ª raiz) e o
+  endurecimento do `evidence_chains` numérico continua em fatia dedicada.
+
 ## [0.8.1] - 2026-12-14
 
 ### Adicionado

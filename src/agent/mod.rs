@@ -82,6 +82,7 @@ pub mod nl_out;
 pub mod ocr;
 pub mod p2p;
 pub mod planner;
+pub mod plh;
 pub mod predict;
 pub mod provenance;
 pub mod registry;

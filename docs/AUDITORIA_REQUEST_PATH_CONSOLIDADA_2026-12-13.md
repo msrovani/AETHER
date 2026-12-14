@@ -1624,5 +1624,60 @@ revisão, conforme o contrato).
 **591/591** (`--features api`) · `fmt`/`clippy` limpos nos arquivos novos.
 **Sem commit até revisão do diff** (contrato deste prompt).
 
+---
+
+# 36. PLH fiado, mitose planejada e BGE bloqueado (0.9.0)
+
+## 36.1 PLH no agente (APLICADO)
+
+- `src/agent/plh.rs`: `PlhIndex` sobre o mundo de fase do
+  `core::phase_language` (codebooks de entidade/verbo, âncoras de papel,
+  acumuladores sharded, `K_TRACES`). Consulta por `hot_query` no shard
+  `(sujeito, verbo)`; teto de **48 fatos/shard** aplicado na construção
+  (`dropped` conta o excedente); `query_pair` é zero-alocação.
+- `PhaseExpert` ganhou o índice opcional e o braço `Task::Fact`
+  (`infer_fact`), emitindo `Claim` com autoridade **120** (`LEARN_AUTH_CAP`),
+  nunca `Act`. `default_experts` constrói o PLH a partir dos fatos.
+- Gate `tests/plh_agent_gate.rs` **3/3**: 24 fatos com `recall@1` correto,
+  `max_load <= 48`, 60 fatos no mesmo shard → `max_load = 48` e `12`
+  descartados, `0` alocações no hot query e o agente usa `ExpertId::Phase` sem
+  conceder `Act`.
+
+## 36.2 Mitose celular (PLANO APLICADO, SPAWN NÃO)
+
+`src/platform/mitosis.rs`: `plan(MitosisInput) -> MitosisPlan` determinístico.
+Não divide abaixo do piso de densidade (`0,15`); satura com working set acima
+de 80% da L2, densidade `> 0,8`, fatos/shard `> 48` ou ordem local `> 0,85`;
+filhos = `max(ceil(bytes/L2), ceil(fatos/(48·shards)), 2)` limitado a 16, com
+`covers()` (nenhum fato perdido) e `within_l2`. Testes de unidade **2/2**
+(folga e piso mandam; saturado divide sem perder fatos e é determinístico).
+O **supervisor de spawn** e a reconciliação multi-valor no `neural-sgdb` são a
+etapa seguinte: este contrato é a decisão, não a criação de processos.
+
+## 36.3 BGE-M3 real (BLOQUEADO)
+
+`EmbedPort::encode_refuse` sempre recusa (`src/agent/embed.rs`) e o workspace
+não tem inferenciador BGE-M3 nem pesos. A era `BAAI/bge-m3` 1024d existe como
+**contrato**, não como encoder. O experimento de calibração já rodado com
+embeddings sintéticas deu **E1 NO-GO** (§27), e a medição real disponível na
+memória (AUC cru 0,6892 vs ZCA 0,6866) aponta na mesma direção. Sem modelo,
+não há GO a declarar: `UNKNOWN ≠ GO`.
+
+## 36.4 Lições
+
+1. **PLH cabe sem criar slot novo:** estender o `PhaseExpert` (que já existia)
+   evita duplicar `ExpertId` e quebrar o mapeamento de 6 slots do MoE.
+2. **Capacidade no tipo, não no chamador:** o teto de 48/shard é aplicado na
+   construção do índice; o excedente é contado, não silenciado.
+3. **Decisão de mitose é separável do supervisor de spawn:** o plano
+   determinístico pode ser provado hoje; criar processos é outro contrato.
+4. **Falta de encoder não se contorna com documentação:** BGE-M3 fica
+   BLOQUEADO até existir modelo/inferenciador; a calibração sintética não
+   substitui a medição real.
+
+**Validação:** bateria GO/NO-GO de 13 alvos (36 testes) verde · `--lib`
+592/592 (`--features api`) · `fmt`/`clippy` limpos nos arquivos novos.
+
+
 
 
