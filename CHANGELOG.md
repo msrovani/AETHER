@@ -177,6 +177,21 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.9.1] - 2026-12-14
+
+### Adicionado
+
+- **Revisão das regras de IA** (`docs/AI_RULES_REVISION_2026-12-14.md`):
+  sonda exploratória separada de gate de claim; allowlist auditada de
+  dependências por feature; `PolicyMemory` separada da memória factual;
+  `T0` como envelope (10 ms, `0 B` em `step_into`, `<= 1,25 MB`); contratos de
+  divergência unificados; métrica de aquisição no lugar do `ACQ 100`.
+- **`PolicyMemory`** (`src/agent/policy.rs`): proposta `120`, sanção `255` só com
+  verificação HITL, serialização JSON com recarga capada em `200`
+  (texto não confiável exige re-sanção). Gate `policy_memory_gate` 4/4.
+- **Marcação de fallback** com o comparativo de métricas e o quadro GO/NO-GO
+  (`docs/AUDITORIA_REQUEST_PATH_CONSOLIDADA…` §37).
+
 ## [0.9.0] - 2026-12-14
 
 ### Adicionado

@@ -131,6 +131,14 @@ rustflags = ["-C", "target-cpu=native"]
 
 ## 3. Contratos de Performance e de Latência (verificáveis, não aspiracionais)
 
+> **Envelope, não número mágico (revisão 2026-12-14).** O invariante
+> operacional do `T0` é o envelope: período de 10 ms, `0 B` alocados em
+> `step_into`, working set `<= 1,25 MB` e determinismo bit-a-bit. Os `81,3 µs`
+> por quadro são o **orçamento de referência** do projeto (medido em
+> configuração específica), não uma promessa universal: medições desta máquina
+> variaram de 67 a 176 µs conforme carga e perfil. Nenhum gate compara latência
+> absoluta sem p50 pareado.
+
 Toda meta abaixo é medida com `criterion` (mediana e p99) em hardware de referência declarado em
 `benches/README.md` (CPU, núcleos, governor, `isolcpus`). Rodar benchmarks com o servidor de TUI
 desligado e `taskset`/`nice -n -20` quando disponível.

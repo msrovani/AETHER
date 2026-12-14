@@ -1,0 +1,191 @@
+//! Memória de **política** durável, separada da memória factual.
+//!
+//! Fato é evidência (nunca instrução). Política é uma regra de comportamento:
+//! só pode chegar a `255` com sanção HITL verificada pelo **segredo do
+//! servidor** (`Authority::hitl(token_ok)`), nunca por campo do corpo nem por
+//! aprovação em chat. Sem token, a proposta fica no teto aprendido (`120`) e
+//! **não** substitui uma política já sancionada.
+
+use crate::core::authority::{Authority, HITL, TETHERED};
+
+/// Entrada de política.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PolicyEntry {
+    /// Chave estável (ex.: `"memoria.escopo"`).
+    pub key: String,
+    /// Regra em texto curto (não é prompt; é política auditável).
+    pub value: String,
+    /// Autoridade efetiva (`<= 120` proposta; `255` sancionada).
+    pub authority: u8,
+}
+
+impl PolicyEntry {
+    /// Foi sancionada por humano?
+    pub fn is_sanctioned(&self) -> bool {
+        self.authority == HITL
+    }
+}
+
+/// Conjunto de políticas do organismo.
+#[derive(Clone, Debug, Default)]
+pub struct PolicyMemory {
+    entries: Vec<PolicyEntry>,
+}
+
+impl PolicyMemory {
+    /// Vazia.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Políticas guardadas.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// `true` sem políticas.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Leitura por chave.
+    pub fn get(&self, key: &str) -> Option<&PolicyEntry> {
+        self.entries.iter().find(|e| e.key == key)
+    }
+
+    /// Políticas sancionadas por HITL.
+    pub fn sanctioned(&self) -> usize {
+        self.entries.iter().filter(|e| e.is_sanctioned()).count()
+    }
+
+    /// Maior autoridade presente.
+    pub fn max_authority(&self) -> u8 {
+        self.entries.iter().map(|e| e.authority).max().unwrap_or(0)
+    }
+
+    fn set(&mut self, key: &str, value: String, authority: u8) -> u8 {
+        if let Some(entry) = self.entries.iter_mut().find(|e| e.key == key) {
+            // Política sancionada não é rebaixada nem sobrescrita por proposta.
+            if entry.is_sanctioned() && authority < HITL {
+                return entry.authority;
+            }
+            entry.value = value;
+            entry.authority = authority;
+            authority
+        } else {
+            self.entries.push(PolicyEntry {
+                key: key.to_string(),
+                value,
+                authority,
+            });
+            authority
+        }
+    }
+
+    /// Propõe uma política no teto aprendido (`120`). Devolve a autoridade
+    /// efetiva (uma política sancionada existente permanece `255`).
+    pub fn propose(&mut self, key: &str, value: &str) -> u8 {
+        let authority = Authority::from_untrusted_text(TETHERED).raw();
+        self.set(key, value.to_string(), authority)
+    }
+
+    /// Sanciona uma política: `255` **somente** se `hitl_ok` (o chamador já
+    /// verificou o segredo do servidor em tempo constante). Sem token, vale
+    /// como proposta `120`.
+    pub fn sanction(&mut self, key: &str, value: &str, hitl_ok: bool) -> u8 {
+        let authority = Authority::hitl(hitl_ok).raw();
+        self.set(key, value.to_string(), authority)
+    }
+
+    /// Serializa para JSON (custódia durável; autoridade preservada).
+    pub fn to_json(&self) -> crate::json::Json {
+        use crate::json::Json;
+        Json::obj([
+            ("schema", Json::str("aether.policy_memory/1")),
+            (
+                "entries",
+                Json::Arr(
+                    self.entries
+                        .iter()
+                        .map(|e| {
+                            Json::obj([
+                                ("key", Json::str(e.key.as_str())),
+                                ("value", Json::str(e.value.as_str())),
+                                ("authority", Json::num(f64::from(e.authority))),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+        ])
+    }
+
+    /// Carrega de JSON. Autoridade é capada pela escada (`from_server`, ≤200;
+    /// só uma sanção HITL explícita posterior pode marcar `255`).
+    pub fn from_json(doc: &crate::json::Json) -> Self {
+        let mut out = Self::new();
+        let Some(entries) = doc.get("entries").and_then(|v| v.as_arr()) else {
+            return out;
+        };
+        for entry in entries {
+            let (Some(key), Some(value)) = (
+                entry.get("key").and_then(|v| v.as_str()),
+                entry.get("value").and_then(|v| v.as_str()),
+            ) else {
+                continue;
+            };
+            let authority = crate::core::authority::Authority::from_server(
+                entry
+                    .get("authority")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0)
+                    .min(255) as u8,
+            )
+            .raw();
+            out.set(key, value.to_string(), authority);
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn proposta_fica_em_120_e_sancao_sem_token_tambem() {
+        let mut mem = PolicyMemory::new();
+        assert_eq!(mem.propose("a", "x"), 120);
+        assert_eq!(mem.sanction("b", "y", false), 120);
+        assert_eq!(mem.max_authority(), 120);
+        assert_eq!(mem.sanctioned(), 0);
+    }
+
+    #[test]
+    fn sancao_com_token_chega_a_255_e_nao_e_sobrescrita() {
+        let mut mem = PolicyMemory::new();
+        assert_eq!(mem.sanction("a", "oficial", true), 255);
+        assert_eq!(mem.sanctioned(), 1);
+        // Proposta posterior não rebaixa a política sancionada.
+        assert_eq!(mem.propose("a", "rascunho"), 255);
+        assert_eq!(mem.get("a").expect("entrada").value, "oficial");
+        // Sanção nova (outro humano) pode atualizar.
+        assert_eq!(mem.sanction("a", "oficial-2", true), 255);
+        assert_eq!(mem.get("a").expect("entrada").value, "oficial-2");
+    }
+
+    #[test]
+    fn json_nao_cunha_255_ao_recarregar() {
+        let mut mem = PolicyMemory::new();
+        mem.sanction("a", "oficial", true);
+        let doc = mem.to_json();
+        let loaded = PolicyMemory::from_json(&doc);
+        // Arquivo é texto não confiável: a autoridade recarregada para em 200.
+        assert_eq!(loaded.get("a").expect("entrada").authority, 200);
+        assert_eq!(loaded.sanctioned(), 0);
+        // Re-sancionar pelo canal HITL devolve 255.
+        let mut loaded = loaded;
+        assert_eq!(loaded.sanction("a", "oficial", true), 255);
+        assert_eq!(loaded.sanctioned(), 1);
+    }
+}

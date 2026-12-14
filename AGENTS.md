@@ -120,3 +120,21 @@ tokeniza.
 - `docs/O_PROBLEMA_DOS_3_CORPOS_NAO_VOL3.md` §3–§8 — doutrina do encaixe.
 - `src/knowledge/sgdb/` — implementação (`wire`, `transport`, `client`,
   `ledger`, `worker`, `cli`).
+
+## Revisão de regras (0.9.x, aprovada pelo dono do projeto)
+
+Registro completo: `docs/AI_RULES_REVISION_2026-12-14.md`. Em resumo:
+
+- **Sonda exploratória ≠ gate de claim.** Sonda é informal e não promove nada;
+  gate congela o critério antes da corrida e vira artefato durável.
+- **Dependências:** allowlist auditada por feature (`crypto`, `embed`, `mmap`);
+  crate nova só com revisão de cadeia de suprimentos e sanção HITL.
+- **Política ≠ fato:** `PolicyMemory` guarda regras de comportamento; `255` só
+  com o segredo HITL do servidor (`Authority::hitl`), nunca pelo corpo.
+- **`T0` é envelope:** período de 10 ms, `0 B` em `step_into`, working set
+  `<= 1,25 MB`. Os `81,3 µs` são orçamento de referência, não medida universal.
+- **Divergência:** `ScopeLedger` (append + argmax), `S0Snapshot::reconcile`
+  (tipada) e `FusionLedger` (supersede com gist) são contratos distintos; não
+  chamar nenhum de "merge-on-read".
+- **Métrica de aquisição** substitui o `ACQ 100` como régua de progresso:
+  cobertura útil, `Pass@K → Pass@1` e tarefas resolvidas por sonda.

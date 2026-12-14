@@ -1678,6 +1678,54 @@ não há GO a declarar: `UNKNOWN ≠ GO`.
 **Validação:** bateria GO/NO-GO de 13 alvos (36 testes) verde · `--lib`
 592/592 (`--features api`) · `fmt`/`clippy` limpos nos arquivos novos.
 
+---
+
+# 37. Marcação de fallback 0.9.1 (2026-12-14)
+
+Estado do projeto antes da implementação do plano de adequação às regras
+revisadas. É o ponto de restauração: tudo abaixo foi medido, não prometido.
+
+## 37.1 Comparativo com a linha de base inicial
+
+| Eixo | 1º resultado | Atual | Leitura |
+|---|---:|---:|---|
+| `ACQ` (suíte própria) | 100 | **100** | paridade de integridade |
+| `T12` latência / recall@1 | 13,5 µs / 1,0 | **3,765 µs / 1,0** | melhorou |
+| `T03` erro pós-ruptura | 2,866 → 0,000155 | **2,866 → 0,000155** | paridade |
+| `T08` composto | 1,0 | **1,0** | paridade |
+| `hot_path_bytes` | 0 | **0** | paridade |
+| Vazão Basal p50 | 146,5 µs | **67,1–176,4 µs** | depende da carga; dentro do orçamento |
+| `act` precision (híbrido LLM+AETHER) | 0,150 | **0,367** | +2,4× |
+| falsos `act` | 850 | **19** | −97,8% |
+| Precisão da resposta (híbrido) | 0,150 | 0,147 | não melhorou |
+| Cobertura útil | 0,030 | 0,030-0,044 | patamar |
+| Currículo: redução de candidatos | 47,7% | **84,0%** | supera |
+| S-Hop: padrões recuperados | 4-8 | **32** (recall@1 1,0) | rompeu o teto |
+| G-ABD | não fiado | **fiado** (3/turno, teto 120) | novo |
+| PLH no agente | não fiado | **fiado** (shards 24×48) | novo |
+| `publish` do governador | 3.610 µs | **1 µs p50** | −99,97% |
+| `period_us` p99.9 | 10.143 µs (ocioso) | **10.123-28.352 µs** | passa ocioso, falha sob carga |
+
+## 37.2 Quadro GO / NO-GO
+
+**GO (medido):** auditoria cognitiva 12/12; suíte do agente 24/24; G-LAW 4/4;
+S-Hop GO; G-ISO/G-MORPH GO; currículo E2/E3 GO; `SleepCycle` GO; circuito de
+tarefa única GO; S0 mmap/SPSC/UG-01 GO; `PolicyMemory` GO (255 só com HITL).
+
+**NO-GO (medido e registrado):** I5.2 multi-hop (A saturou 20/20, C 3/20
+prejudicial, D sem 2ª raiz); E1/ZCA (não superou o escore cru); BGE-M3 real
+(bloqueado por ausência de encoder/pesos); `UC-05` parcial (spawn de thread
+aloca); `UB-08` (assinatura in-process exige decisão de dependência).
+
+**UNKNOWN:** contenção com SGDB real em produção; `p99.9` do governador sob
+carga; qualidade semântica do BGE-M3 real.
+
+## 37.3 Invariantes do marcador
+
+`step_into` com `0 B`; `--lib` 597/597; contratos `S0` 80 B, estado 32 B,
+`AEAF` 112 B; escada `96/120/128/200/255`; árvore pronta para restaurar via
+`git checkout 0.9.1`.
+
 
 
 
