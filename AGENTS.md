@@ -138,3 +138,5 @@ Registro completo: `docs/AI_RULES_REVISION_2026-12-14.md`. Em resumo:
   chamar nenhum de "merge-on-read".
 - **Métrica de aquisição** substitui o `ACQ 100` como régua de progresso:
   cobertura útil, `Pass@K → Pass@1` e tarefas resolvidas por sonda.
+- **Versão `1.0.0` só com sanção HITL.** A linha permanece em `0.9.x` até um
+  release explicitamente aprovado pelo canal humano (`x-aether-hitl`).

@@ -4,7 +4,7 @@ resolver = "2"
 
 [package]
 name = "aether_engine"
-version = "0.9.1"
+version = "0.9.2"
 edition = "2021"
 rust-version = "1.78"
 description = "AETHER — motor de computação pós-token baseado em física contínua (Ising contínuo, interferência espectral, Kuramoto UDP)"
@@ -120,6 +120,13 @@ language-gemma = ["agent"]
 # F1: liga o binding PyO3 do crate aether-decision (embed do interpretador).
 # Opt-in: o build default NAO precisa de Python (Eixo C do plano).
 decision-pyo3 = ["aether_decision/pyo3"]
+
+# Allowlist de dependencias (docs/DEPENDENCY_POLICY.md). Vazias ate a primeira
+# crate aprovada: ligar uma crate exige revisao de cadeia de suprimentos + HITL.
+crypto = []
+embed = []
+mmap = []
+sandbox = []
 
 [dependencies]
 # A4 (T-CLIP) — só sob `--features clip`; o core padrão não toca o clipboard.

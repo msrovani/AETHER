@@ -177,6 +177,38 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.9.2] - 2026-12-14
+
+### Adicionado
+
+- **Envelope do `T0` formalizado** (`docs/T0_ENVELOPE.md` e
+  `tests/t0_envelope_gate.rs`): só `step_into` exige `0` alocações; `T1/T2`
+  podem alocar de forma limitada. Medido: pegada de heap 225.460 B (teto
+  1,25 MB), `0` alocações no passo quente, `0 B` de crescimento em 200 quadros.
+- **Protocolo de sondas** (`docs/PROBE_PROTOCOL.md`): sonda não promove; gate
+  congela o critério antes da corrida.
+- **Contratos de divergência** (`docs/DIVERGENCE_CONTRACTS.md`): `ScopeLedger`
+  (argmax), `S0Snapshot::reconcile` (tipada) e `FusionLedger` (supersede com
+  gist) nomeados sem "merge-on-read".
+- **Política de dependências** (`docs/DEPENDENCY_POLICY.md`),
+  `data/dependency_allowlist.json`, `tools/deps_gate.py` (27 deps diretas, `0`
+  fora da allowlist) e buckets vazios `crypto`/`embed`/`mmap`/`sandbox`.
+- **Métrica de aquisição** (`docs/ACQUISITION_METRIC.md`): cobertura útil,
+  candidatos por tarefa, `Pass@K → Pass@1` e rendimento abdutivo no lugar do
+  `ACQ 100` como manchete.
+
+### Mudado
+
+- `PolicyMemory::effective_u64`: precedência `env > política > default`, com
+  kill switches exclusivamente em ambiente.
+
+### Notas
+
+- Sonda semântica real (`Qwen3-Embedding` offline) segue **NO-GO** por ausência
+  de runtime; nenhuma crate nova foi adicionada.
+- A versão `1.0.0` fica reservada a um release com sanção HITL explícita; a
+  linha permanece em `0.9.x`.
+
 ## [0.9.1] - 2026-12-14
 
 ### Adicionado

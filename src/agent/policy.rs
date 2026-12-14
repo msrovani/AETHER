@@ -97,6 +97,15 @@ impl PolicyMemory {
         self.set(key, value.to_string(), authority)
     }
 
+    /// Resolve um valor numérico com precedência `env > política > default`.
+    ///
+    /// Kill switches **não** passam por aqui: continuam exclusivamente em env.
+    pub fn effective_u64(&self, key: &str, env_value: Option<u64>, default: u64) -> u64 {
+        env_value
+            .or_else(|| self.get(key).and_then(|e| e.value.trim().parse().ok()))
+            .unwrap_or(default)
+    }
+
     /// Serializa para JSON (custódia durável; autoridade preservada).
     pub fn to_json(&self) -> crate::json::Json {
         use crate::json::Json;
@@ -172,6 +181,15 @@ mod tests {
         // Sanção nova (outro humano) pode atualizar.
         assert_eq!(mem.sanction("a", "oficial-2", true), 255);
         assert_eq!(mem.get("a").expect("entrada").value, "oficial-2");
+    }
+
+    #[test]
+    fn precedencia_env_politica_default() {
+        let mut mem = PolicyMemory::new();
+        mem.propose("probe_budget", "16");
+        assert_eq!(mem.effective_u64("probe_budget", Some(4), 8), 4);
+        assert_eq!(mem.effective_u64("probe_budget", None, 8), 16);
+        assert_eq!(mem.effective_u64("ausente", None, 8), 8);
     }
 
     #[test]

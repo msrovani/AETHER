@@ -1,0 +1,35 @@
+# Envelope do T0 (T0/T1/T2)
+
+> Decisão de 2026-12-14. Substitui a leitura de que **todo** caminho do núcleo
+> precisaria ser zero-alocação. O invariante operacional é o envelope, não o
+> número absoluto de 81,3 µs.
+
+## Camadas
+
+| Camada | O que é | Exigência |
+|---|---|---|
+| **T0** | `ClosedLoopOrganism::step_into` e os passos do laço de 60 Hz | **0 alocações**, working set `<= 1,25 MB`, determinismo bit-a-bit, período de 10 ms |
+| **T1** | uma chamada de motor fora do laço: `relax_into`, `forward_into`, ponte F1, `commit_run` | alocação limitada permitida; medir antes de otimizar |
+| **T2** | agente, PLH, consolidação, currículo, ZCA, borda HTTP/SGDB | alocação livre; nunca no `T0` |
+
+`81,3 µs` é o **orçamento de referência** do quadro M4. Medições desta máquina
+variaram de 67 a 176 µs conforme carga e perfil; comparação de latência exige
+p50 pareado.
+
+## Prova
+
+`tests/t0_envelope_gate.rs` (feature `m4`):
+
+- pegada de heap do organismo após warm-up: **225.460 B** (teto 1.250.000);
+- alocações em `step_into`: **0**;
+- 200 quadros repetidos: **0 B** de crescimento de memória viva;
+- pico do processo no gate: **0,22 MB**.
+
+`tests/alloc_invariants.rs` continua válido como banco de provas de `T1/T2`
+(solver, onda, ponte, codec, multi-batch) — não é mais o contrato do `T0`.
+
+## O que continua proibido
+
+- alocar em `step_into`;
+- `Vec`/`String`/I/O no caminho matemático do núcleo;
+- `unsafe` fora dos módulos declarados (6 exceções auditadas).

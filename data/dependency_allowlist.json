@@ -1,0 +1,38 @@
+{
+  "schema": "aether.dependency_allowlist/1",
+  "note": "Crate nova só entra aqui com revisão de cadeia de suprimentos + hash/vendor + sanção HITL. Buckets vazios = nenhuma crate aprovada para a feature.",
+  "core": [
+    "aether_decision",
+    "ndarray",
+    "rustfft",
+    "realfft",
+    "num-complex",
+    "rand",
+    "rand_chacha",
+    "socket2",
+    "crossbeam-channel",
+    "thiserror"
+  ],
+  "platform": [
+    "arboard",
+    "ratatui",
+    "crossterm",
+    "core_affinity",
+    "num_cpus",
+    "wgpu",
+    "bytemuck"
+  ],
+  "agent": ["serde", "serde_json", "httparse"],
+  "dashboard": ["eframe", "egui"],
+  "jit": [
+    "cranelift-jit",
+    "cranelift-module",
+    "cranelift-codegen",
+    "cranelift-frontend",
+    "cranelift-native"
+  ],
+  "crypto": [],
+  "embed": [],
+  "mmap": [],
+  "sandbox": []
+}
