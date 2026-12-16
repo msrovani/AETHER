@@ -668,6 +668,23 @@ pub struct AgentMetrics {
 /// Teto do buffer de episódios do agente (drenado pelo worker).
 const EPISODE_CAP: usize = 64;
 
+/// Novidade (`z-score`) a partir da qual vale abrir sonda abdutiva.
+pub const PROBE_NOVELTY_Z: f32 = 2.5;
+/// Suporte de recall abaixo do qual vale abrir sonda mesmo sem novidade.
+pub const PROBE_SUPPORT_FLOOR: f32 = 0.30;
+
+/// Decide se a abstenção deve virar sonda (`B10`).
+///
+/// No warm-up do `SelfField` mantém o comportamento anterior (`true`); depois
+/// só sonda quando a novidade interna é alta **ou** o suporte de recall é baixo.
+/// É uma política de custo, não de autoridade: a sonda continua com teto 120.
+pub fn should_probe(self_field_ready: bool, novelty_z: f32, support: f32) -> bool {
+    if !self_field_ready {
+        return true;
+    }
+    (novelty_z.is_finite() && novelty_z > PROBE_NOVELTY_Z) || support < PROBE_SUPPORT_FLOOR
+}
+
 /// Agente AETHER.
 pub struct AetherAgent {
     experts: Vec<Box<dyn Expert>>,
@@ -769,6 +786,16 @@ impl AetherAgent {
     /// Erro corrente de auto-predição do `SelfField`.
     pub fn self_field_error(&self) -> f32 {
         self.self_field.self_prediction_error()
+    }
+
+    /// O `SelfField` já passou do warm-up?
+    pub fn self_field_ready(&self) -> bool {
+        self.self_field.steps() >= u64::from(self.self_field.config().warmup_steps)
+    }
+
+    /// Z-score de novidade do `SelfField`.
+    pub fn self_field_novelty(&self) -> f32 {
+        self.self_field.novelty_z()
     }
 
     /// Drena os episódios contínuos observados.

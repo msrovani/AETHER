@@ -177,6 +177,34 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.9.5] - 2026-12-16
+
+### Adicionado
+
+- **Frame v2 em memória compartilhada** (`SharedFrameWriter`/`Reader` com
+  seqlock): publicação por quadro sem syscall; o arquivo atômico continua no
+  intervalo adaptativo para consumidores externos. Gate `s0_mmap_spsc_gate` 1/1.
+- **Prioridade de thread do governador** (`platform::priority`, desligável por
+  `AETHER_NO_PRIORITY`): sob 12 processos competindo, `period_us` p99.9
+  **10.442 µs vs 30.880 µs** sem prioridade (alvo 16.667).
+- **Política de sonda pelo `SelfField`** (`should_probe`): no warm-up mantém o
+  `G-ABD`; depois sonda só com novidade `z>2,5` ou suporte `<0,30`. Gate 2/2.
+- **Supervisor de mitose** (`mitosis::supervise`): descritores `ChildShard` com
+  `ScopeId` próprio e partição sem perda. Testes 3/3.
+- **Sidecar de embedding** (`tools/embed_server.py`, `tools/embed_probe.py`):
+  `Qwen3-Embedding-0.6B` em CPU, 768d via MRL; sonda no L2: pessoa→país 0,25,
+  pessoa→continente 0,68, país→continente 1,00 (autoridade ≤120, era candidata).
+
+### Mudado
+
+- **`UC-05` aceito**: só `step_into` exige `0` alocação; o caminho multi-batch
+  pode alocar o pacote de thread (documentado em `docs/T0_ENVELOPE.md`).
+
+### Notas
+
+- A JEPA (0.9.4) veio de sessão concorrente e foi preservada.
+- `1.0.0` continua reservado a um release com sanção HITL.
+
 ## [0.9.4] - 2026-12-15
 
 ### Adicionado

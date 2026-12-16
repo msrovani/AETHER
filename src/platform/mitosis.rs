@@ -65,6 +65,47 @@ impl MitosisPlan {
     }
 }
 
+/// Descritor de um filho planejado.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChildShard {
+    /// Escopo do filho (distinto do pai e dos irmãos).
+    pub scope: crate::core::knowledge_bridge_f1::ScopeId,
+    /// Fatos atribuídos.
+    pub facts: usize,
+}
+
+/// Materializa o plano em descritores de filhos `N=64`.
+///
+/// **Não cria processos**: devolve o que um supervisor de `spawn` consumiria.
+/// A partição é determinística e cobre todos os fatos (resto nos primeiros).
+/// Cada filho recebe `run_id = pai + 1 + i`; chamadas repetidas a partir do
+/// mesmo pai colidiriam, então o chamador deve avançar o `run_id` do pai.
+pub fn supervise(
+    plan: &MitosisPlan,
+    parent: crate::core::knowledge_bridge_f1::ScopeId,
+    facts: usize,
+) -> Vec<ChildShard> {
+    if !plan.split {
+        return vec![ChildShard {
+            scope: parent,
+            facts,
+        }];
+    }
+    let children = plan.children.max(1);
+    let base = facts / children;
+    let rem = facts % children;
+    (0..children)
+        .map(|i| ChildShard {
+            scope: crate::core::knowledge_bridge_f1::ScopeId::new(
+                parent.organism_id,
+                parent.run_id.saturating_add(1 + i as u64),
+                parent.app_tag,
+            ),
+            facts: base + usize::from(i < rem),
+        })
+        .collect()
+}
+
 /// Planeja a mitose por saturação.
 ///
 /// Regras, nesta ordem:
@@ -151,5 +192,40 @@ mod tests {
         assert!(a.children >= 2);
         assert!(a.covers(hot.facts));
         assert!(a.within_l2, "cada filho cabe na L2");
+    }
+
+    #[test]
+    fn supervisor_particiona_sem_perder_e_sem_colidir_escopo() {
+        use crate::core::knowledge_bridge_f1::ScopeId;
+        let parent = ScopeId::new(1, 0, 1);
+        let idle = plan(MitosisInput {
+            working_bytes: 100_000,
+            coupling_density: 0.5,
+            facts: 100,
+            shards: 24,
+            local_order: 0.4,
+        });
+        let one = supervise(&idle, parent, 100);
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].scope, parent);
+        assert_eq!(one[0].facts, 100);
+
+        let hot = plan(MitosisInput {
+            working_bytes: 4_000_000,
+            coupling_density: 0.9,
+            facts: 5_000,
+            shards: 24,
+            local_order: 0.9,
+        });
+        let children = supervise(&hot, parent, 5_000);
+        assert_eq!(children.len(), hot.children);
+        assert_eq!(children.iter().map(|c| c.facts).sum::<usize>(), 5_000);
+        let mut scopes: Vec<_> = children.iter().map(|c| c.scope).collect();
+        let n = scopes.len();
+        scopes.sort_by_key(|s| (s.organism_id, s.run_id, s.app_tag));
+        scopes.dedup();
+        assert_eq!(scopes.len(), n, "escopos de filhos colidiram");
+        assert!(scopes.iter().all(|s| *s != parent), "filho reusa o pai");
+        assert_eq!(children, supervise(&hot, parent, 5_000), "deterministico");
     }
 }

@@ -20,7 +20,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use aether_engine::core::s0_snapshot::{Divergence, S0Snapshot};
-use aether_engine::platform::s0_mmap::MappedS0;
+use aether_engine::platform::s0_mmap::{MappedS0, SharedFrameReader, SharedFrameWriter};
+use aether_engine::platform::state_bridge::{FrameV2Bridge, GovernorState};
 use aether_engine::platform::transducer_pump::TransducerPump;
 
 struct Counting;
@@ -123,6 +124,30 @@ fn gate_s0_mmap_spsc_ug01() {
     older.tick = 6;
     assert_eq!(older.reconcile(&a), Some(Divergence::OlderTick));
     let mmap_roundtrip_ok = true;
+
+    // --------------------- Caso 1b: frame v2 em memória compartilhada (B7)
+    // Publicação por seqlock: escritor único, leitor valida a sequência.
+    let name = format!("Local\\AetherGateFrameV2_{}", std::process::id());
+    let mut writer = SharedFrameWriter::create(&name).expect("shared writer");
+    let reader = SharedFrameReader::open(&name).expect("shared reader");
+    let mut gov = GovernorState {
+        coherence_r: 0.5,
+        identity_confidence: 0.9,
+        free_energy: 0.1,
+        flow_regime: 1,
+        niche_role: 0,
+        lan_peers: 0,
+        cycle_us: 10,
+        period_us: 10_000,
+    };
+    let frame1 = FrameV2Bridge::encode(&a, &gov);
+    writer.write(&frame1);
+    assert_eq!(reader.read(), Some(frame1), "roundtrip da memoria compartilhada");
+    gov.cycle_us = 11;
+    let frame2 = FrameV2Bridge::encode(&a, &gov);
+    writer.write(&frame2);
+    assert_eq!(reader.read(), Some(frame2), "segundo frame");
+    let shared_frame_roundtrip_ok = true;
 
     // ---------------------------------------------- Caso 2: concorrência CRC
     // No Windows uma view mapeada impede escrita/rename do alvo. O produtor
@@ -243,6 +268,7 @@ fn gate_s0_mmap_spsc_ug01() {
 
     // ----------------------------------------------------------- artefato
     let verdict = if mmap_roundtrip_ok
+        && shared_frame_roundtrip_ok
         && concurrent_crc_failures == 0
         && accepted > 0
         && spsc_allocs == 0
@@ -256,7 +282,7 @@ fn gate_s0_mmap_spsc_ug01() {
         "NO-GO"
     };
     let artifact = format!(
-        "{{\n  \"run_id\":\"{}\",\n  \"seed\":\"0x5A0\",\n  \"mmap_roundtrip_ok\":{mmap_roundtrip_ok},\n  \"concurrent_reads_accepted\":{accepted},\n  \"concurrent_reads_rejected\":{rejected},\n  \"concurrent_crc_failures\":{concurrent_crc_failures},\n  \"spsc_frames\":{frames},\n  \"spsc_consumer_allocs\":{spsc_allocs},\n  \"governor_work_p50_us\":{governor_work},\n  \"cbf_violations\":{cbf_violations},\n  \"verdict\":\"{verdict}\"\n}}\n",
+        "{{\n  \"run_id\":\"{}\",\n  \"seed\":\"0x5A0\",\n  \"mmap_roundtrip_ok\":{mmap_roundtrip_ok},\n  \"shared_frame_roundtrip_ok\":{shared_frame_roundtrip_ok},\n  \"concurrent_reads_accepted\":{accepted},\n  \"concurrent_reads_rejected\":{rejected},\n  \"concurrent_crc_failures\":{concurrent_crc_failures},\n  \"spsc_frames\":{frames},\n  \"spsc_consumer_allocs\":{spsc_allocs},\n  \"governor_work_p50_us\":{governor_work},\n  \"cbf_violations\":{cbf_violations},\n  \"verdict\":\"{verdict}\"\n}}\n",
         run_id()
     );
     std::fs::create_dir_all("target").expect("target");

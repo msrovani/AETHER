@@ -44,6 +44,7 @@ use aether_engine::core::sindy_jit::SindyJit;
 use aether_engine::platform::cadence::{CadenceStats, HybridCadence};
 use aether_engine::platform::host_transducer::{HostTransducer, WAVE_CHANNELS};
 use aether_engine::platform::lan;
+use aether_engine::platform::s0_mmap::{SharedFrameWriter, SHARED_FRAME_NAME};
 use aether_engine::platform::stage_profile::{
     StageProfiler, STAGE_INFERENCE, STAGE_KOOPMAN, STAGE_PUBLISH, STAGE_RG, STAGE_SPSC,
 };
@@ -161,6 +162,12 @@ fn niche_role(counts: [u64; 3]) -> u8 {
 }
 
 fn run() -> Result<(), String> {
+    // B8: prioridade de tempo real é best-effort; sem privilégio a chamada
+    // falha e o laço segue normalmente. `AETHER_NO_PRIORITY=1` desliga para o
+    // experimento A/B.
+    if std::env::var("AETHER_NO_PRIORITY").is_err() {
+        let _ = aether_engine::platform::priority::raise_current_thread_priority();
+    }
     let cli = parse_args()?;
 
     // ---------------------------------------------------------------- sensores
@@ -248,6 +255,9 @@ fn run() -> Result<(), String> {
     // Publicação adaptativa: por quadro em tmpfs, a cada 50 ms (ou transição)
     // em disco persistente. O contrato de leitura atômica não muda.
     frame_v2.set_interval(aether_engine::platform::state_bridge::publish_interval());
+    // Buffer compartilhado (B7): publicação por quadro sem syscall; o arquivo
+    // continua no intervalo adaptativo para consumidores externos.
+    let mut shared_frame = SharedFrameWriter::create(SHARED_FRAME_NAME).ok();
 
     let mut wave = [0.0f32; WAVE_CHANNELS];
     let mut z = [0.0f32; LATENT_DIM];
@@ -377,6 +387,10 @@ fn run() -> Result<(), String> {
             cert_digest: sha256(&frame32),
         };
         s0_bridge.maybe_write(&s0).map_err(err)?;
+        // Buffer compartilhado: todo quadro, sem I/O (seqlock).
+        if let Some(shared) = shared_frame.as_mut() {
+            shared.write(&FrameV2Bridge::encode(&s0, &state));
+        }
         // Um único rename publica S0 e estado da MESMA iteração (B-07).
         // UG-01: fsync amortizado (a cada 250 ms) e publicação adaptativa:
         // por quadro em tmpfs, a cada 50 ms (ou transição de regime/papel/

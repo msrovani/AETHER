@@ -49,8 +49,9 @@ use ndarray::{Array2, Array3};
 use crate::agent::degradation::DegradationLatch;
 use crate::agent::research_evidence::{persist_evidence, ResearchEvidence, EVIDENCE_TTL_MS};
 use crate::agent::{
-    observed_claim, probe_action, Action, AetherAgent, AgentConfig, Budget, Claim, DecTomadaStatus,
-    Goal, GoalKind, Risk, SgdbUndoBackend, SuccessCriteria, Task, ToolAgent, AUTHORITY_QUARANTINE,
+    observed_claim, probe_action, should_probe, Action, AetherAgent, AgentConfig, Budget, Claim,
+    DecTomadaStatus, Goal, GoalKind, Risk, SgdbUndoBackend, SuccessCriteria, Task, ToolAgent,
+    AUTHORITY_QUARANTINE,
 };
 use crate::core::capgate::{CapGate, Capability, Effect, Subject, AUTH_HITL, AUTH_TETHERED};
 use crate::core::certificate::{self, Decision, Provenance};
@@ -2144,24 +2145,39 @@ fn agent_route(
     let mut probe_status = "none";
     if outcome.action == Action::Abstain {
         let probe_claim = prefetch_probe_claim(sgdb, &outcome.task, bound);
-        probe_status = if probe_claim.is_some() { "hit" } else { "miss" };
         let mut agent_shard = lock_state_agent(agent_mux);
         if let Some(agent) = agent_shard.as_mut() {
-            let pre = probe_claim;
-            if let Some(claim) = agent.investigate_abstention(&outcome, move |_| pre.clone()) {
-                // `probe_action` nunca devolve Act (teto 120 em `abd.rs`).
-                let action = probe_action(&claim);
-                if action != Action::Abstain {
-                    outcome.action = action;
-                    outcome.coherence.action = action;
-                    outcome.coherence.authority = claim.authority;
-                    outcome.coherence.support = claim.confidence;
-                    outcome.coherence.rationale = format!(
-                        "sonda epistêmica (auth {}): {}",
-                        claim.authority,
-                        claim.value.chars().take(120).collect::<String>()
-                    );
-                    outcome.answer = Some(claim);
+            // B10: o SelfField decide se a abstenção merece sonda; no warm-up
+            // mantém o comportamento anterior.
+            let wants_probe = should_probe(
+                agent.self_field_ready(),
+                agent.self_field_novelty(),
+                outcome.coherence.support,
+            );
+            probe_status = if !wants_probe {
+                "policy_skip"
+            } else if probe_claim.is_some() {
+                "hit"
+            } else {
+                "miss"
+            };
+            if wants_probe {
+                let pre = probe_claim;
+                if let Some(claim) = agent.investigate_abstention(&outcome, move |_| pre.clone()) {
+                    // `probe_action` nunca devolve Act (teto 120 em `abd.rs`).
+                    let action = probe_action(&claim);
+                    if action != Action::Abstain {
+                        outcome.action = action;
+                        outcome.coherence.action = action;
+                        outcome.coherence.authority = claim.authority;
+                        outcome.coherence.support = claim.confidence;
+                        outcome.coherence.rationale = format!(
+                            "sonda epistêmica (auth {}): {}",
+                            claim.authority,
+                            claim.value.chars().take(120).collect::<String>()
+                        );
+                        outcome.answer = Some(claim);
+                    }
                 }
             }
         }
@@ -2302,7 +2318,9 @@ fn agent_pipeline_route(
                 Some(EVIDENCE_TTL_MS),
                 now_ms() / 1000,
             ) {
-                Ok(report) => evidence_report = (report.stored, report.contradicts, report.max_authority),
+                Ok(report) => {
+                    evidence_report = (report.stored, report.contradicts, report.max_authority)
+                }
                 Err(_) => {
                     edge.had_error
                         .store(true, std::sync::atomic::Ordering::Relaxed);
