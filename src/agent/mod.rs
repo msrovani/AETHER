@@ -602,6 +602,8 @@ pub struct AgentConfig {
     /// Política operacional carregada (probe budget, sono). Flags de kill
     /// switch continuam em ambiente.
     pub policy: Option<PolicyMemory>,
+    /// Codebook semântico do PLH (JSON). `None` = codebook aleatório.
+    pub plh_codebook_path: Option<PathBuf>,
 }
 
 /// Política de acesso ao mundo (sandbox / HTTP / MCP). Deny-default.
@@ -649,6 +651,7 @@ impl Default for AgentConfig {
             world: WorldPolicy::default(),
             sleep: SleepConfig::default(),
             policy: None,
+            plh_codebook_path: None,
         }
     }
 }

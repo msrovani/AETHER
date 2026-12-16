@@ -27,7 +27,7 @@ use crate::json::Json;
 use crate::knowledge::sgdb::{open, SgdbClient, SgdbConfig, TextHit, Transport};
 use crate::phase_memory::ComplexPhaseMemory;
 
-use super::plh::PlhIndex;
+use super::plh::{PlhCodebook, PlhIndex};
 use super::provenance::{corroborate, Witness};
 use super::{AgentConfig, Claim, ExpertId, ExpertOutput, Feedback, Task, TaskFeatures};
 
@@ -54,12 +54,20 @@ pub trait Expert: Send {
 /// Monta os especialistas padrão a partir da configuração.
 pub fn default_experts(cfg: &AgentConfig) -> Vec<Box<dyn Expert>> {
     let facts = load_facts(&cfg.facts_path);
+    // Codebook semântico do PLH, se o host forneceu um artefato válido.
+    let plh_codebook = cfg
+        .plh_codebook_path
+        .as_ref()
+        .and_then(|path| PlhCodebook::load(path));
     let mut experts: Vec<Box<dyn Expert>> = Vec::new();
     match TransplantExpert::new(cfg.dim, cfg.traces, &facts) {
         Ok(expert) => experts.push(Box::new(expert)),
         Err(e) => eprintln!("aviso: transplante indisponível ({e})"),
     }
-    experts.push(Box::new(PhaseExpert::with_plh(64, &facts)));
+    experts.push(Box::new(match &plh_codebook {
+        Some(codebook) => PhaseExpert::with_semantic_plh(64, &facts, codebook),
+        None => PhaseExpert::with_plh(64, &facts),
+    }));
     experts.push(Box::new(LogicExpert::new(96, 512)));
     experts.push(Box::new(SolverExpert::new(256, 400)));
     if let Some(spec) = &cfg.sgdb {
@@ -349,6 +357,17 @@ impl PhaseExpert {
     fn with_plh(dim: usize, facts: &[(String, String, String)]) -> Self {
         let mut expert = Self::new(dim);
         expert.plh = Some(PlhIndex::new(facts));
+        expert
+    }
+
+    /// Especialista de fase com o codebook semântico carregado.
+    fn with_semantic_plh(
+        dim: usize,
+        facts: &[(String, String, String)],
+        codebook: &PlhCodebook,
+    ) -> Self {
+        let mut expert = Self::new(dim);
+        expert.plh = Some(PlhIndex::from_codebook(facts, codebook));
         expert
     }
 

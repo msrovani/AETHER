@@ -14,6 +14,7 @@ use crate::core::phase_language::{
     build_sharded, hot_query, shard_of, Anchors, AtomBook, BVec, Codebooks, Fact, PairFactors,
     PlhMemory, QueryScratch, D, K_TRACES, N_ENT, N_MOD, N_VERB, SHARDS, SHARD_CAP,
 };
+use crate::json::Json;
 
 /// Semente canônica do mundo PLH do agente.
 pub const PLH_SEED: u64 = 0xA37E_9E11;
@@ -111,6 +112,127 @@ fn semantic_codebooks(
     Codebooks::from_parts(ent, verb, modu)
 }
 
+/// Codebook semântico serializável do PLH (rótulo → fases de `D` dims).
+///
+/// É o artefato gerado offline pela sonda de embedding; o agente o carrega no
+/// startup e o `PlhIndex` passa a usar essas fases em vez de átomos aleatórios.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlhCodebook {
+    /// Era/modelo que gerou as fases (auditoria; nunca concede autoridade).
+    pub era: String,
+    /// Dimensão das fases (deve ser `D`).
+    pub dim: usize,
+    /// Fases por entidade.
+    pub entities: Vec<(String, [f32; D])>,
+    /// Fases por relação.
+    pub verbs: Vec<(String, [f32; D])>,
+}
+
+impl PlhCodebook {
+    /// Codebook vazio para a era dada.
+    pub fn new(era: impl Into<String>) -> Self {
+        Self {
+            era: era.into(),
+            dim: D,
+            entities: Vec::new(),
+            verbs: Vec::new(),
+        }
+    }
+
+    /// Adiciona (ou substitui) a fase de uma entidade.
+    pub fn push_entity(&mut self, label: &str, phases: [f32; D]) {
+        self.entities.retain(|(l, _)| l != label);
+        self.entities.push((label.to_string(), phases));
+    }
+
+    /// Adiciona (ou substitui) a fase de uma relação.
+    pub fn push_verb(&mut self, label: &str, phases: [f32; D]) {
+        self.verbs.retain(|(l, _)| l != label);
+        self.verbs.push((label.to_string(), phases));
+    }
+
+    /// JSON do artefato.
+    pub fn to_json(&self) -> Json {
+        let pairs = |items: &[(String, [f32; D])]| {
+            Json::Arr(
+                items
+                    .iter()
+                    .map(|(label, phases)| {
+                        Json::obj([
+                            ("label", Json::str(label.as_str())),
+                            (
+                                "phases",
+                                Json::Arr(
+                                    phases.iter().map(|p| Json::num(f64::from(*p))).collect(),
+                                ),
+                            ),
+                        ])
+                    })
+                    .collect(),
+            )
+        };
+        Json::obj([
+            ("schema", Json::str("aether.plh_codebook/1")),
+            ("era", Json::str(self.era.as_str())),
+            ("dim", Json::num(self.dim as f64)),
+            ("entities", pairs(&self.entities)),
+            ("verbs", pairs(&self.verbs)),
+        ])
+    }
+
+    /// Decodifica o artefato; `None` se a dimensão não for `D`.
+    pub fn from_json(doc: &Json) -> Option<Self> {
+        let dim = doc.get("dim")?.as_u64()? as usize;
+        if dim != D {
+            return None;
+        }
+        let era = doc
+            .get("era")
+            .and_then(Json::as_str)
+            .unwrap_or("unknown")
+            .to_string();
+        let pairs = |value: Option<&Json>| -> Vec<(String, [f32; D])> {
+            value
+                .and_then(Json::as_arr)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|item| {
+                            let label = item.get("label")?.as_str()?.to_string();
+                            let phases = item.get("phases")?.as_arr()?;
+                            if phases.len() != D {
+                                return None;
+                            }
+                            let mut out = [0.0f32; D];
+                            for (slot, p) in out.iter_mut().zip(phases) {
+                                *slot = p.as_f64()? as f32;
+                            }
+                            Some((label, out))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        Some(Self {
+            era,
+            dim,
+            entities: pairs(doc.get("entities")),
+            verbs: pairs(doc.get("verbs")),
+        })
+    }
+
+    /// Lê do disco (ausente/inválido ⇒ `None`, sem prometer nada).
+    pub fn load(path: impl AsRef<std::path::Path>) -> Option<Self> {
+        let text = std::fs::read_to_string(path).ok()?;
+        Self::from_json(&Json::parse(&text).ok()?)
+    }
+
+    /// Grava no disco.
+    pub fn save(&self, path: impl AsRef<std::path::Path>) -> std::io::Result<()> {
+        std::fs::write(path, self.to_json().to_text())
+    }
+}
+
 impl PlhIndex {
     /// Constrói o índice com codebooks aleatórios; fatos que estouram codebook
     /// ou shard são descartados e contados em [`Self::dropped`].
@@ -131,6 +253,11 @@ impl PlhIndex {
             semantic_codebooks(facts, ent_phases, verb_phases),
             Anchors::build(PLH_SEED),
         )
+    }
+
+    /// Constrói com o codebook semântico carregado (fases externas).
+    pub fn from_codebook(facts: &[(String, String, String)], codebook: &PlhCodebook) -> Self {
+        Self::from_phases(facts, &codebook.entities, &codebook.verbs)
     }
 
     fn build(facts: &[(String, String, String)], codebooks: Codebooks, anchors: Anchors) -> Self {

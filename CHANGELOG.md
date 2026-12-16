@@ -177,6 +177,27 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.9.9] - 2026-12-16
+
+### Adicionado
+
+- **X4: PLH semântico no caminho de resposta.** `PlhCodebook` em
+  `src/agent/plh.rs`: artefato JSON (`schema aether.plh_codebook/1`) com a era
+  de origem, a dimensão e as fases por entidade/verbo, com `load`/`save` e
+  `PlhIndex::from_codebook`. `AgentConfig.plh_codebook_path` liga o codebook no
+  `default_experts` (`PhaseExpert::with_semantic_plh`); ausente ou inválido, cai
+  no codebook aleatório de sempre.
+- Gate `plh_semantic_wiring_gate` **3/3**: round-trip JSON + recusa de dimensão
+  errada; o agente recupera o objeto pelo PLH sem conceder `Act`
+  (autoridade `<= 120`); e com fases **idênticas** para dois objetos o Phase
+  emite o primeiro índice enquanto o Transplant emite o outro, forçando
+  contradição e abstenção — prova de que o índice usa as fases dadas.
+
+### Notas
+
+- O codebook é gerado offline pela sonda de embedding; o agente só o carrega.
+  Nada nele concede autoridade (`era` é auditoria).
+
 ## [0.9.8] - 2026-12-16
 
 ### Adicionado
