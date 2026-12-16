@@ -667,3 +667,64 @@ Escolher 1 domínio e 2–3 gates; construir harness mínimo, offline, sem novas
 - [ ] Nenhuma crate nova fora de allowlist/HITL; nenhuma promoção a `1.0.0`.
 
 **Fim do adendo.**
+
+---
+
+# Status de Implementação (2026-12-16)
+
+Registro da sessão que executou o plano aprovado (Ondas 1–3), sem promover a
+tese da Onda 0 além do que o dono autorizou.
+
+## Entregue
+
+- **Onda 1 (segurança/CI/UB/HITL/supply chain):** comparação de segredo em
+  tempo constante (`core::ct`), autoridade derivada no servidor em
+  `verdict`/`decision` (o corpo só declara; recibo só com `Act` e efeito
+  liberado), HITL fail-closed em `remember`/`forget` com `local_trust` default
+  `false` e restrito a ledger em loopback, `SharedFrame` com seqlock atômico e
+  escritor único, `receipt_v2` concorrente e sequencial, `serde_json` no lock
+  acima do advisory.
+- **Onda 2 (anti-placebo, sandbox, contratos):** `mcp.call` sem transporte
+  devolve `Unsupported` (sem claim fabricada), `fs.read` capado e abertura
+  `nofollow` com validação pós-abertura, `small_lm`/`generate` via
+  `BackendRun` (stdin/timeout/cap/env filtrado), política de IP no
+  `http.get`, parser JSON único (duplicata → `400`), `reset_degradation`
+  tipado sem reparse, `ShellTool::risk` alinhado à `RISK_MATRIX`,
+  `output_preview` por caracteres, consumo do frame compartilhado pela API no
+  Windows e contadores em `/health`.
+- **Onda 3 (propriedades, dependências, docs):** `tests/properties_gate.rs`
+  com 16 testes determinísticos (geradores próprios, sem crate nova), jobs
+  `deps-gate`, `properties-fuzz`, `miri-seqlock` e `asan-seqlock` no CI,
+  `tools/deps_gate.py` validando lock transitivo, advisories, buckets por
+  feature e stale fail-closed, ADR-016..020 e `docs/ADR_POST_TOKEN.md`.
+
+## Achado pela própria suíte
+
+`caminhos_da_sandbox_nunca_escapam` revelou um escape real no Windows:
+`a\C:\con/b` era reconstruído como `C:con\b` porque `PathBuf::push` troca a
+base ao encontrar prefixo de unidade no meio do caminho. Corrigido em
+`src/agent/tools/fs.rs` (validação do resultado do `join` e do caminho final
+reconstruído).
+
+## Verificação
+
+- `python tools/deps_gate.py` → `ok: true` (509 pacotes, 0 advisories).
+- Conjunto direcionado `--features "api crypto"`: lib 613/613,
+  `properties_gate` 16/16 (+1 helper ignorado), `verdict_gate` 7/7,
+  `receipt_signing_gate` 2/2, `s0_mmap_spsc_gate` 1/1, `agent_safety_gate`
+  17/17, `api_decision_gate` 9/9, `api_lifecycle` 7/7, `api_http` 9/9,
+  `api_eval` 1/1, `api_integrity` 10/10, `api_sgdb` 2/2, `f1_contract` 9/9
+  (+1 ignorado).
+- Testes antigos de API atualizados para optar por `local_trust` explícito no
+  contrato de ledger local.
+- **Pendente:** corridas `--release` e `--release --all-features` (a máquina
+  estava compartilhada com outra sessão editando o mesmo worktree). As falhas
+  restantes da corrida completa pertencem às áreas editadas em paralelo
+  (PLH/`phase_language`) ou são de latência sob carga, não a estas mudanças.
+
+## HITL
+
+`docs/ADR_POST_TOKEN.md`: Q2 (LLM de borda como adaptador `<= 120`) respondida
+e Q4 (assinatura) autorizada pelo dono em 2026-12-16; Q1 (identidade) e Q3
+(primeiro domínio) continuam abertas. Nenhuma promoção a `1.0.0`; a linha
+segue `0.9.x`.

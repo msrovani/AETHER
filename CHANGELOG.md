@@ -5,6 +5,22 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+### Corrigido (auditoria 2026-12-16 - Ondas 1-3)
+
+- **Autoridade server-side** em `verdict`/`decision`: o corpo só declara; `Act`,
+  `effective_authority >= 128` e recibos só com autoridade derivada no servidor
+  (HITL → 255; token/edge → 120; anônimo → 0).
+- **HITL fail-closed** em `remember`/`forget`: `>= 200` exige o segredo do
+  servidor; `local_trust` (default `false`) só nas rotas de ledger em loopback.
+- **`SharedFrame`** com seqlock atômico e escritor único (sem data race nem
+  reset de sequência); fora do Windows, `Unsupported` explícito.
+- **Outbox** troca `.tmp`/`.bak` sem janela de perda; **sandbox** abre sem
+  seguir symlink e lê com cap de 1 MiB; **backend** escreve stdin em thread com
+  timeout; parser JSON único rejeita chave duplicada.
+- **`tests/properties_gate.rs`**: 16 testes determinísticos; achou e corrigiu
+  um escape de sandbox no Windows por prefixo de unidade (`a\C:\con/b` →
+  `C:con\b`).
+
 ### Adicionado
 
 - **Laboratório QUASI-QI** (`src/quasi_qi/`, `T2`): 2-SAT certificado com núcleo minimal,
