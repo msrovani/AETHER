@@ -177,6 +177,27 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.9.7] - 2026-12-16
+
+### Adicionado
+
+- **C (fim da semente):** `BytePhaseCodec::window_error` e `segment_into` —
+  segmentação adaptativa pela taxa de reconstrução (corta onde o bundle deixa
+  de ser invertível, respeitando `min..=max`). Gate `byte_segmentation_gate`
+  **2/2**: chunk fixo longo falha, todo segmento adaptativo decodifica exato, e
+  a mitose particiona o stream com cada shard segmentado e reconstruído.
+- **D (fim da semente):** gate `latent_world_cbf_gate` **2/2** — o plano do
+  `LatentWorld` passa pelo `LyapunovCbf` em 20 passos com `V <= Vmax` sempre,
+  alvo alcançado e ação insegura `[10,10]` projetada para dentro do envelope.
+
+### Notas
+
+- Bateria 0.9.7: **34 alvos + lib = 716 testes** verdes; `e1_e3` 1/1 em 0,06 s.
+- Bench de IA: Basal **70,5 µs / 1,761M eq-t/s**, Vigilante 124,2 µs,
+  Crítico 222,3 µs; `0` alocações no hot path; heap pico 1,22 MB.
+- Limites mantidos: C não aprende fronteiras (ByteFlow/MegaByte é o endgame);
+  D é domínio de brinquedo, não incorporado real.
+
 ## [0.9.6] - 2026-12-16
 
 ### Adicionado

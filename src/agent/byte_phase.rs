@@ -94,6 +94,60 @@ impl BytePhaseCodec {
         }
     }
 
+    /// Erro de reconstrução de uma janela (`1 − acertos/len`), sem alocar.
+    pub fn window_error(&self, data: &[u8]) -> f32 {
+        let n = data.len().min(MAX_WINDOW);
+        if n == 0 {
+            return 0.0;
+        }
+        let mut state = [0u16; D];
+        self.encode(&data[..n], &mut state);
+        let mut out = [0u8; MAX_WINDOW];
+        self.decode(&state, n, &mut out);
+        let hits = out[..n]
+            .iter()
+            .zip(&data[..n])
+            .filter(|(a, b)| a == b)
+            .count();
+        1.0 - hits as f32 / n as f32
+    }
+
+    /// Segmenta por taxa de reconstrução: corta quando a janela deixa de
+    /// decodificar acima de `threshold`, respeitando `min_len..=max_len`.
+    ///
+    /// É o proxy determinístico do *coding rate* do ByteFlow: a fronteira é
+    /// onde o bundle de fases deixa de ser invertível. Escreve os **fins** de
+    /// segmento em `out` e devolve a contagem.
+    pub fn segment_into(
+        &self,
+        data: &[u8],
+        min_len: usize,
+        max_len: usize,
+        threshold: f32,
+        out: &mut [usize],
+    ) -> usize {
+        let min_len = min_len.clamp(1, MAX_WINDOW);
+        let max_len = max_len.clamp(min_len, MAX_WINDOW);
+        let mut pos = 0usize;
+        let mut count = 0usize;
+        while pos < data.len() && count < out.len() {
+            let mut best = (pos + min_len).min(data.len());
+            let mut end = best;
+            while end < data.len() && end - pos < max_len {
+                if self.window_error(&data[pos..=end]) > threshold {
+                    break;
+                }
+                end += 1;
+                best = end;
+            }
+            best = best.max((pos + min_len).min(data.len()));
+            out[count] = best;
+            count += 1;
+            pos = best;
+        }
+        count
+    }
+
     /// Similaridade de fase entre duas janelas (`1` = idênticas).
     pub fn similarity(&self, a: &Phases, b: &Phases) -> f32 {
         tri_sim(a, b)
