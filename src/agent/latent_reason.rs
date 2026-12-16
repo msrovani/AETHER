@@ -149,6 +149,20 @@ impl LatentReasoner {
     /// `certify(state, best, margin)` é a única porta de aceite; devolver
     /// `false` sempre termina em orçamento/convergência, nunca em ato.
     pub fn reason(&self, cue: &[f32; SHOP_DIM], certify: impl Certify) -> LatentTrace {
+        let mut state = [0.0f32; SHOP_DIM];
+        self.reason_state(cue, certify, &mut state)
+    }
+
+    /// Como [`Self::reason`], gravando o estado final em `out_state`.
+    ///
+    /// Permite encadear o raciocínio com outro decodificador (ex.: codec de
+    /// bytes) sem alocar.
+    pub fn reason_state(
+        &self,
+        cue: &[f32; SHOP_DIM],
+        certify: impl Certify,
+        out_state: &mut [f32; SHOP_DIM],
+    ) -> LatentTrace {
         let mut state = *cue;
         let mut next = [0.0f32; SHOP_DIM];
         let mut trace = LatentTrace::default();
@@ -171,6 +185,7 @@ impl LatentReasoner {
             }
         }
         trace.spurious = trace.converged && !trace.certified;
+        *out_state = state;
         trace
     }
 

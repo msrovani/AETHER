@@ -314,3 +314,28 @@ fn invariante_alocacao_zero_no_codec_byte_fase() {
     });
     assert_eq!(allocs, 0, "codec byte-fase alocou {allocs} vezes");
 }
+
+#[cfg(feature = "agent")]
+#[test]
+fn invariante_alocacao_zero_no_laco_continuo() {
+    use aether_engine::agent::byte_phase::BytePhaseCodec;
+    use aether_engine::agent::continuous_loop::ContinuousLoop;
+    use aether_engine::core::phase_language::D;
+    use aether_engine::quasi_qi::m5_dense::SHOP_DIM;
+
+    let codec = BytePhaseCodec::new(0xB17E);
+    let sources: [&[u8]; 2] = [b"AETHER", b"fase"];
+    let patterns: Vec<[f32; SHOP_DIM]> = sources
+        .iter()
+        .map(|s| {
+            let mut phases = [0u16; D];
+            codec.encode(s, &mut phases);
+            BytePhaseCodec::phases_to_radians(&phases)
+        })
+        .collect();
+    let runner =
+        ContinuousLoop::new(patterns.clone(), codec, 0, sources[0].to_vec()).expect("laco");
+    let (trace, allocs) = count_allocs(|| runner.run(&patterns[0]));
+    assert_eq!(allocs, 0, "laco continuo alocou {allocs} vezes");
+    assert!(trace.latent.certified);
+}

@@ -153,6 +153,16 @@ impl BytePhaseCodec {
         tri_sim(a, b)
     }
 
+    /// Fases BAM (`u16`) → radianos (`f32`), para o raciocínio latente.
+    pub fn phases_to_radians(phases: &Phases) -> [f32; D] {
+        std::array::from_fn(|j| BamPhase(phases[j]).to_radians())
+    }
+
+    /// Radianos (`f32`) → fases BAM (`u16`), para o cleanup de bytes.
+    pub fn radians_to_phases(radians: &[f32; D]) -> Phases {
+        std::array::from_fn(|j| BamPhase::from_radians(radians[j]).0)
+    }
+
     /// Átomo de um byte (leitura para gates).
     pub fn byte_atom(&self, byte: u8) -> &[u16; D] {
         self.bytes[byte as usize].as_slice()

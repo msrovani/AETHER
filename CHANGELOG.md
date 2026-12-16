@@ -177,6 +177,23 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.9.8] - 2026-12-16
+
+### Adicionado
+
+- **Laço contínuo A→B→C** (`src/agent/continuous_loop.rs`): o certificado é
+  composto — atrator esperado **e** margem **e** re-decodificação exata dos
+  bytes de origem pelo `BytePhaseCodec`. `LatentReasoner::reason_state` expõe o
+  estado final e `BytePhaseCodec::phases_to_radians`/`radians_to_phases` fazem a
+  ponte entre o espaço BAM e o raciocínio latente.
+- Gate `continuous_loop_gate` **2/2** (certifica o padrão certo e recusa atrator
+  espúrio) e `0` alocações no laço (`alloc_invariants` **9/9**).
+
+### Notas
+
+- É a integração das sementes A/B/C num caminho único; ainda não é o agente
+  completo (falta ligar a memória de trabalho e as leis consolidadas).
+
 ## [0.9.7] - 2026-12-16
 
 ### Adicionado

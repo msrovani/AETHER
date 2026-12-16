@@ -48,6 +48,7 @@ pub mod cli;
 pub mod clip;
 pub mod coherence;
 pub mod consolidation;
+pub mod continuous_loop;
 pub mod dec_status;
 pub mod dec_upgrade;
 pub mod degradation;
