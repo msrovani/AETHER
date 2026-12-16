@@ -48,7 +48,7 @@
 //!   "authority": 200,                // autoridade DA EVIDÊNCIA (default 0)
 //!   "cert_digest": "<sha256 hex>",   // presença = há certificado
 //!   "certified": true,               // override explícito da presença
-//!   "evidence_chains": 2,            // cadeias independentes (default 1 com cert)
+//!   "evidence_chains": 1,            // LEGADO: conta no máximo 1 cadeia
 //!   "evidence_chains": [             // ou identidades das cadeias: dedup por raiz
 //!     {"root": 7, "source": 0},
 //!     {"root": 8, "source": 2}
@@ -81,12 +81,12 @@ use crate::agent::identity::{chain_digest, NO_ROOT};
 use crate::agent::provenance::MIN_INDEPENDENT_CHAINS;
 use crate::agent::Action;
 use crate::core::canonical::{digest_hex, CanonicalHasher};
-use crate::core::certificate::Provenance;
-use crate::core::knowledge_bridge_f1::ScopeId;
 use crate::core::capgate::{
     CapGate, Effect, Subject, AUTH_CORROBORATED, AUTH_HITL, AUTH_QUARANTINE, AUTH_TETHERED,
     AUTH_VERIFIED,
 };
+use crate::core::certificate::Provenance;
+use crate::core::knowledge_bridge_f1::ScopeId;
 use crate::core::system_posture::SystemPosture;
 use crate::core::verdict::{
     derive as verdict_derive, Intent, Verdict, VerdictInput, VerdictReason,
@@ -501,12 +501,10 @@ struct QuestionSpec {
     self_field_err: f32,
     cert_digest: Option<String>,
     signal: Option<DegradationSignal>,
-    /// Cadeias de evidência independentes declaradas para esta pergunta.
-    evidence_chains: usize,
     /// Identidades declaradas das cadeias: `(root, source)`.
     ///
-    /// Quando presentes, vencem a contagem: a independência é decidida pelo
-    /// mesmo `chain_digest` do agente, não por um número do cliente.
+    /// Quando presentes, decidem a independência pelo mesmo `chain_digest` do
+    /// agente. O número legado em `evidence_chains` não conta como cadeia.
     evidence: Vec<(u64, u8)>,
 }
 
@@ -523,16 +521,18 @@ impl QuestionSpec {
             self_field_err: 0.0,
             cert_digest: None,
             signal: None,
-            evidence_chains: 0,
             evidence: Vec::new(),
         }
     }
 
     /// Cadeias independentes: identidades canônicas deduplicadas quando a
-    /// borda as declara; senão, a contagem declarada (asserção do cliente).
+    /// borda as declara; senão **no máximo 1**.
+    ///
+    /// A contagem numérica é asserção do cliente e não é evidência de
+    /// independência: sem identidades estruturadas ela nunca corrobora `128`.
     fn independent_chains(&self) -> usize {
         if self.evidence.is_empty() {
-            return self.evidence_chains;
+            return 1;
         }
         let scope = ScopeId::default();
         let mut keys: Vec<[u8; 32]> = Vec::with_capacity(self.evidence.len());
@@ -588,38 +588,26 @@ impl QuestionSpec {
         };
         // `evidence_chains` aceita a contagem legada (número) ou as
         // identidades das cadeias (array de números ou de `{root, source}`).
-        let mut evidence_chains = 0usize;
         let mut evidence: Vec<(u64, u8)> = Vec::new();
-        match raw.get("evidence_chains") {
-            Some(Value::Array(items)) => {
-                for item in items {
-                    match item {
-                        Value::Number(n) => {
-                            if let Some(root) = n.as_u64() {
-                                evidence.push((root, 0));
-                            }
+        if let Some(Value::Array(items)) = raw.get("evidence_chains") {
+            for item in items {
+                match item {
+                    Value::Number(n) => {
+                        if let Some(root) = n.as_u64() {
+                            evidence.push((root, 0));
                         }
-                        Value::Object(o) => {
-                            let root = o
-                                .get("root")
-                                .and_then(Value::as_u64)
-                                .unwrap_or(NO_ROOT);
-                            let source = o
-                                .get("source")
-                                .and_then(Value::as_u64)
-                                .map_or(0, |n| n.min(u64::from(u8::MAX)) as u8);
-                            evidence.push((root, source));
-                        }
-                        _ => {}
                     }
+                    Value::Object(o) => {
+                        let root = o.get("root").and_then(Value::as_u64).unwrap_or(NO_ROOT);
+                        let source = o
+                            .get("source")
+                            .and_then(Value::as_u64)
+                            .map_or(0, |n| n.min(u64::from(u8::MAX)) as u8);
+                        evidence.push((root, source));
+                    }
+                    _ => {}
                 }
             }
-            Some(value) => {
-                evidence_chains = value
-                    .as_u64()
-                    .map_or(0, |n| n.min(usize::MAX as u64) as usize);
-            }
-            None => {}
         }
         Some(Self {
             subject: text("subject").unwrap_or_default(),
@@ -631,7 +619,6 @@ impl QuestionSpec {
             self_field_err,
             cert_digest,
             signal,
-            evidence_chains,
             evidence,
         })
     }
@@ -739,14 +726,17 @@ mod tests {
     }
 
     #[test]
-    fn cento_e_vinte_e_oito_corroborado_age_reversivel() {
+    fn cento_e_vinte_e_oito_com_contagem_numerica_conta_uma_cadeia() {
+        // Número é asserção do cliente: no máximo 1 cadeia, sem promover a 128.
         let (p, _) = port(Some(SystemPosture::Normal), false);
         let mut spec = act_spec();
         spec["authority"] = json!(128);
         spec["evidence_chains"] = json!(2);
         let a = one(&p, spec);
-        assert_eq!(a.choice.as_deref(), Some("Act"));
-        assert_eq!(a.aether.unwrap().effective_authority, AUTH_CORROBORATED);
+        let bloco = a.aether.expect("bloco aether");
+        assert_eq!(bloco.chains, 1);
+        assert_eq!(bloco.effective_authority, AUTH_TETHERED);
+        assert_eq!(a.choice.as_deref(), Some("Propose"));
     }
 
     #[test]

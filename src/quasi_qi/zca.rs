@@ -157,7 +157,10 @@ impl Zca {
         }
         for s in samples {
             if s.len() != d {
-                return Err(ZcaError::DimMismatch { got: s.len(), want: d });
+                return Err(ZcaError::DimMismatch {
+                    got: s.len(),
+                    want: d,
+                });
             }
             if s.iter().any(|v| !v.is_finite()) {
                 return Err(ZcaError::NonFinite);
@@ -169,7 +172,11 @@ impl Zca {
                 need: d,
             });
         }
-        let eps = if eps.is_finite() && eps > 0.0 { eps } else { 1e-6 };
+        let eps = if eps.is_finite() && eps > 0.0 {
+            eps
+        } else {
+            1e-6
+        };
         let mut mean = vec![0.0f64; d];
         for s in samples {
             for (m, v) in mean.iter_mut().zip(s.iter()) {
@@ -245,6 +252,55 @@ impl Zca {
         }
         Ok(())
     }
+    /// Serializa `mean` + `matrix` em little-endian (cache do `T2`).
+    ///
+    /// Formato: magic `AETHERZ1`, `dim: u32`, `dim` f64 de média e
+    /// `dim × dim` f64 da matriz.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(12 + self.dim * 8 + self.dim * self.dim * 8);
+        out.extend_from_slice(b"AETHERZ1");
+        out.extend_from_slice(&(self.dim as u32).to_le_bytes());
+        for v in &self.mean {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        for v in &self.matrix {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        out
+    }
+
+    /// Reconstrói de [`Self::to_bytes`], validando magic, dimensão e finitude.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ZcaError> {
+        if bytes.len() < 12 || &bytes[..8] != b"AETHERZ1" {
+            return Err(ZcaError::Empty);
+        }
+        let dim =
+            u32::from_le_bytes(bytes[8..12].try_into().map_err(|_| ZcaError::Empty)?) as usize;
+        let expected = 12 + dim * 8 + dim * dim * 8;
+        if dim == 0 || bytes.len() != expected {
+            return Err(ZcaError::DimMismatch {
+                got: bytes.len(),
+                want: expected,
+            });
+        }
+        let mut mean = Vec::with_capacity(dim);
+        let mut matrix = Vec::with_capacity(dim * dim);
+        let mut off = 12;
+        for _ in 0..dim {
+            let raw: [u8; 8] = bytes[off..off + 8].try_into().expect("8 bytes");
+            mean.push(f64::from_le_bytes(raw));
+            off += 8;
+        }
+        for _ in 0..dim * dim {
+            let raw: [u8; 8] = bytes[off..off + 8].try_into().expect("8 bytes");
+            matrix.push(f64::from_le_bytes(raw));
+            off += 8;
+        }
+        if mean.iter().chain(matrix.iter()).any(|v| !v.is_finite()) {
+            return Err(ZcaError::NonFinite);
+        }
+        Ok(Self { mean, matrix, dim })
+    }
 }
 
 #[cfg(test)]
@@ -303,6 +359,21 @@ mod tests {
     }
 
     #[test]
+    fn bytes_roundtrip_preserva_branqueamento() {
+        let samples = correlated(64, 8, 0xBEEF);
+        let zca = Zca::fit(&samples, 1e-6).expect("zca");
+        let back = Zca::from_bytes(&zca.to_bytes()).expect("bytes");
+        assert_eq!(zca, back);
+        let x = [0.5f32; 8];
+        let mut a = [0.0f32; 8];
+        let mut b = [0.0f32; 8];
+        zca.transform_into(&x, &mut a).expect("a");
+        back.transform_into(&x, &mut b).expect("b");
+        assert_eq!(a, b);
+        assert!(Zca::from_bytes(b"nope").is_err());
+    }
+
+    #[test]
     fn recusa_corpus_menor_que_a_dimensao() {
         let samples = vec![vec![0.0f32; 3], vec![1.0; 3]];
         assert_eq!(
@@ -339,9 +410,17 @@ mod tests {
             .collect();
         let cov = covariance_of(&transformed);
         for i in 0..d {
-            assert!((cov[i * d + i] - 1.0).abs() < 0.05, "diag {i} = {}", cov[i * d + i]);
+            assert!(
+                (cov[i * d + i] - 1.0).abs() < 0.05,
+                "diag {i} = {}",
+                cov[i * d + i]
+            );
             for j in (i + 1)..d {
-                assert!(cov[i * d + j].abs() < 0.05, "off ({i},{j}) = {}", cov[i * d + j]);
+                assert!(
+                    cov[i * d + j].abs() < 0.05,
+                    "off ({i},{j}) = {}",
+                    cov[i * d + j]
+                );
             }
         }
     }

@@ -214,10 +214,15 @@ fn next(seed: &mut u64) -> u64 {
 impl SemanticEdge {
     /// Ajusta o ZCA no corpus, funde com a projeção e memoriza os suportes.
     pub fn fit(corpus: &[Vec<f32>], supports: &[Vec<f32>], seed: u64) -> Result<Self, ZcaError> {
+        let zca = Zca::fit(corpus, 1e-2)?;
+        Self::fit_with_zca(zca, supports, seed)
+    }
+
+    /// Como [`Self::fit`], mas com o ZCA já ajustado (cache do `T2`).
+    pub fn fit_with_zca(zca: Zca, supports: &[Vec<f32>], seed: u64) -> Result<Self, ZcaError> {
         if supports.is_empty() || supports.len() > SEM_MAX_SUPPORTS {
             return Err(ZcaError::Empty);
         }
-        let zca = Zca::fit(corpus, 1e-2)?;
         let mut rng = seed | 1;
         let mut proj = vec![0u16; SEM_PROJ * SEM_TAPS];
         for slot in proj.iter_mut() {

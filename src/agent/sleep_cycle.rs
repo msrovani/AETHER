@@ -40,6 +40,24 @@ impl Default for SleepConfig {
     }
 }
 
+impl SleepConfig {
+    /// Aplica a política sobre a base (`env` fica no chamador, se existir).
+    pub fn from_policy(base: Self, policy: &super::policy::PolicyMemory) -> Self {
+        Self {
+            free_energy_threshold: policy.effective_f64(
+                "sleep.free_energy_threshold",
+                None,
+                f64::from(base.free_energy_threshold),
+            ) as f32,
+            min_episodes: policy.effective_u64("sleep.min_episodes", None, base.min_episodes as u64)
+                as usize,
+            cooldown_turns: policy.effective_u64("sleep.cooldown_turns", None, base.cooldown_turns),
+            max_episodes: policy.effective_u64("sleep.max_episodes", None, base.max_episodes as u64)
+                as usize,
+        }
+    }
+}
+
 /// Telemetria auditável de um ciclo.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SleepReport {

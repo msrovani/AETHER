@@ -18,10 +18,12 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use aether_engine::agent::law_distill::fit_law;
+use aether_engine::core::canonical::CanonicalHasher;
 use aether_engine::quasi_qi::m5_dense::SHOP_DIM;
 use aether_engine::quasi_qi::semantic_edge::{
     Calibration, Platt, SemanticEdge, SEM_DIM, SEM_MAX_SUPPORTS,
 };
+use aether_engine::quasi_qi::zca::Zca;
 
 // ---------------------------------------------------------------------------
 // Allocador contador (mesmo harness de tests/alloc_invariants.rs)
@@ -261,7 +263,7 @@ fn run_e1() -> E1Result {
     let supports_raw: Vec<Vec<f32>> = (0..CONCEPTS)
         .map(|c| world.concept_sample(c, 0.0, &mut rng))
         .collect();
-    let edge = SemanticEdge::fit(&corpus, &supports_raw, seed).expect("zca 1024");
+    let edge = SemanticEdge::fit_with_zca(cached_zca(&corpus), &supports_raw, seed).expect("edge");
     assert_eq!(edge.supports(), CONCEPTS.min(SEM_MAX_SUPPORTS));
 
     // Avaliação: 120 dentro da distribuição (conceito + ruído) e 120 OOD.
@@ -496,6 +498,38 @@ fn run_curriculum() -> Curriculum {
 
 fn mean(v: &[usize]) -> f64 {
     v.iter().sum::<usize>() as f64 / v.len().max(1) as f64
+}
+
+/// ZCA do corpus com cache em `target/` (a decomposição é o custo dominante).
+///
+/// A chave é o hash canônico do corpus: corpus diferente ⇒ refaz. O arquivo é
+/// um artefato de `T2`, nunca entra no hot path.
+fn cached_zca(corpus: &[Vec<f32>]) -> Zca {
+    let mut h = CanonicalHasher::new();
+    h.feed_str("zca-cache/1");
+    h.feed_u64(corpus.len() as u64);
+    for sample in corpus {
+        h.feed_u64(sample.len() as u64);
+        for v in sample {
+            h.feed_u32(v.to_bits());
+        }
+    }
+    let digest = h.finish();
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    let cache = std::path::Path::new("target/zca_cache_1024.bin");
+    let key = std::path::Path::new("target/zca_cache_1024.sha256");
+    if std::fs::read_to_string(key).ok().as_deref() == Some(hex.as_str()) {
+        if let Ok(bytes) = std::fs::read(cache) {
+            if let Ok(zca) = Zca::from_bytes(&bytes) {
+                return zca;
+            }
+        }
+    }
+    let zca = Zca::fit(corpus, 1e-2).expect("zca 1024");
+    std::fs::create_dir_all("target").expect("target");
+    let _ = std::fs::write(cache, zca.to_bytes());
+    let _ = std::fs::write(key, &hex);
+    zca
 }
 
 // ---------------------------------------------------------------------------

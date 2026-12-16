@@ -123,6 +123,7 @@ use self::consolidation::Episode as ConsolidationEpisode;
 use self::experts::{default_experts, Expert};
 pub use self::experts::{MemoryCitations, RecallCitation};
 use self::router::MoERouter;
+use self::policy::PolicyMemory;
 use self::sleep_cycle::{SleepConfig, SleepCycle, SleepReport};
 use self::working::WorkingMemory;
 use crate::core::self_field::{SelfField, SelfFrame};
@@ -593,6 +594,9 @@ pub struct AgentConfig {
     pub world: WorldPolicy,
     /// Política do ciclo de consolidação em ócio.
     pub sleep: SleepConfig,
+    /// Política operacional carregada (probe budget, sono). Flags de kill
+    /// switch continuam em ambiente.
+    pub policy: Option<PolicyMemory>,
 }
 
 /// Política de acesso ao mundo (sandbox / HTTP / MCP). Deny-default.
@@ -639,6 +643,7 @@ impl Default for AgentConfig {
             scope: ScopeId::new(1, 0, 1),
             world: WorldPolicy::default(),
             sleep: SleepConfig::default(),
+            policy: None,
         }
     }
 }
@@ -700,14 +705,26 @@ impl AetherAgent {
         let experts = default_experts(&cfg);
         let mut router = MoERouter::new(cfg.seed, cfg.policy_path.clone());
         router.load();
-        let sleep = SleepCycle::new(cfg.sleep);
+        let sleep_cfg = match &cfg.policy {
+            Some(p) => SleepConfig::from_policy(cfg.sleep, p),
+            None => cfg.sleep,
+        };
+        let sleep = SleepCycle::new(sleep_cfg);
+        let mut abd = AbdSession::new();
+        if let Some(p) = &cfg.policy {
+            abd.set_budget(p.effective_u64(
+                "abd.probe_budget",
+                None,
+                crate::agent::epistemic_budget::TOOL_PROBE_BUDGET_DEFAULT,
+            ));
+        }
         Self {
             experts,
             router,
             coherence: CoherenceEngine::default(),
             cfg,
             metrics: AgentMetrics::default(),
-            abd: AbdSession::new(),
+            abd,
             degradation: DegradationLatch::new(),
             self_field: SelfField::new(),
             working: WorkingMemory::default(),

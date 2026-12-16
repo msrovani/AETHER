@@ -91,7 +91,7 @@ pub fn plan(input: MitosisInput) -> MitosisPlan {
     }
     let by_bytes = input.working_bytes.div_ceil(L2_BUDGET_BYTES).max(1);
     let by_facts = input.facts.div_ceil(SHARD_CAP * input.shards);
-    let children = by_bytes.max(by_facts).max(2).min(MAX_CHILDREN);
+    let children = by_bytes.max(by_facts).clamp(2, MAX_CHILDREN);
     let facts_per_child = input.facts.div_ceil(children);
     let child_bytes = input.working_bytes.div_ceil(children);
     let reason = if l2_pressure {
