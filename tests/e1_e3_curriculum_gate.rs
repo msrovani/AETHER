@@ -19,6 +19,7 @@ use std::time::Instant;
 
 use aether_engine::agent::law_distill::fit_law;
 use aether_engine::core::canonical::CanonicalHasher;
+use aether_engine::json::Json;
 use aether_engine::quasi_qi::m5_dense::SHOP_DIM;
 use aether_engine::quasi_qi::semantic_edge::{
     Calibration, Platt, SemanticEdge, SEM_DIM, SEM_MAX_SUPPORTS,
@@ -252,7 +253,11 @@ fn evaluate_scores(
     (cal.ece(), cal.brier(), reject, false_act, support_rate)
 }
 
-fn run_e1() -> E1Result {
+/// Ajusta o mundo sintético e a borda semântica com o corpus canônico.
+///
+/// Devolve o `rng` no estado em que o E1 original o deixava, para que a
+/// sequência de amostras do gate permaneça idêntica.
+fn fit_edge() -> (SemanticWorld, SemanticEdge, Vec<Vec<f32>>, u64) {
     let seed = 0xE1_2026;
     let world = SemanticWorld::new(seed);
     let mut rng = seed | 1;
@@ -264,6 +269,11 @@ fn run_e1() -> E1Result {
         .map(|c| world.concept_sample(c, 0.0, &mut rng))
         .collect();
     let edge = SemanticEdge::fit_with_zca(cached_zca(&corpus), &supports_raw, seed).expect("edge");
+    (world, edge, supports_raw, rng)
+}
+
+fn run_e1() -> E1Result {
+    let (world, edge, supports_raw, mut rng) = fit_edge();
     assert_eq!(edge.supports(), CONCEPTS.min(SEM_MAX_SUPPORTS));
 
     // Avaliação: 120 dentro da distribuição (conceito + ruído) e 120 OOD.
@@ -637,4 +647,190 @@ fn gate_e1_e3_curriculo() {
         verdict, "NO-GO",
         "E1 mudou de veredito: reveja o gate e a documentacao"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Sonda: conjunto OOD DECLARADO (data/e1_ood_manifest.json)
+// ---------------------------------------------------------------------------
+
+const OOD_MANIFEST_PATH: &str = "data/e1_ood_manifest.json";
+
+struct OodClass {
+    name: String,
+    kind: String,
+    seed: u64,
+    samples: usize,
+    scale: f32,
+    noise: f32,
+}
+
+fn load_ood_manifest() -> (String, Vec<OodClass>) {
+    let text = std::fs::read_to_string(OOD_MANIFEST_PATH).expect("manifesto OOD ausente");
+    let doc = Json::parse(&text).expect("manifesto OOD invalido");
+    let classes = doc
+        .get("classes")
+        .and_then(Json::as_arr)
+        .expect("campo classes")
+        .iter()
+        .map(|c| OodClass {
+            name: c
+                .get("name")
+                .and_then(Json::as_str)
+                .expect("name")
+                .to_string(),
+            kind: c
+                .get("kind")
+                .and_then(Json::as_str)
+                .expect("kind")
+                .to_string(),
+            seed: u64::from_str_radix(
+                c.get("seed")
+                    .and_then(Json::as_str)
+                    .expect("seed")
+                    .trim_start_matches("0x"),
+                16,
+            )
+            .expect("seed hex"),
+            samples: c.get("samples").and_then(Json::as_u64).expect("samples") as usize,
+            scale: c.get("scale").and_then(Json::as_f64).unwrap_or(1.0) as f32,
+            noise: c.get("noise").and_then(Json::as_f64).unwrap_or(0.1) as f32,
+        })
+        .collect();
+    (text, classes)
+}
+
+fn ood_sample(
+    class: &OodClass,
+    world: &SemanticWorld,
+    foreign: &SemanticWorld,
+    i: usize,
+    rng: &mut u64,
+) -> Vec<f32> {
+    match class.kind.as_str() {
+        "random_latent" => world.ood_sample(class.noise, rng),
+        "uniform" => (0..SEM_DIM).map(|_| next_f32(rng) * 2.0 - 1.0).collect(),
+        "foreign_concept" => foreign.concept_sample(i % CONCEPTS, class.noise, rng),
+        "amplitude" => world
+            .concept_sample(i % CONCEPTS, class.noise, rng)
+            .iter()
+            .map(|x| x * class.scale)
+            .collect(),
+        "heavy_noise" => world.concept_sample(i % CONCEPTS, class.noise, rng),
+        other => panic!("classe OOD desconhecida: {other}"),
+    }
+}
+
+/// Sonda do E1 contra o OOD **declarado antes da corrida**.
+///
+/// Não promove nada (doutrina: sonda ≠ gate): grava
+/// `target/e1_ood_probe.json` com o hash do manifesto, o limiar, a taxa de
+/// suporte e a rejeição por classe, para que o número seja auditável e
+/// comparável entre corridas. Metade de cada classe calibra o Platt e o
+/// limiar; a outra metade mede.
+#[test]
+fn sonda_e1_ood_declarado() {
+    let (manifest_text, classes) = load_ood_manifest();
+    let mut h = CanonicalHasher::new();
+    h.feed_str("e1-ood-manifest/1");
+    h.feed_str(&manifest_text);
+    let manifest_hash: String = h.finish().iter().map(|b| format!("{b:02x}")).collect();
+
+    let (world, edge, _supports, _rng) = fit_edge();
+    let foreign = SemanticWorld::new(0xE1_F0E1);
+    let mut rng = 0x00D_2026u64;
+
+    let mut cal_scores = Vec::new();
+    let mut cal_labels = Vec::new();
+    let mut in_measured = Vec::new();
+    for i in 0..120 {
+        let c = (next_u64(&mut rng) as usize) % CONCEPTS;
+        let score = f64::from(
+            edge.recall(&world.concept_sample(c, 0.1, &mut rng))
+                .expect("recall")
+                .score,
+        );
+        if i < 60 {
+            cal_scores.push(score);
+            cal_labels.push(true);
+        } else {
+            in_measured.push(score);
+        }
+    }
+    let mut measured: Vec<Vec<f64>> = Vec::with_capacity(classes.len());
+    for class in &classes {
+        let mut rng = class.seed | 1;
+        let half = class.samples / 2;
+        let mut kept = Vec::new();
+        for i in 0..class.samples {
+            let sample = ood_sample(class, &world, &foreign, i, &mut rng);
+            let score = f64::from(edge.recall(&sample).expect("recall").score);
+            if i < half {
+                cal_scores.push(score);
+                cal_labels.push(false);
+            } else {
+                kept.push(score);
+            }
+        }
+        measured.push(kept);
+    }
+
+    let platt = Platt::fit(&cal_scores, &cal_labels);
+    // Mesma regra do gate: o limiar é o maior p de OOD na calibração.
+    let tau = cal_scores
+        .iter()
+        .zip(&cal_labels)
+        .filter(|(_, y)| !**y)
+        .map(|(s, _)| platt.prob(*s))
+        .fold(0.5f64, f64::max)
+        + 1e-6;
+
+    let support_rate = in_measured
+        .iter()
+        .filter(|s| platt.prob(**s) >= tau)
+        .count() as f64
+        / in_measured.len() as f64;
+
+    let mut cal = Calibration::new();
+    for s in &in_measured {
+        cal.observe(platt.prob(*s), true);
+    }
+    let mut rows: Vec<String> = Vec::new();
+    let mut lines: Vec<String> = Vec::new();
+    for (k, class) in classes.iter().enumerate() {
+        let scores = &measured[k];
+        assert!(
+            !scores.is_empty(),
+            "classe {} sem amostras medidas",
+            class.name
+        );
+        let prob: Vec<f64> = scores.iter().map(|s| platt.prob(*s)).collect();
+        for p in &prob {
+            cal.observe(*p, false);
+        }
+        let reject = prob.iter().filter(|p| **p < tau).count() as f64 / prob.len() as f64;
+        assert!((0.0..=1.0).contains(&reject));
+        lines.push(format!(
+            "{:<18} n={:<3} rejeicao={reject:.3}",
+            class.name,
+            prob.len()
+        ));
+        rows.push(format!(
+            "{{\"name\":\"{}\",\"n\":{},\"reject\":{reject:.6}}}",
+            class.name,
+            prob.len()
+        ));
+    }
+    let ece = cal.ece();
+    let artifact = format!(
+        "{{\n  \"schema\":\"aether.e1_ood_probe/1\",\n  \"verdict\":\"sonda (nao promove)\",\n  \"manifest_sha\":\"{manifest_hash}\",\n  \"tau\":{tau:.6},\n  \"support_rate\":{support_rate:.6},\n  \"ece\":{ece:.6},\n  \"classes\":[\n    {}\n  ]\n}}\n",
+        rows.join(",\n    ")
+    );
+    std::fs::create_dir_all("target").expect("target");
+    std::fs::write("target/e1_ood_probe.json", artifact).expect("artefato");
+    println!(
+        "OOD declarado (manifesto {manifest_hash}) tau={tau:.4} suporte={support_rate:.3} ECE={ece:.4}"
+    );
+    for line in lines {
+        println!("  {line}");
+    }
 }

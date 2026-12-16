@@ -193,6 +193,25 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.9.11] - 2026-12-16
+
+### Adicionado
+
+- **E1 com conjunto OOD declarado (sonda).** `data/e1_ood_manifest.json`
+  congela, antes da corrida, as classes OOD (`random_latent`, `uniform_noise`,
+  `foreign_concept`, `amplitude_x2`, `heavy_noise`) com seed e amostras. A
+  sonda `sonda_e1_ood_declarado` (em `tests/e1_e3_curriculum_gate.rs`) lê o
+  manifesto, grava o hash, calibra Platt/limiar na metade de cada classe e mede
+  rejeição por classe e taxa de suporte na outra metade, produzindo
+  `target/e1_ood_probe.json`. Sonda não promove nada.
+
+### Medido
+
+- Manifesto `e10f3d9d…`: `tau=0,6694`, rejeição **100%** em todas as 5 classes
+  declaradas, **suporte 0,000** (o limiar derivado do OOD declarado rejeita
+  também todo dentro-da-distribuição) e ECE 0,1484. O gate E1 original segue
+  NO-GO (ECE 0,2045 · rejeição 0,967 · falso-ato 2 · suporte 0,983).
+
 ## [0.9.10] - 2026-12-16
 
 ### Adicionado
