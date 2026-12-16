@@ -177,6 +177,26 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.9.10] - 2026-12-16
+
+### Adicionado
+
+- **Supervisor de spawn da mitose** (`spawn_children` em
+  `src/platform/mitosis.rs`): materializa o plano com um filho real por shard
+  (thread própria, `ScopeId` próprio, `N=64` do núcleo), recebe a fatia
+  determinística de fatos e reconcilia os `DraftRecord`s no ledger multi-valor
+  (`FusionLedger`): `(scope, key, layer)` identifica o valor, a mesma chave em
+  filhos diferentes coexiste, e só um payload diferente no **mesmo** escopo
+  supersede o anterior (guardando o *gist*). `SpawnReport` traz filhos, fatos,
+  registros, entradas novas, supersedidos, escopos e se cada filho cabe na L2.
+- Testes de mitose **5/5**: spawn determinístico com escopos disjuntos e
+  multi-valor preservado entre filhos; supersede só dentro do mesmo escopo.
+
+### Notas
+
+- Isolamento por processo é detalhe de deploy (não há binário-filho hoje); o
+  contrato de `ScopeId` e reconciliação é o mesmo. Lib: **615 testes**.
+
 ## [0.9.9] - 2026-12-16
 
 ### Adicionado

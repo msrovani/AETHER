@@ -1,10 +1,17 @@
-//! Predicado de saturação e plano de mitose celular (`T2`).
+//! Predicado de saturação, plano de mitose celular e supervisor de spawn (`T2`).
 //!
 //! Decide quando um domínio deve bifurcar em filhos `N=64` para manter o
 //! *working set* dentro do orçamento L2 de `1,25 MB`, sem perder fatos e sem
-//! descer abaixo do piso de densidade. **Não cria processos**: o supervisor de
-//! `spawn` (e a reconciliação multi-valor no `neural-sgdb`) é a etapa seguinte;
-//! aqui o contrato é o plano determinístico que ele consumiria.
+//! descer abaixo do piso de densidade. O plano é determinístico; o supervisor
+//! ([`spawn_children`]) materializa cada shard num filho real (thread própria,
+//! `ScopeId` próprio) e reconcilia os registros no ledger multi-valor: a mesma
+//! chave em escopos diferentes são valores concorrentes preservados, e só
+//! dentro do **mesmo** escopo um payload diferente supersede o anterior (com
+//! *gist*). Processos isolados são um detalhe de deploy; o contrato de escopo e
+//! reconciliação é o mesmo.
+
+use crate::core::knowledge_bridge_f1::{DraftRecord, ScopeId};
+use crate::core::knowledge_fusion::FusionLedger;
 
 /// Orçamento de working set da L2.
 pub const L2_BUDGET_BYTES: usize = 1_250_000;
@@ -154,6 +161,85 @@ pub fn plan(input: MitosisInput) -> MitosisPlan {
     }
 }
 
+/// Relatório de uma rodada do supervisor de spawn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpawnReport {
+    /// Filhos executados (na ordem do plano).
+    pub children: usize,
+    /// Fatos processados (soma dos shards; igual à entrada).
+    pub facts: usize,
+    /// Registros devolvidos pelos filhos.
+    pub records: usize,
+    /// Entradas novas no ledger reconciliado.
+    pub committed: usize,
+    /// Valores concorrentes substituídos dentro do **mesmo** escopo.
+    pub superseded: u64,
+    /// Escopo de cada filho, na ordem do plano.
+    pub scopes: Vec<ScopeId>,
+    /// Cada filho cabe no orçamento L2?
+    pub within_l2: bool,
+}
+
+/// Executa o plano: um filho real por shard, depois reconciliação no ledger.
+///
+/// Cada filho roda em thread própria com o `ScopeId` que [`supervise`] atribuiu
+/// e recebe exatamente a sua fatia de `facts` (partição determinística, sem
+/// perda). Os `DraftRecord`s retornados são reconciliados como valores
+/// multi-valor: `(scope, key, layer)` identifica o valor, então a mesma chave
+/// em filhos diferentes coexiste, e só um payload diferente no **mesmo**
+/// escopo supersede o anterior (guardando o *gist*). O worker deve ser
+/// determinístico para o relatório ser reprodutível.
+pub fn spawn_children<T, F>(
+    plan: &MitosisPlan,
+    parent: ScopeId,
+    facts: &[T],
+    worker: F,
+) -> std::io::Result<SpawnReport>
+where
+    T: Sync,
+    F: Fn(ScopeId, &[T]) -> Vec<DraftRecord> + Sync,
+{
+    let shards = supervise(plan, parent, facts.len());
+    let mut offset = 0usize;
+    let mut joined = Vec::with_capacity(shards.len());
+    std::thread::scope(|scope| -> std::io::Result<()> {
+        let mut handles = Vec::with_capacity(shards.len());
+        for (i, shard) in shards.iter().enumerate() {
+            let slice = &facts[offset..offset + shard.facts];
+            offset += shard.facts;
+            let child = shard.scope;
+            let worker = &worker;
+            let handle = std::thread::Builder::new()
+                .name(format!("mitose-{i}-{}-{}", child.organism_id, child.run_id))
+                .spawn_scoped(scope, move || worker(child, slice))?;
+            handles.push(handle);
+        }
+        // Junta tudo antes de decidir: nenhum pânico escapa do escopo.
+        for handle in handles {
+            joined.push(handle.join());
+        }
+        Ok(())
+    })?;
+    let mut ledger = FusionLedger::new();
+    let mut records = 0usize;
+    for result in joined {
+        let batch =
+            result.map_err(|_| std::io::Error::other("filho da mitose entrou em panico"))?;
+        records += batch.len();
+        ledger.stage_batch(batch);
+    }
+    let committed = ledger.commit_run();
+    Ok(SpawnReport {
+        children: shards.len(),
+        facts: shards.iter().map(|s| s.facts).sum(),
+        records,
+        committed,
+        superseded: ledger.superseded(),
+        scopes: shards.iter().map(|s| s.scope).collect(),
+        within_l2: plan.within_l2,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,5 +313,85 @@ mod tests {
         assert_eq!(scopes.len(), n, "escopos de filhos colidiram");
         assert!(scopes.iter().all(|s| *s != parent), "filho reusa o pai");
         assert_eq!(children, supervise(&hot, parent, 5_000), "deterministico");
+    }
+
+    fn hot_input() -> MitosisInput {
+        MitosisInput {
+            working_bytes: 4_000_000,
+            coupling_density: 0.9,
+            facts: 5_000,
+            shards: 24,
+            local_order: 0.9,
+        }
+    }
+
+    fn idle_input() -> MitosisInput {
+        MitosisInput {
+            working_bytes: 100_000,
+            coupling_density: 0.5,
+            facts: 100,
+            shards: 24,
+            local_order: 0.4,
+        }
+    }
+
+    fn record(scope: ScopeId, key: u128, payload: u8) -> DraftRecord {
+        use crate::core::knowledge_bridge_f1::{Certificate, Layer};
+        DraftRecord {
+            key,
+            layer: Layer::L4Semantic,
+            certificate: Certificate::default(),
+            authority: 120,
+            scope,
+            tick: 0,
+            wall_ms: 1,
+            payload: vec![payload],
+        }
+    }
+
+    #[test]
+    fn spawn_executa_filhos_em_escopos_proprios_e_preserva_multivalor() {
+        let hot = plan(hot_input());
+        assert!(hot.split);
+        let parent = ScopeId::new(1, 0, 7);
+        let facts: Vec<u32> = (0..5_000).collect();
+        let worker = |scope: ScopeId, slice: &[u32]| -> Vec<_> {
+            slice
+                .chunks(100)
+                .enumerate()
+                .map(|(i, chunk)| record(scope, i as u128, (chunk.len() % 251) as u8))
+                .collect()
+        };
+        let a = spawn_children(&hot, parent, &facts, worker).expect("spawn");
+        let b = spawn_children(&hot, parent, &facts, worker).expect("spawn");
+        assert_eq!(a, b, "deterministico");
+        assert_eq!(a.children, hot.children);
+        assert_eq!(a.facts, 5_000);
+        assert!(a.within_l2);
+        let mut scopes = a.scopes.clone();
+        scopes.sort_by_key(|s| (s.organism_id, s.run_id, s.app_tag));
+        scopes.dedup();
+        assert_eq!(scopes.len(), a.children, "escopos de filhos colidiram");
+        assert!(scopes.iter().all(|s| *s != parent), "filho reusa o pai");
+        // A mesma chave aparece em todos os filhos; escopos distintos = valores
+        // concorrentes preservados, nada supersede entre filhos.
+        assert_eq!(a.committed, a.records, "multivalor colapsou entre escopos");
+        assert_eq!(a.superseded, 0);
+    }
+
+    #[test]
+    fn reconciliacao_supersede_apenas_no_mesmo_escopo() {
+        let idle = plan(idle_input());
+        assert!(!idle.split);
+        let parent = ScopeId::new(1, 0, 7);
+        let facts = [0u8; 2];
+        let report = spawn_children(&idle, parent, &facts, |scope, _| {
+            vec![record(scope, 42, 1), record(scope, 42, 2)]
+        })
+        .expect("spawn");
+        assert_eq!(report.children, 1);
+        assert_eq!(report.records, 2);
+        assert_eq!(report.committed, 1, "chave deveria ser unica no ledger");
+        assert_eq!(report.superseded, 1, "payload diferente nao supersedeu");
     }
 }
