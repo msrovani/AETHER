@@ -36,7 +36,9 @@ exigem token quando `--token` é usado.
 ### Contrato freeze v0.1 (não-chatbot)
 
 Plano: [`V01_DELIVERY_PLAN.md`](V01_DELIVERY_PLAN.md). Frase em
-`GET /props` → `aether.frontier`: *LLM gera; AETHER cita, certifica ou abstem.*
+`GET /props` → `aether.frontier`: *AETHER: computação pós-token em sinal
+contínuo; o núcleo não tokeniza.* Identidade e uso de LLM na borda são decisões
+HITL em aberto ([`ADR_POST_TOKEN.md`](ADR_POST_TOKEN.md), rascunho não assinado).
 
 | Campo estável | Valores / regra |
 |---|---|
@@ -71,7 +73,7 @@ Smoke F7: `.\scripts\v01_freeze_smoke.ps1` → `target/v01_smoke.json`
 
 | Rota | Garantia | Não garante |
 |---|---|---|
-| `/props` | `frontier` = “LLM gera; AETHER cita, certifica ou abstem”; `actions` = `act\|cite\|propose\|abstain` | prosa livre |
+| `/props` | `frontier` = “AETHER: computação pós-token em sinal contínuo; o núcleo não tokeniza”; `actions` = `act\|cite\|propose\|abstain` | prosa livre |
 | `/v1/aether/cue` | hit com `key`+`authority`+escopo **ou** `abstain` + `reason` tipada; escopo alheio → `empty_scope` | paráfrase semântica (hash/fase) |
 | `/v1/aether/solve` | `energy`/`gap`/`violations` + decisão tipada | otimalidade global sem bound |
 | `/v1/aether/agent` | `action` ∈ {act,cite,propose,abstain}; OOD → abstain; false-act = 0 nos gates | NL open-domain |
@@ -155,9 +157,13 @@ curl -s -X POST http://127.0.0.1:8787/v1/aether/decision -d '{
 O **sujeito** nunca concede autoridade: token válido → 120 (`AUTH_TETHERED`),
 segredo HITL (`x-aether-hitl`) → 255 (`AUTH_HITL`); a autoridade do corpo vale só
 para a evidência. `128` sem ≥2 cadeias cai para `120`; `255` declarado sem HITL
-cai para `200`; irreversível sem 255 nunca é `Act`. `cert_digest` é auditável do
-lado de fora: a receita `aether.decision/2` está em
+não eleva: `verdict` responde `403/Propose/needs_hitl` e `decision` fica no teto
+do sujeito (`120`); irreversível sem 255 nunca é `Act`. `cert_digest` é auditável
+do lado de fora: a receita `aether.decision/2` está em
 `scripts/jarbas_socket_bridge.py` (JARBAS) e no teste `digest_dourado_da_receita`.
+
+`reset_degradation: true` no corpo do `decision` só reabre o latch com HITL
+verificado no servidor; sem o segredo o campo é ignorado (o latch é monotônico).
 
 ### como “modelo” para um app de IA
 
@@ -328,6 +334,24 @@ curl -s -X POST http://127.0.0.1:8787/v1/aether/remember \
 # 403
 ```
 
+### Autoridade e HITL (server-side)
+
+`authority` no corpo de `remember`/`forget` é mandato **só** nas rotas de
+ledger; nas rotas `memory/*` o cliente nunca promove: fato novo entra em
+quarentena (`96`) e `>= 200` exige o segredo HITL do servidor
+(`x-aether-hitl`, o mesmo `AETHER_HITL_TOKEN`).
+
+`authority >= 200` exige HITL em toda configuração, exceto confiança local
+explícita (`ApiConfig::local_trust`, default **false**) nas rotas de ledger em
+loopback. Fora de loopback a flag é ignorada; as rotas de memória exposta nunca
+usam o atalho.
+
+Em `verdict`/`decision`, a autoridade do **sujeito** é derivada no servidor
+(token válido ou borda sem auth → teto `120`; segredo HITL → `255`; anônimo →
+`0`). O `authority` do corpo vira apenas `declared_authority`/autoridade da
+evidência: nunca concede `Act`, `effective_authority >= 128`, capacidade nem
+recibo.
+
 ## 5.3 Concorrência
 
 `--threads N` sobe N workers sobre uma fila de conexões. O estado (ledger) é
@@ -350,6 +374,10 @@ serializada. Para 60 Hz de telemetria isso sobra; para carga de LLM, suba o
   transporte 1500 ms é o teto de cada uma) — o resto da borda não espera.
 * **Chat/completion citam o ledger local** quando o trio abstém (T1): fases
   idênticas ao texto lembrado → `verdict:"cite"` + `key`; variação → abstém.
+* **Observabilidade**: `/health` expõe `observability{auth_failures,
+  hitl_denials, receipt_nulls, accept_errors, seqlock_retries}` — contadores
+  desde o boot, sem segredo. `seqlock_retries` mede leituras rasgadas do frame
+  compartilhado (0 fora do Windows).
 * **CORS**: sem wildcard (`*` removido) — same-origin por padrão.
 
 ## 5.5 Resiliência a panic (perfil `release-unwind`)
@@ -374,6 +402,9 @@ cargo build --profile release-unwind --features api --bin aether-api
   escrevem BOM com `Set-Content`).
 * **Locale**: gere números JSON com cultura invariante (`1.5`, não `1,5`) —
   vírgula decimal quebra o parser, como quebraria em qualquer API.
+* **Chave duplicada é `400`**: o parser da borda é único e fail-closed em
+  qualquer nível (`remember`, `forget`, `verdict` e `decision`); não há
+  "último vence" silencioso.
 * `key` viaja como **string decimal** (u128 não cabe em `f64`); aceita número
   na entrada por conveniência.
 
@@ -388,13 +419,21 @@ cargo build --profile release-unwind --features api --bin aether-api
 
 ```powershell
 cargo test --release --features api --test api_http
+cargo test --release --features "api crypto" --test properties_gate
 ```
 
-Cobre **9** gates: saúde/catálogo, `remember`/`cue` com isolamento entre
-organismos, abstenção sem ledger, `solve` com ótimo conhecido (ferromagneto
-`n=2`), dialeto OpenAI, dialeto llama.cpp, `404`, **SSE**, **auth/escopo**
-(`401`/`403`), **persistência em disco com reinício** e **8 conexões em
-paralelo**.
+A suíte de propriedades (`tests/properties_gate.rs`) usa geradores
+determinísticos próprios (sem crate nova) nas fronteiras: JSON hostil e
+duplicatas, autoridade/HITL da matriz de rotas, túmulo, outbox com queda no meio
+da troca, sandbox, preview de shell, backend com filho hostil, seqlock do frame
+compartilhado e recibo v2 concorrente. Miri/ASan da lógica pura do seqlock rodam
+no CI agendado.
+
+O gate HTTP cobre **9** gates: saúde/catálogo, `remember`/`cue` com isolamento
+entre organismos, abstenção sem ledger, `solve` com ótimo conhecido
+(ferromagneto `n=2`), dialeto OpenAI, dialeto llama.cpp, `404`, **SSE**,
+**auth/escopo** (`401`/`403`), **persistência em disco com reinício** e **8
+conexões em paralelo**.
 
 ## 9. Contrato binário `S0Snapshot v1`
 
@@ -725,3 +764,20 @@ O que o recibo **não** faz: não é assinatura pública (é segredo compartilha
 não substitui o `verdict_digest` que o helper root confere contra
 `sha256(/etc/nixos/ai-managed.nix)` — aquele vínculo é do conteúdo, este é do par
 (certificado, artefato).
+
+#### `receipt_v2` (Ed25519)
+
+Com a feature `crypto` e `AETHER_HITL_SIGNING_KEY` apontando para um PEM PKCS#8,
+a resposta de `Act` com efeito liberado também leva `receipt_schema:
+"aether.receipt/2"`, `receipt_canonical` e `receipt_sig` (Ed25519 hex). O
+canônico é
+
+```text
+aether.receipt/2|<tick>|<posture>|<cert_digest>|<artifact|none>|<verdict>|<effect_allowed>|<authority>|server|<unix_ts>|<nonce>
+```
+
+onde `authority` é a autoridade **do sujeito derivada no servidor**, `<nonce>` é
+CSPRNG por requisição e a assinatura é verificável pela chave pública
+correspondente. O v1 (`receipt_mac`) continua sendo emitido para consumidores
+antigos. Sem a feature ou sem a chave, os campos v2 ficam ausentes (nunca uma
+assinatura vazia).

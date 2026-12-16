@@ -179,29 +179,33 @@ fn aether(resp: &serde_json::Value) -> &serde_json::Value {
 }
 
 #[test]
-fn act_com_certificado_verificado() {
+fn corpo_nao_promove_acima_do_sujeito_do_servidor() {
     let _lock = env_lock();
     let _frames = Frames::publish(&s0_certified(7), None);
     let addr = start(None);
 
+    // V-02: body `authority: 200` e `evidence_chains: 2` não elevam o sujeito
+    // (120 na borda sem token/HITL). Resultado: quarentena, nunca Act.
     let resp = decide(
         addr,
         &spec("action", 200, r#","evidence_chains":2"#),
         "",
         None,
     );
-    assert_eq!(choice(&resp), "Act");
+    assert_eq!(choice(&resp), "Propose");
     assert_eq!(answer(&resp)["abstain"], serde_json::json!(false));
     let bloco = aether(&resp);
-    assert_eq!(bloco["reason"], "certified");
-    assert_eq!(bloco["effective_authority"], 200);
+    assert_eq!(bloco["reason"], "quarantined");
+    assert_eq!(bloco["effective_authority"], 120);
+    assert_eq!(bloco["declared_authority"], 200);
     assert_eq!(
         bloco["chains"], 1,
-        "número legado conta no máximo 1 cadeia; independência exige identidades"
+        "evidência vem do certificado observado pelo servidor"
     );
     assert_eq!(bloco["posture"], "Normal");
     assert_eq!(bloco["posture_code"], 0);
     assert_eq!(bloco["latched"], false);
+    assert_eq!(bloco["cap_mask"].as_u64().unwrap() & (1 << 2), 0);
     let digest = bloco["cert_digest"].as_str().expect("digest");
     assert_eq!(digest.len(), 64);
     assert!(digest.bytes().all(|b| b.is_ascii_hexdigit()));
@@ -286,8 +290,8 @@ fn irreversivel_sem_hitl_propoe_mesmo_com_255_no_corpo() {
     );
     assert_eq!(choice(&resp), "Propose", "255 no corpo não é sanção");
     let bloco = aether(&resp);
-    assert_eq!(bloco["reason"], "needs_hitl");
-    assert_eq!(bloco["effective_authority"], 200, "teto sem HITL");
+    assert_eq!(bloco["reason"], "quarantined");
+    assert_eq!(bloco["effective_authority"], 120, "teto sem HITL");
     assert_eq!(bloco["declared_authority"], 255);
     assert!(bloco["missing_evidence"]
         .as_array()
@@ -393,7 +397,7 @@ fn latch_trava_em_tres_sinais_e_so_hitl_reabre() {
     );
 
     for golpe in 1..=2 {
-        let resp = decide(addr, &sinal, "", None);
+        let resp = decide(addr, &sinal, "", Some(HITL));
         assert_eq!(choice(&resp), "Act", "golpe {golpe} ainda nominal");
         assert_eq!(aether(&resp)["strikes"], golpe);
     }

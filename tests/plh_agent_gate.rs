@@ -96,7 +96,9 @@ fn agente_usa_o_plh_no_fato_sem_conceder_act() {
     let world = facts(24);
     let text: String = world
         .iter()
-        .map(|(s, r, o)| format!("{{\"subject\":\"{s}\",\"relation\":\"{r}\",\"object\":\"{o}\"}}\n"))
+        .map(|(s, r, o)| {
+            format!("{{\"subject\":\"{s}\",\"relation\":\"{r}\",\"object\":\"{o}\"}}\n")
+        })
         .collect();
     std::fs::write(&path, text).expect("facts");
 
@@ -110,7 +112,10 @@ fn agente_usa_o_plh_no_fato_sem_conceder_act() {
         "PLH nao foi consultado: {:?}",
         outcome.experts_used
     );
-    assert_eq!(outcome.answer.as_ref().map(|c| c.value.as_str()), Some("o3"));
+    assert_eq!(
+        outcome.answer.as_ref().map(|c| c.value.as_str()),
+        Some("o3")
+    );
     assert_ne!(outcome.action, Action::Act, "PLH nao pode conceder Act");
     assert!(outcome.coherence.authority <= 120);
     let _ = std::fs::remove_dir_all(&dir);

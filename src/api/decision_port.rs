@@ -77,7 +77,6 @@ use aether_decision::{
 use serde_json::Value;
 
 use crate::agent::degradation::{DegradationLatch, DegradationSignal, Mode};
-use crate::agent::identity::{chain_digest, NO_ROOT};
 use crate::agent::provenance::MIN_INDEPENDENT_CHAINS;
 use crate::agent::Action;
 use crate::core::canonical::{digest_hex, CanonicalHasher};
@@ -85,8 +84,6 @@ use crate::core::capgate::{
     CapGate, Effect, Subject, AUTH_CORROBORATED, AUTH_HITL, AUTH_QUARANTINE, AUTH_TETHERED,
     AUTH_VERIFIED,
 };
-use crate::core::certificate::Provenance;
-use crate::core::knowledge_bridge_f1::ScopeId;
 use crate::core::system_posture::SystemPosture;
 use crate::core::verdict::{
     derive as verdict_derive, Intent, Verdict, VerdictInput, VerdictReason,
@@ -241,28 +238,30 @@ impl AetherDecisionPort {
         answer_for(question, verdict, reason, block)
     }
 
-    /// Autoridade efetiva: só o certificado S0 verificado sustenta 200.
+    /// Autoridade efetiva: derivada do **sujeito server-side** e do certificado
+    /// observado pelo servidor. O corpo apenas pode pedir MENOS (`declared`
+    /// nunca eleva): sem certificado fresco o teto é 120; com certificado, o
+    /// teto é a autoridade do sujeito (token → 120; HITL → 255).
     ///
-    /// Nada é fabricado a partir do corpo: sem certificado fresco o teto é o
-    /// aprendido (120); com ele, o teto é 200 (255 continua exclusivo HITL).
+    /// V-02: `evidence_chains` do corpo não conta como corroboracao; o corpo
+    /// não fabrica `{root,source}` nem autoridade de evidência.
     fn effective_authority(&self, spec: &QuestionSpec, has_cert: bool) -> (usize, u8) {
         if self.hitl {
             return (usize::from(has_cert), AUTH_HITL);
         }
-        // Cadeias só contam quando há certificado: o corpo não fabrica
-        // evidência. Sem `evidence_chains`, o default é 1 (contrato).
-        let chains = if has_cert {
-            spec.independent_chains().max(1)
-        } else {
-            0
+        let subject_cap = match self.subject {
+            Some(subject) if subject.authenticated => subject.authority.min(AUTH_VERIFIED),
+            _ => 0,
         };
-        let mut effective = if has_cert {
-            spec.declared_authority.min(AUTH_VERIFIED)
+        let evidence_cap = if has_cert {
+            subject_cap
         } else {
-            spec.declared_authority.min(AUTH_TETHERED)
+            subject_cap.min(AUTH_TETHERED)
         };
-        // UA-05: 128 é "corroborado" e exige >= 2 cadeias independentes.
-        // Com uma só, cai para o teto aprendido (120).
+        let chains = usize::from(has_cert);
+        let mut effective = spec.declared_authority.min(evidence_cap);
+        // UA-05: 128 exige >= 2 cadeias independentes verificadas no servidor;
+        // o corpo não fornece nenhuma, então o teto corroborado cai para 120.
         if effective == AUTH_CORROBORATED && chains < MIN_INDEPENDENT_CHAINS {
             effective = AUTH_TETHERED;
         }
@@ -501,11 +500,6 @@ struct QuestionSpec {
     self_field_err: f32,
     cert_digest: Option<String>,
     signal: Option<DegradationSignal>,
-    /// Identidades declaradas das cadeias: `(root, source)`.
-    ///
-    /// Quando presentes, decidem a independência pelo mesmo `chain_digest` do
-    /// agente. O número legado em `evidence_chains` não conta como cadeia.
-    evidence: Vec<(u64, u8)>,
 }
 
 impl QuestionSpec {
@@ -521,35 +515,7 @@ impl QuestionSpec {
             self_field_err: 0.0,
             cert_digest: None,
             signal: None,
-            evidence: Vec::new(),
         }
-    }
-
-    /// Cadeias independentes: identidades canônicas deduplicadas quando a
-    /// borda as declara; senão **no máximo 1**.
-    ///
-    /// A contagem numérica é asserção do cliente e não é evidência de
-    /// independência: sem identidades estruturadas ela nunca corrobora `128`.
-    fn independent_chains(&self) -> usize {
-        if self.evidence.is_empty() {
-            return 1;
-        }
-        let scope = ScopeId::default();
-        let mut keys: Vec<[u8; 32]> = Vec::with_capacity(self.evidence.len());
-        for (root, source) in &self.evidence {
-            let key = chain_digest(
-                scope,
-                Provenance::Inferred.code(),
-                *source,
-                *root,
-                &self.subject,
-                &self.relation,
-            );
-            if !keys.contains(&key) {
-                keys.push(key);
-            }
-        }
-        keys.len()
     }
 
     fn parse(raw: &Value) -> Option<Self> {
@@ -586,29 +552,8 @@ impl QuestionSpec {
             Some("cert_gap") => Some(DegradationSignal::LowCertificateGap),
             _ => None,
         };
-        // `evidence_chains` aceita a contagem legada (número) ou as
-        // identidades das cadeias (array de números ou de `{root, source}`).
-        let mut evidence: Vec<(u64, u8)> = Vec::new();
-        if let Some(Value::Array(items)) = raw.get("evidence_chains") {
-            for item in items {
-                match item {
-                    Value::Number(n) => {
-                        if let Some(root) = n.as_u64() {
-                            evidence.push((root, 0));
-                        }
-                    }
-                    Value::Object(o) => {
-                        let root = o.get("root").and_then(Value::as_u64).unwrap_or(NO_ROOT);
-                        let source = o
-                            .get("source")
-                            .and_then(Value::as_u64)
-                            .map_or(0, |n| n.min(u64::from(u8::MAX)) as u8);
-                        evidence.push((root, source));
-                    }
-                    _ => {}
-                }
-            }
-        }
+        // `evidence_chains` do corpo é ignorado de propósito (V-02): o
+        // servidor não aceita prova de proveniência declarada pelo cliente.
         Some(Self {
             subject: text("subject").unwrap_or_default(),
             relation: text("relation").unwrap_or_default(),
@@ -619,7 +564,6 @@ impl QuestionSpec {
             self_field_err,
             cert_digest,
             signal,
-            evidence,
         })
     }
 }
@@ -649,6 +593,7 @@ mod tests {
 
     fn req(questions: Value) -> DecisionRequest {
         DecisionRequest {
+            reset_degradation: false,
             state: "digest".into(),
             questions,
         }
@@ -769,7 +714,7 @@ mod tests {
     }
 
     #[test]
-    fn cento_e_vinte_e_oito_com_raizes_disjuntas_promove() {
+    fn cadeias_declaradas_no_corpo_nao_promovem_a_128() {
         let (p, _) = port(Some(SystemPosture::Normal), false);
         let mut spec = act_spec();
         spec["authority"] = json!(128);
@@ -778,10 +723,30 @@ mod tests {
             {"root": 8, "source": 2}
         ]);
         let a = one(&p, spec);
-        assert_eq!(a.choice.as_deref(), Some("Act"));
+        assert_eq!(a.choice.as_deref(), Some("Propose"));
         let bloco = a.aether.expect("bloco aether");
-        assert_eq!(bloco.chains, 2);
-        assert_eq!(bloco.effective_authority, AUTH_CORROBORATED);
+        assert_eq!(bloco.chains, 1, "corpo não fabrica cadeias");
+        assert_eq!(bloco.effective_authority, AUTH_TETHERED);
+    }
+
+    #[test]
+    fn corpo_nao_eleva_acima_do_sujeito_do_servidor() {
+        let latch = Arc::new(Mutex::new(DegradationLatch::new()));
+        let p = AetherDecisionPort::new(
+            Some(Subject::authenticated(AUTH_TETHERED)),
+            Some(SystemPosture::Normal),
+            Some(42),
+            latch,
+            false,
+        )
+        .with_fresh_certs(["a".repeat(64)]);
+        let a = one(&p, act_spec());
+        assert_eq!(a.choice.as_deref(), Some("Propose"));
+        let bloco = a.aether.expect("bloco aether");
+        assert_eq!(bloco.declared_authority, 200);
+        assert_eq!(bloco.effective_authority, AUTH_TETHERED);
+        assert_eq!(bloco.chains, 1);
+        assert_eq!(bloco.reason, "quarantined");
     }
 
     #[test]

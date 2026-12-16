@@ -95,6 +95,7 @@ fn api_replica_remember_e_serve_cue_com_sgdb() {
     let addr = start(ApiConfig {
         threads: 1,
         sgdb: Some("mock".to_string()),
+        local_trust: true,
         ..ApiConfig::default()
     });
 
@@ -122,6 +123,7 @@ fn api_nao_derruba_escrita_quando_sgdb_esta_fora() {
     let addr = start(ApiConfig {
         threads: 1,
         sgdb: Some("http://127.0.0.1:1/mcp".to_string()),
+        local_trust: true,
         ..ApiConfig::default()
     });
 

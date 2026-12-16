@@ -141,14 +141,15 @@ fn f2_t_mcp_real_allowlist_timeout_e_escopo() {
     let solved = b.solve(&denied);
     assert!(!solved.success, "fora da allowlist não executa");
 
-    // 8) Allowlist estática é preservada (sem env, stub do P1).
+    // 8) Allowlist estática preservada, mas sem transporte real = abstenção
+    // honesta (V-06: nada de claim `authorized` fabricada).
     std::env::remove_var("AETHER_MCP_ALLOW");
     let mut c = agent(world(&["memory.recall"]));
     let mut stub = Goal::mcp_call("memory.recall");
     stub.query = Some("x".into());
     let stub = stub.with_budget(budget(), Risk::Medium);
     let solved = c.solve(&stub);
-    assert!(solved.success, "{}", solved.rationale);
+    assert!(!solved.success, "{}", solved.rationale);
     let detail = solved
         .outcome
         .as_ref()
@@ -156,7 +157,11 @@ fn f2_t_mcp_real_allowlist_timeout_e_escopo() {
         .unwrap_or_default();
     assert!(
         !detail.contains("mcp.real"),
-        "servidor não declarado cai no proxy tipado: {detail}"
+        "servidor não declarado não fala com transporte real: {detail}"
+    );
+    assert!(
+        solved.outcome.as_ref().is_none_or(|o| o.claims.is_empty()),
+        "sem claim fabricada: {detail}"
     );
 
     clear_env();

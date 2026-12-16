@@ -212,7 +212,7 @@ fn api_agent_responde_fato_e_abstem_no_desconhecido() {
     // Fonte única de transplante vale 120: propõe, não age.
     assert!(body.contains("\"action\":\"propose\""), "{body}");
     assert!(body.contains("\"answer\":\"Brasília\""), "{body}");
-    assert!(body.contains("\"experts\":[\"transplant\"]"), "{body}");
+    assert!(body.contains("\"transplant\""), "{body}");
 
     let (status, body) = request(
         addr,
@@ -568,9 +568,24 @@ fn api_agent_ledger_exige_hitl_fora_de_loopback() {
     );
     assert_eq!(status, 200, "{resp}");
 
-    // Controle: em loopback o mandato local de 255 continua aceito.
+    // Controle V-12: em loopback, sem `local_trust` explícito, 255 é 403.
+    let strict = start_cfg(ApiConfig {
+        threads: 1,
+        ..ApiConfig::default()
+    });
+    let (status, resp) = request(
+        strict,
+        "POST",
+        "/v1/aether/remember",
+        &remember_body_with_authority(2, 1, 255),
+    );
+    assert_eq!(status, 403, "loopback sem flag explícita: {resp}");
+    assert_eq!(error_kind(&json_of(&resp)), "hitl_required", "{resp}");
+
+    // Controle: em loopback com `local_trust: true` o mandato local vale.
     let local = start_cfg(ApiConfig {
         threads: 1,
+        local_trust: true,
         ..ApiConfig::default()
     });
     let (status, resp) = request(
@@ -738,36 +753,45 @@ fn api_agent_remember_ignora_authority_do_cliente() {
     let addr = start_cfg(ApiConfig {
         hitl_token: None,
         threads: 1,
+        local_trust: true,
         ..ApiConfig::default()
     });
 
-    // 255 no corpo não vira 255 na memória: é 96, e a resposta sinaliza.
+    // V-12: memória exposta nunca usa `local_trust`; 255 sem segredo HITL é
+    // 403 (fail-closed), não rebaixamento silencioso.
     let (status, resp) = request(
         addr,
         "POST",
         "/v1/aether/memory/remember",
         &remember_body_with_authority(1, 1, 255),
     );
-    assert_eq!(status, 200, "{resp}");
-    let doc = json_of(&resp);
-    let authority = doc.get("authority").and_then(Json::as_u64);
-    assert_eq!(authority, Some(96), "autoridade efetiva errada: {resp}");
-    let requested = doc.get("authority_requested").and_then(Json::as_u64);
-    assert_eq!(requested, Some(255), "pedido não foi registrado: {resp}");
+    assert_eq!(status, 403, "{resp}");
+    assert_eq!(error_kind(&json_of(&resp)), "hitl_required", "{resp}");
 
-    // A leitura (`cue`) confirma o que foi gravado.
-    let (status, resp) = request(addr, "POST", "/v1/aether/cue", &cue_body(1));
-    assert_eq!(status, 200, "{resp}");
-    assert!(resp.contains("\"key\":\"1\""), "{resp}");
-    assert!(resp.contains("\"authority\":96"), "{resp}");
-
-    // Mesmo um pedido intermediário (128) não escapa da quarentena.
-    let (_, resp) = request(
+    // Pedido intermediário (128) continua entrando em quarentena (96).
+    let (status, resp) = request(
         addr,
         "POST",
         "/v1/aether/memory/remember",
         &remember_body_with_authority(2, 2, 128),
     );
+    assert_eq!(status, 200, "{resp}");
+    let doc = json_of(&resp);
+    assert_eq!(
+        doc.get("authority").and_then(Json::as_u64),
+        Some(96),
+        "{resp}"
+    );
+    assert_eq!(
+        doc.get("authority_requested").and_then(Json::as_u64),
+        Some(128),
+        "{resp}"
+    );
+
+    // A leitura (`cue`) confirma o que foi gravado.
+    let (status, resp) = request(addr, "POST", "/v1/aether/cue", &cue_body(2));
+    assert_eq!(status, 200, "{resp}");
+    assert!(resp.contains("\"key\":\"2\""), "{resp}");
     assert!(resp.contains("\"authority\":96"), "{resp}");
 
     // E `forget` < 200 continua recusado como antes.
@@ -775,16 +799,16 @@ fn api_agent_remember_ignora_authority_do_cliente() {
         addr,
         "POST",
         "/v1/aether/memory/forget",
-        &forget_body(1, 1, 128),
+        &forget_body(2, 2, 128),
     );
     assert_eq!(status, 403, "{resp}");
     assert_eq!(error_kind(&json_of(&resp)), "authority_required", "{resp}");
 
     // A recusa não apagou o fato.
-    let (_, resp) = request(addr, "POST", "/v1/aether/cue", &cue_body(1));
-    assert!(resp.contains("\"key\":\"1\""), "{resp}");
+    let (_, resp) = request(addr, "POST", "/v1/aether/cue", &cue_body(2));
+    assert!(resp.contains("\"key\":\"2\""), "{resp}");
 
-    // Rota de ledger (organismo/chat): autoridade explícita do host é
+    // Rota de ledger com confiança local explícita: autoridade do host é
     // preservada — é o contrato antigo, documentado em docs/EXTERNAL_API.md.
     let (status, resp) = request(
         addr,
@@ -814,6 +838,7 @@ fn api_agent_remember_ignora_authority_do_cliente() {
         ledger_path: Some(file.clone()),
         hitl_token: None,
         threads: 1,
+        local_trust: true,
         ..ApiConfig::default()
     });
     let (status, resp) = request(

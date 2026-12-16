@@ -182,6 +182,12 @@ depois de existir linguagem (Tier 3).
 **Alternativas.** “AETHER como chatbot” (fora de escopo); “substituir LLM”
 (impossível por essa via).
 
+> **Nota 2026-12-16 (posicionamento).** A premissa finalística do dono foi
+> corrigida para **IA pós-token / não-token**; identidade e uso de LLM na borda
+> estão em revisão HITL em [`ADR_POST_TOKEN.md`](ADR_POST_TOKEN.md). Este ADR
+> permanece como registro histórico; nenhuma decisão de identidade foi tomada
+> por agente.
+
 ## ADR-010 — Autoridade em escada e quarentena
 
 **Contexto.** Transplante de LLM gera fato plausível, não necessariamente
@@ -339,3 +345,85 @@ trivial); promover por contagem de reescritas (descartado: não é evidência
 independente).
 
 
+
+## ADR-016 — O corpo declara evidência; o sujeito vem do servidor
+
+**Contexto.** A auditoria de 2026-12-16 (V-01/V-02/V-12) mostrou que
+`verdict`/`decision` derivavam `Act`, autoridade efetiva e recibo do
+`authority` declarado no corpo, e que `remember`/`forget` aceitavam `>= 200`
+sem HITL quando a auth estava desligada.
+
+**Decisão.**
+1. Em `verdict`/`decision`, a autoridade é derivada no servidor: segredo HITL
+   verificado → `255`; token válido ou borda sem auth → teto `120`; anônimo →
+   `0`. O campo `authority` do corpo vira apenas `declared_authority` (eco
+   auditável) e nunca alimenta `VerdictInput.authority`, capacidade ou recibo.
+2. Recibo (`receipt_mac`/`receipt_sig`) só existe com `verdict == Act` **e**
+   efeito permitido pela autoridade derivada.
+3. `authority >= 200` em `remember`/`forget` exige HITL em toda configuração;
+   a única exceção é `ApiConfig::local_trust` explícito (default `false`) nas
+   rotas de ledger em loopback. Rotas `memory/*` nunca usam o atalho.
+
+**Status.** Implementado; matriz auth × loopback × HITL × autoridade × rota em
+`tests/properties_gate.rs` e `tests/verdict_gate.rs`.
+
+**Consequências.** Cliente não autodeclara sanção humana; recusas são
+`403 hitl_required`/`needs_hitl`, nunca promoção silenciosa.
+
+## ADR-017 — Seqlock atômico no frame compartilhado
+
+**Contexto.** V-03/V-04: cópia não atômica em memória mapeada (data race/UB),
+segundo `create` zerando a sequência sob leitores, e stub não-Windows
+devolvendo sucesso vazio.
+
+**Decisão.** Dados como `AtomicU64` alinhados; sequência ímpar durante a
+publicação e par ao final, com `Acquire`/`Release`; escritor único garantido
+pela posse do segmento nomeado (segundo `create` → `AlreadyExists`); fora do
+Windows `create`/`open` devolvem `Unsupported` explícito. A lógica pura vive em
+`src/platform/seq_lock.rs`, testável sob Miri.
+
+**Status.** Implementado; Miri/ASan no CI agendado e estresse real no Windows.
+
+**Consequências.** Nenhuma leitura rasgada é aceita; o consumidor revalida o
+frame (CRC/contrato) antes de usar.
+
+## ADR-018 — Outbox troca o arquivo sem janela de perda
+
+**Contexto.** V-10: no Windows o `rewrite` removia o destino antes do
+`rename`, e uma queda entre os dois apagava a única cópia dos fatos pendentes.
+
+**Decisão.** Escrever `.tmp` + `sync_all`, depois `rename` sobre o destino. Se
+o rename não substituir: destino → `.bak`, `.tmp` → destino, remover `.bak`.
+`Outbox::new` restaura `.bak` quando o principal está ausente. Nunca remover o
+destino antes de existir a substituição sincronizada.
+
+**Status.** Implementado; recuperação coberta em `outbox_sobrevive_a_cada_ponto_de_queda`.
+
+## ADR-019 — Sandbox valida o handle, não só a string
+
+**Contexto.** V-11: `resolve_sandbox_path` canonicalizava e depois uma
+operação separada abria o arquivo (TOCTOU com symlink) e lia sem teto.
+
+**Decisão.** Abrir sem seguir o componente final (`O_NOFOLLOW` no Unix,
+`FILE_FLAG_OPEN_REPARSE_POINT` no Windows), validar depois da abertura
+(arquivo regular, não symlink, caminho canônico sob a raiz, `dev/ino` batendo
+no Unix), ler com cap de 1 MiB, e escrever com `create_new`/snapshot capado
+antes de truncar. O caminho reconstruído também precisa começar na raiz.
+
+**Status.** Implementado. A suíte de propriedades achou um escape residual por
+prefixo de unidade no Windows (`a\C:\con/b` virava `C:con\b` no `PathBuf::push`),
+corrigido com a checagem do resultado.
+
+## ADR-020 — Um parser JSON fail-closed na borda
+
+**Contexto.** A2-2/V-08: `serde_json` aceita chave duplicada com "último
+vence", a rota de decisão misturava parsers e reparseava o corpo para um bool;
+advisories de stack overflow no lock antigo.
+
+**Decisão.** Todo corpo da borda passa primeiro pelo `Json` interno
+(profundidade máxima 64, chave duplicada → `400`) antes do parse tipado; o
+`reset_degradation` é campo tipado de `DecisionRequest` (sem reparse); o lock
+mantém `serde_json >= 1.0.157`.
+
+**Status.** Implementado; `deps_gate.py` valida o lock e a suíte cobre
+duplicatas/profundidade.

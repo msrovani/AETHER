@@ -143,16 +143,7 @@ fn expected_hitl_token() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-fn token_eq(a: &str, b: &str) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut diff = 0u8;
-    for (x, y) in a.bytes().zip(b.bytes()) {
-        diff |= x ^ y;
-    }
-    diff == 0
-}
+use crate::core::ct::token_eq;
 
 /// Extrai `hitl_token` do `goal.query` (JSON) se presente.
 pub fn goal_hitl_token(goal: &Goal) -> Option<String> {

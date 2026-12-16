@@ -4,7 +4,8 @@
 
 use std::path::PathBuf;
 
-use aether_engine::agent::tools::resolve_sandbox_path;
+use aether_engine::agent::tools::fs::MAX_FS_READ_BYTES;
+use aether_engine::agent::tools::{resolve_sandbox_path, FsReadTool, FsWriteTool};
 use aether_engine::agent::{
     Action, AgentConfig, Budget, Claim, Goal, GoalKind, Risk, SelfModel, ShellTool, Tool,
     ToolAgent, ToolContext, ToolError, ToolOutcome, ToolRegistry, ToolSchema, WorldPolicy,
@@ -142,11 +143,15 @@ fn mcp_nega_nome_fora_allowlist() {
         Risk::Medium,
     );
     let out = agent.solve(&ok);
-    assert!(out.success, "{}", out.rationale);
-    assert!(out
-        .outcome
-        .as_ref()
-        .is_some_and(|o| o.detail.contains("trace=")));
+    assert!(
+        !out.success,
+        "sem transporte real e sem claims fabricadas: {}",
+        out.rationale
+    );
+    assert!(
+        out.outcome.as_ref().is_none_or(|o| o.claims.is_empty()),
+        "abstenção honesta não pode devolver claim `authorized`"
+    );
 }
 
 #[test]
@@ -375,6 +380,82 @@ fn r4_http_get_rejeita_path_com_crlf_ou_espaco() {
     }
 }
 
+#[test]
+fn v11_fs_leitura_limitada_e_write_nao_trunca_arquivo_grande() {
+    let root = sandbox_dir().join("v11_cap");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let big = vec![b'a'; MAX_FS_READ_BYTES + 1];
+    std::fs::write(root.join("big.bin"), &big).unwrap();
+    let world = WorldPolicy {
+        sandbox_root: root.clone(),
+        ..WorldPolicy::default()
+    };
+    let mut ctx = ToolContext::new(
+        ScopeId::new(1, 0, 0),
+        Budget {
+            max_steps: 4,
+            max_ms: 2_000,
+            max_tokens: 0,
+        },
+        11,
+    );
+    let mut read = FsReadTool::new(&world);
+    let err = read
+        .call(&Goal::fs_read("big.bin"), &mut ctx)
+        .expect_err("arquivo acima do cap deve falhar");
+    assert!(err.to_string().contains("excede cap"), "{err}");
+
+    let mut write = FsWriteTool::new(&world);
+    let err = write
+        .call(&Goal::fs_write("big.bin", "novo"), &mut ctx)
+        .expect_err("write sem snapshot prev nao pode truncar arquivo acima do cap");
+    assert!(err.to_string().contains("excede cap"), "{err}");
+    assert_eq!(
+        std::fs::read(root.join("big.bin")).unwrap().len(),
+        big.len()
+    );
+}
+
+#[test]
+fn v11_fs_recusa_symlink_mesmo_dentro_da_raiz() {
+    let root = sandbox_dir().join("v11_symlink");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let target = root.join("alvo.txt");
+    std::fs::write(&target, "segredo-symlink").unwrap();
+    let link = root.join("link.txt");
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(&target, &link).is_ok();
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_file(&target, &link).is_ok();
+    #[cfg(not(any(unix, windows)))]
+    let made = false;
+    if !made {
+        // Sem privilegio de symlink (Windows sem Developer Mode): o gate
+        // continua valido, apenas nao exercita o link neste host.
+        return;
+    }
+    let world = WorldPolicy {
+        sandbox_root: root.clone(),
+        ..WorldPolicy::default()
+    };
+    let mut ctx = ToolContext::new(
+        ScopeId::new(1, 0, 0),
+        Budget {
+            max_steps: 4,
+            max_ms: 2_000,
+            max_tokens: 0,
+        },
+        12,
+    );
+    let mut read = FsReadTool::new(&world);
+    let err = read
+        .call(&Goal::fs_read("link.txt"), &mut ctx)
+        .expect_err("symlink nao pode ser seguido");
+    assert!(!err.to_string().contains("segredo-symlink"), "{err}");
+}
+
 // --- R3: shell.exec com spawn real reusa `run_backend_full` ------------------
 
 fn shell_ctx() -> ToolContext {
@@ -474,5 +555,68 @@ fn r3_shell_exec_timeout_mata_o_filho() {
     assert!(
         err.to_string().contains("falhou"),
         "estouro de stdout deve ser Err honesto: {err}"
+    );
+}
+
+fn python_bin() -> &'static str {
+    for cand in ["python", "python3"] {
+        if std::process::Command::new(cand)
+            .arg("--version")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+        {
+            return cand;
+        }
+    }
+    "python"
+}
+
+/// V-07: saída multibyte maior que o preview não pode entrar em pânico por
+/// corte em meio a um caractere UTF-8.
+#[test]
+fn v07_shell_preview_nao_panica_com_utf8_multibyte() {
+    let _env_lock = aether_engine::test_env::env_test_lock();
+    std::env::set_var("AETHER_SHELL", "hitl");
+    std::env::set_var("AETHER_HITL_TOKEN", "gate-r3");
+    let policy = WorldPolicy {
+        sandbox_root: sandbox_dir(),
+        ..WorldPolicy::default()
+    };
+    let mut tool = ShellTool::new(&policy);
+    let mut ctx = shell_ctx();
+    let py = python_bin();
+    let out = tool
+        .call(&shell_goal(&[py, "-c", "print('\\u00e9'*300)"]), &mut ctx)
+        .expect("saída multibyte não pode falhar/panicar");
+    assert!(out.detail.contains("shell.exec ok"), "{}", out.detail);
+    assert!(
+        out.detail.contains('…'),
+        "preview deveria truncar com elipse: {}",
+        out.detail
+    );
+}
+
+/// V-09: filho que não lê stdin não pode prender o timeout do backend na
+/// escrita do pipe; o deadline mata o processo e devolve `timeout`.
+#[test]
+fn v09_backend_stdin_que_bloqueia_nao_ignora_timeout() {
+    use aether_engine::agent::backend::run_backend;
+    let py = python_bin();
+    let big = "x".repeat(1_000_000);
+    let started = std::time::Instant::now();
+    let err = run_backend(
+        py,
+        &["-c".into(), "import time; time.sleep(5)".into()],
+        Some(&big),
+        400,
+        1024,
+    )
+    .expect_err("filho dormindo deve estourar timeout");
+    assert!(err.contains("timeout"), "erro inesperado: {err}");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(4),
+        "timeout demorou {:?} (escrita de stdin bloqueou?)",
+        started.elapsed()
     );
 }

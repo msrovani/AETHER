@@ -21,11 +21,11 @@
 pub mod fft;
 #[cfg(feature = "gpu")]
 pub mod hv_scan;
-#[cfg(feature = "gpu")]
-pub mod langevin;
 pub mod ising;
 pub mod jl;
 pub mod jl_tiled;
+#[cfg(feature = "gpu")]
+pub mod langevin;
 
 #[cfg(feature = "gpu")]
 use std::future::Future;

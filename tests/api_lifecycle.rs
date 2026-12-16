@@ -22,6 +22,7 @@ fn start_cfg(cfg: ApiConfig) -> SocketAddr {
 fn start() -> SocketAddr {
     start_cfg(ApiConfig {
         threads: 2,
+        local_trust: true,
         ..ApiConfig::default()
     })
 }
@@ -115,6 +116,7 @@ fn forget_remove_torna_o_fato_nao_citavel() {
     let addr = start_cfg(ApiConfig {
         ledger_path: Some(file.clone()),
         threads: 2,
+        local_trust: true,
         ..ApiConfig::default()
     });
     assert_eq!(
@@ -155,6 +157,7 @@ fn tumulo_sobrevive_ao_reinicio() {
     let cfg = ApiConfig {
         ledger_path: Some(file.clone()),
         threads: 2,
+        local_trust: true,
         ..ApiConfig::default()
     };
 
@@ -185,6 +188,7 @@ fn compactacao_descarta_tumulos_e_morto() {
         ledger_path: Some(file.clone()),
         max_ledger_bytes: 4096,
         threads: 2,
+        local_trust: true,
         ..ApiConfig::default()
     };
     let addr = start_cfg(cfg.clone());
@@ -230,6 +234,7 @@ fn indice_por_escopo_aguenta_muitos_fatos() {
     let cfg = ApiConfig {
         ledger_path: Some(file.clone()),
         threads: 4,
+        local_trust: true,
         ..ApiConfig::default()
     };
     let addr = start_cfg(cfg);
@@ -273,4 +278,97 @@ fn indice_por_escopo_aguenta_muitos_fatos() {
     );
 
     let _ = std::fs::remove_file(&file);
+}
+
+/// V-12: loopback sem `local_trust` explícito não é mandato implícito para
+/// `authority >= 200` nas rotas de ledger/memória.
+#[test]
+fn loopback_sem_flag_explicita_recusa_200_plus() {
+    let addr = start_cfg(ApiConfig {
+        threads: 1,
+        ..ApiConfig::default()
+    });
+    let (st, resp) = request(addr, "POST", "/v1/aether/remember", &remember_body(1, 1));
+    assert_eq!(st, 403, "{resp}");
+    assert!(resp.contains("hitl_required"), "{resp}");
+
+    let (st, resp) = request(
+        addr,
+        "POST",
+        "/v1/aether/memory/remember",
+        &remember_body(1, 1),
+    );
+    assert_eq!(st, 403, "{resp}");
+    assert!(resp.contains("hitl_required"), "{resp}");
+
+    let (st, resp) = request(addr, "POST", "/v1/aether/forget", &forget_body(1, 1, 255));
+    assert_eq!(st, 403, "{resp}");
+    assert!(resp.contains("hitl_required"), "{resp}");
+}
+
+/// V-01: veredito com certificado público + `authority: 200` no corpo não
+/// obtém `Act`, `effect_allowed` nem recibo sem o segredo do servidor.
+#[test]
+fn verdict_corpo_200_sem_hitl_nao_assina_recibo() {
+    use aether_engine::core::s0_snapshot::S0Snapshot;
+    use aether_engine::platform::state_bridge::GovernorState;
+
+    let _env = aether_engine::test_env::env_test_lock();
+    let dir = temp_file("verdict_v01");
+    std::fs::create_dir_all(&dir).expect("dir");
+    let mut s0 = S0Snapshot::at(77);
+    s0.r_order = 0.9;
+    s0.free_energy = 0.01;
+    s0.self_field_err = 0.02;
+    s0.cert_digest = [0xab; 32];
+    let state = GovernorState {
+        coherence_r: 0.9,
+        identity_confidence: 0.99,
+        free_energy: 0.01,
+        flow_regime: 0,
+        niche_role: 1,
+        lan_peers: 2,
+        cycle_us: 900,
+        period_us: 16_600,
+    };
+    std::fs::write(dir.join("aether_s0.bin"), s0.encode()).expect("s0");
+    std::fs::write(dir.join("aether_state.bin"), state.encode()).expect("state");
+    std::env::set_var("AETHER_S0_PATH", dir.join("aether_s0.bin"));
+    std::env::set_var("AETHER_STATE_PATH", dir.join("aether_state.bin"));
+
+    let addr = start_cfg(ApiConfig {
+        threads: 1,
+        hitl_token: Some("hitl-v01".into()),
+        ..ApiConfig::default()
+    });
+    let body = r#"{"kind":"action","authority":200,"cert_digest":"abababababababababababababababababababababababababababababababab"}"#;
+    let (st, resp) = request(addr, "POST", "/v1/aether/verdict", body);
+    assert_eq!(st, 200, "{resp}");
+    let doc = aether_engine::api::json::Json::parse(&resp).expect("json");
+    assert_eq!(doc.get("verdict").and_then(|v| v.as_str()), Some("Propose"));
+    assert_eq!(
+        doc.get("reason").and_then(|v| v.as_str()),
+        Some("quarantined")
+    );
+    assert_eq!(doc.get("authority").and_then(|v| v.as_f64()), Some(120.0));
+    assert_eq!(
+        doc.get("declared_authority").and_then(|v| v.as_f64()),
+        Some(200.0)
+    );
+    assert_eq!(
+        doc.get("authority_source").and_then(|v| v.as_str()),
+        Some("server")
+    );
+    assert_eq!(
+        doc.get("effect_allowed").and_then(|v| v.as_bool()),
+        Some(false)
+    );
+    assert!(matches!(
+        doc.get("receipt_mac"),
+        Some(aether_engine::api::json::Json::Null)
+    ));
+
+    std::env::remove_var("AETHER_S0_PATH");
+    std::env::remove_var("AETHER_STATE_PATH");
+    let _ = std::fs::remove_dir_all(&dir);
 }

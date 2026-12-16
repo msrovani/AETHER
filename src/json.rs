@@ -41,6 +41,8 @@ pub enum JsonErrorKind {
     TrailingData,
     /// Aninhamento acima de [`MAX_DEPTH`].
     TooDeep,
+    /// Chave duplicada em um objeto (rejeitada por padr?o fail-closed).
+    DuplicateKey,
 }
 
 /// Profundidade máxima de aninhamento aceita.
@@ -324,6 +326,9 @@ impl Parser<'_> {
                     self.i += 1;
                     self.ws();
                     let val = self.value(depth + 1)?;
+                    if v.iter().any(|(existing, _)| existing == &k) {
+                        return Err(self.err(JsonErrorKind::DuplicateKey));
+                    }
                     v.push((k, val));
                     self.ws();
                     match self.peek() {
@@ -516,6 +521,22 @@ mod tests {
             Some(&Json::Null)
         );
         assert_eq!(v.get("c").unwrap().as_bool(), Some(true));
+    }
+
+    #[test]
+    fn rejeita_chave_duplicada() {
+        assert_eq!(
+            Json::parse(r#"{"a":1,"a":2}"#).unwrap_err().kind,
+            JsonErrorKind::DuplicateKey
+        );
+        assert_eq!(
+            Json::parse(r#"{"x":{"k":true,"k":false}}"#)
+                .unwrap_err()
+                .kind,
+            JsonErrorKind::DuplicateKey
+        );
+        // Aninhados em arrays tamb?m s?o objetos e seguem a regra.
+        assert!(Json::parse(r#"[{"a":1,"b":2},{"c":3}]"#).is_ok());
     }
 
     #[test]

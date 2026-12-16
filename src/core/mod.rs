@@ -4,6 +4,8 @@
 //! builds isolados — e' assim que varios agentes trabalham em paralelo sem
 //! colisao de codigo e sem bloquear o build uns dos outros.
 
+pub mod ct;
+
 #[cfg(feature = "m1")]
 pub mod thermodynamic_solver;
 

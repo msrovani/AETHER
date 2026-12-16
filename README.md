@@ -10,7 +10,10 @@ Memória HV em escala: B1 10k e B2 100k verdes em `tests/b1_10k_gate.rs` /
 Protótipo experimental de computação baseada em física contínua: **zero tokens,
 zero transformers, zero protocolos semânticos de rede, zero backpropagation**.
 
-**Frase de fronteira:** LLM gera; AETHER cita, certifica ou abstem.
+**Frase de fronteira:** AETHER é computação pós-token em sinal contínuo — o núcleo
+não tokeniza. LLM de borda é adaptador de linguagem opcional (`<= 120`, nunca
+`255`); identidade e primeiro domínio seguem aguardando HITL
+(`docs/ADR_POST_TOKEN.md`, rascunho não assinado).
 
 ## Primeiros 5 minutos (Windows)
 
@@ -33,7 +36,7 @@ Guia do hub: [docs/USER_GUIDE.md](docs/USER_GUIDE.md) · doação/ETL: [docs/DOA
 
 Guia: [docs/PRODUTO_C.md](docs/PRODUTO_C.md).
 
-## 5 minutos IA (coprocessador — não chatbot)
+## 5 minutos IA (agente pós-token)
 
 ```powershell
 # Gates de freeze (lab)

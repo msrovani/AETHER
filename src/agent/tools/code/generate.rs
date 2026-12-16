@@ -15,7 +15,6 @@ use crate::agent::{Claim, ExpertId, WorldPolicy};
 use crate::core::certificate::Provenance;
 use crate::json::Json;
 use std::path::PathBuf;
-use std::process::Command;
 
 /// Modo do gerador de código (borda).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,19 +102,21 @@ pub(crate) fn proposal_from_live(raw: &str) -> Result<(PatchProposal, u8, String
             script.display()
         )));
     }
-    let out = Command::new("python")
-        .arg(&script)
-        .arg(raw)
-        .output()
-        .map_err(|e| ToolError::Failed(format!("spawn code_generate: {e}")))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(ToolError::Failed(format!(
-            "code_generate exit={:?}: {err}",
-            out.status.code()
-        )));
-    }
-    let text = String::from_utf8_lossy(&out.stdout);
+    // V-09/backend: brief vai por stdin (nunca argv), timeout + kill + cap.
+    let script_arg = script.to_string_lossy().into_owned();
+    let args = [script_arg];
+    let spec = crate::agent::backend::BackendRun {
+        prog: "python",
+        args: &args,
+        stdin_data: Some(raw),
+        timeout_ms: 10_000,
+        max_stdout: crate::agent::backend::BACKEND_MAX_STDOUT,
+        current_dir: None,
+        env_allow: Some(crate::agent::backend::BACKEND_ENV_ALLOW),
+    };
+    let stdout = crate::agent::backend::run_backend_full(&spec)
+        .map_err(|e| ToolError::Failed(format!("code_generate: {e}")))?;
+    let text = String::from_utf8_lossy(&stdout);
     let v = Json::parse(text.trim()).map_err(|e| ToolError::Failed(format!("json live: {e}")))?;
     if v.get("ok").and_then(|o| o.as_bool()) == Some(false) {
         let err = v.get("error").and_then(|e| e.as_str()).unwrap_or("erro");

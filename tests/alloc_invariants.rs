@@ -279,3 +279,38 @@ fn multibatch_deterministico_e_energia_confere() {
         );
     }
 }
+
+#[cfg(feature = "agent")]
+#[test]
+fn invariante_alocacao_zero_no_raciocinio_latente() {
+    use aether_engine::agent::latent_reason::{LatentConfig, LatentReasoner};
+    use aether_engine::quasi_qi::m5_dense::SHOP_DIM;
+
+    let patterns: Vec<[f32; SHOP_DIM]> = (0..4)
+        .map(|i| std::array::from_fn(|j| ((i * 37 + j) % 100) as f32 * 0.06))
+        .collect();
+    let cue = patterns[1];
+    let reasoner = LatentReasoner::new(patterns, LatentConfig::default()).expect("memoria");
+    fn never(_: &[f32; SHOP_DIM], _: usize, _: f32) -> bool {
+        false
+    }
+    let (trace, allocs) = count_allocs(|| reasoner.reason(&cue, never));
+    assert_eq!(allocs, 0, "raciocinio latente alocou {allocs} vezes");
+    assert!(!trace.certified);
+}
+
+#[cfg(feature = "agent")]
+#[test]
+fn invariante_alocacao_zero_no_codec_byte_fase() {
+    use aether_engine::agent::byte_phase::BytePhaseCodec;
+    use aether_engine::core::phase_language::D;
+
+    let codec = BytePhaseCodec::new(0xB17E);
+    let mut state = [0u16; D];
+    let mut out = [0u8; 8];
+    let (_, allocs) = count_allocs(|| {
+        codec.encode(b"AETHER!!", &mut state);
+        codec.decode(&state, 8, &mut out);
+    });
+    assert_eq!(allocs, 0, "codec byte-fase alocou {allocs} vezes");
+}

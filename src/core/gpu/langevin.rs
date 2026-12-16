@@ -178,12 +178,7 @@ impl LangevinGpu {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let jmat = storage(
-            &device,
-            "langevin-j",
-            (MAX_N * MAX_N * 4) as u64,
-            false,
-        );
+        let jmat = storage(&device, "langevin-j", (MAX_N * MAX_N * 4) as u64, false);
         let hvec = storage(&device, "langevin-h", (MAX_N * 4) as u64, false);
         let out = storage(
             &device,
@@ -400,7 +395,12 @@ mod tests {
             let cpu = cpu_reference(&j, &h, n, p, steps, seed, dt, temp, 1.0, 0.35);
             for i in 0..n {
                 let d = (out[p as usize * n + i] - cpu[i]).abs();
-                assert!(d < 1e-5, "p={p} i={i} gpu={} cpu={} d={d}", out[p as usize * n + i], cpu[i]);
+                assert!(
+                    d < 1e-5,
+                    "p={p} i={i} gpu={} cpu={} d={d}",
+                    out[p as usize * n + i],
+                    cpu[i]
+                );
             }
         }
     }
@@ -477,11 +477,15 @@ mod tests {
         let h = vec![0.0f32; n];
         let mut out = vec![0.0f32; particles * n];
         // aquece
-        gpu.run(&j, &h, n, particles, steps, 3, 0.05, 0.4, 1.0, 0.35, &mut out)
-            .expect("warm");
+        gpu.run(
+            &j, &h, n, particles, steps, 3, 0.05, 0.4, 1.0, 0.35, &mut out,
+        )
+        .expect("warm");
         let t = std::time::Instant::now();
-        gpu.run(&j, &h, n, particles, steps, 3, 0.05, 0.4, 1.0, 0.35, &mut out)
-            .expect("gpu");
+        gpu.run(
+            &j, &h, n, particles, steps, 3, 0.05, 0.4, 1.0, 0.35, &mut out,
+        )
+        .expect("gpu");
         let gpu_ms = t.elapsed().as_secs_f64() * 1000.0;
 
         let t = std::time::Instant::now();

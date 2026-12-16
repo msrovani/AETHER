@@ -15,6 +15,7 @@ use aether_engine::api::{self, ApiConfig};
 fn start() -> SocketAddr {
     start_cfg(ApiConfig {
         threads: 4,
+        local_trust: true,
         ..ApiConfig::default()
     })
 }
@@ -182,6 +183,7 @@ fn chave_u128_e_fases_preservadas_bit_a_bit() {
     let cfg = ApiConfig {
         ledger_path: Some(file.clone()),
         threads: 2,
+        local_trust: true,
         ..ApiConfig::default()
     };
     let addr = start_cfg(cfg);
@@ -229,6 +231,7 @@ fn ledger_corrompido_carrega_o_que_e_valido() {
     let cfg = ApiConfig {
         ledger_path: Some(file.clone()),
         threads: 2,
+        local_trust: true,
         ..ApiConfig::default()
     };
 
@@ -279,6 +282,7 @@ fn persistencia_sob_concorrencia_nao_perde_linha() {
     let cfg = ApiConfig {
         ledger_path: Some(file.clone()),
         threads: 8,
+        local_trust: true,
         ..ApiConfig::default()
     };
     let addr = start_cfg(cfg.clone());

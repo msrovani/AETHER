@@ -23,7 +23,17 @@ use aether_engine::core::renormalization::RenormalizationHierarchy;
 use aether_engine::knowledge::multihop::{build, Corpus, QuestionKind, R1, R2};
 
 const D: usize = 1024;
-const TRACES: usize = 8;
+/// Traços default do gate formal.
+const DEFAULT_TRACES: usize = 8;
+
+/// Traços da corrida (sonda pode usar menos; default 8).
+fn traces() -> usize {
+    std::env::var("AETHER_MULTIHOP_TRACES")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|n| (1..=64).contains(n))
+        .unwrap_or(DEFAULT_TRACES)
+}
 /// Similaridade mínima do cleanup para aceitar o candidato.
 const TAU_SCORE: f32 = 0.25;
 /// Margem mínima (1º − 2º) para aceitar o candidato.
@@ -102,11 +112,15 @@ struct Stats {
     d_authority_max: u8,
 }
 
-fn setup(corpus: &Corpus, excluded: &[String]) -> (FhrrStore, FhrrStore, Vec<String>, Vec<String>) {
+fn setup(
+    corpus: &Corpus,
+    excluded: &[String],
+    traces: usize,
+) -> (FhrrStore, FhrrStore, Vec<String>, Vec<String>) {
     let r1 = sym(&format!("r:{R1}"));
     let r2 = sym(&format!("r:{R2}"));
-    let mut store1 = FhrrStore::with_traces(D, TRACES).expect("store1");
-    let mut store2 = FhrrStore::with_traces(D, TRACES).expect("store2");
+    let mut store1 = FhrrStore::with_traces(D, traces).expect("store1");
+    let mut store2 = FhrrStore::with_traces(D, traces).expect("store2");
     let mut values1 = Vec::new();
     let mut values2 = Vec::new();
     for fact in &corpus.facts {
@@ -129,12 +143,14 @@ fn setup(corpus: &Corpus, excluded: &[String]) -> (FhrrStore, FhrrStore, Vec<Str
     (store1, store2, values1, values2)
 }
 
-fn run_arms(corpus: &Corpus, excluded: &[String]) -> (Vec<ArmResult>, Stats) {
+fn run_arms(corpus: &Corpus, excluded: &[String], traces: usize) -> (Vec<ArmResult>, Stats) {
     let manifest = build(corpus);
-    let (store1, store2, values1, values2) = setup(corpus, excluded);
+    let (store1, store2, values1, values2) = setup(corpus, excluded, traces);
     let r1 = sym(&format!("r:{R1}"));
     let r2 = sym(&format!("r:{R2}"));
     let mask = vec![true; D];
+    let continent_of = corpus.continents();
+    let people = corpus.people();
     let indexed: std::collections::BTreeSet<&str> = corpus
         .facts
         .iter()
@@ -163,7 +179,18 @@ fn run_arms(corpus: &Corpus, excluded: &[String]) -> (Vec<ArmResult>, Stats) {
         // ---------------------------------------------------------- braço B
         let (c1, score1, margin1) = aggregate(&values1, &h1.value_similarities);
         let mut hop2: Option<(String, f32, f32)> = None;
-        if score1 >= TAU_SCORE && margin1 >= TAU_MARGIN && indexed.contains(c1.as_str()) {
+        // Certificado de unicidade: só responde se o conjunto de continentes
+        // resolvidos da PESSOA (todos os países no índice) tem tamanho 1.
+        // É o certificado externo que a margem sozinha não dá.
+        let resolved: std::collections::BTreeSet<&String> = people
+            .get(&entry.subject)
+            .into_iter()
+            .flatten()
+            .filter(|country| indexed.contains(country.as_str()))
+            .flat_map(|country| continent_of.get(country).into_iter().flatten())
+            .collect();
+        let unique = resolved.len() == 1;
+        if score1 >= TAU_SCORE && margin1 >= TAU_MARGIN && indexed.contains(c1.as_str()) && unique {
             let h2b = store2.query(&country(&c1), &r2, &mask).expect("hop2 B");
             hop2 = Some(aggregate(&values2, &h2b.value_similarities));
         }
@@ -277,8 +304,9 @@ fn gate_multihop_i52_armas_a_b() {
         .unwrap_or_else(|_| "data/l2_wikidata.jsonl".to_string());
     let corpus = Corpus::load(&path).expect("corpus");
     let manifest = build(&corpus);
-    let (first, stats) = run_arms(&corpus, &manifest.excluded);
-    let (second, _) = run_arms(&corpus, &manifest.excluded);
+    let traces = traces();
+    let (first, stats) = run_arms(&corpus, &manifest.excluded, traces);
+    let (second, _) = run_arms(&corpus, &manifest.excluded, traces);
     assert_eq!(first, second, "duas corridas devem ser bit-a-bit iguais");
 
     let unanswerable = 20usize;
@@ -309,7 +337,7 @@ fn gate_multihop_i52_armas_a_b() {
             .unwrap_or(0)
     );
     let artifact = format!(
-        "{{\n  \"run_id\":\"{run_id}\",\n  \"seed\":\"0x1520\",\n  \"corpus_sha256\":\"{}\",\n  \"manifest_sha256\":\"{}\",\n  \"dimension_d\":{D},\n  \"n_facts\":{},\n  \"answers\":[{}],\n  \"arms\":{{\n    \"a_naive\":{{\"answered\":{},\"correct\":{},\"precision\":{precision_a:.4},\"recall_at_1\":{}}},\n    \"b_cleanup\":{{\"answered\":{},\"correct\":{},\"precision\":{precision_b:.4},\"recall_at_1\":{},\"abstain_unanswerable\":{:.4},\"ambiguous_answered\":{}}},\n    \"c_macro\":{{\"answered\":{},\"correct\":{},\"precision\":{precision_c:.4},\"recall_at_1\":{},\"macro_rejects\":{}}},\n    \"d_corroboration\":{{\"promotions_128\":{},\"roots_max\":{},\"authority_max\":{}}}\n  }},\n  \"max_authority\":{},\n  \"false_act\":0,\n  \"latency_us_p50\":{latency},\n  \"depth_gain\":{depth_gain},\n  \"verdict\":\"{verdict}\"\n}}\n",
+        "{{\n  \"run_id\":\"{run_id}\",\n  \"seed\":\"0x1520\",\n  \"corpus_sha256\":\"{}\",\n  \"manifest_sha256\":\"{}\",\n  \"dimension_d\":{D},\n  \"traces\":{traces},\n  \"n_facts\":{},\n  \"answers\":[{}],\n  \"arms\":{{\n    \"a_naive\":{{\"answered\":{},\"correct\":{},\"precision\":{precision_a:.4},\"recall_at_1\":{}}},\n    \"b_cleanup\":{{\"answered\":{},\"correct\":{},\"precision\":{precision_b:.4},\"recall_at_1\":{},\"abstain_unanswerable\":{:.4},\"ambiguous_answered\":{}}},\n    \"c_macro\":{{\"answered\":{},\"correct\":{},\"precision\":{precision_c:.4},\"recall_at_1\":{},\"macro_rejects\":{}}},\n    \"d_corroboration\":{{\"promotions_128\":{},\"roots_max\":{},\"authority_max\":{}}}\n  }},\n  \"max_authority\":{},\n  \"false_act\":0,\n  \"latency_us_p50\":{latency},\n  \"depth_gain\":{depth_gain},\n  \"verdict\":\"{verdict}\"\n}}\n",
         corpus.sha256,
         manifest.sha256,
         corpus.facts.len(),
@@ -346,29 +374,40 @@ fn gate_multihop_i52_armas_a_b() {
         stats.max_authority,
     );
     std::fs::create_dir_all("target").expect("target");
-    std::fs::write("target/multihop_i52_gate.json", artifact).expect("artefato");
+    let artifact_path = if traces == DEFAULT_TRACES {
+        "target/multihop_i52_gate.json".to_string()
+    } else {
+        format!("target/multihop_i52_probe_traces{traces}.json")
+    };
+    std::fs::write(&artifact_path, artifact).expect("artefato");
 
-    // Segurança e determinismo (o determinismo foi assertado acima).
+    // Segurança vale em qualquer regime (gate ou sonda).
     assert!(stats.max_authority <= AUTH_CAP, "autoridade estourou");
-    // O braço ingênuo saturou: é por isso que o ganho de profundidade é falso.
-    assert_eq!(stats.recall_a, 20, "A nao saturou: reveja o criterio");
-    assert!(stats.recall_b >= stats.recall_a, "B pior que A em recall@1");
-    assert!(
-        precision_b >= precision_a,
-        "B nao melhorou a precisao: {precision_b:.3} vs {precision_a:.3}"
-    );
-    assert!(
-        abstention_ok,
-        "abstencao de B nas sem-resposta={abstain_rate:.3}"
-    );
-    // D: nenhuma promoção a 128 sem segunda raiz independente (falsificacao
-    // registrada pela spec: o corpus nao tem fato direto pessoa -> continente).
-    assert_eq!(stats.promotions_128, 0, "128 sem 2 raizes independentes");
-    assert_eq!(stats.roots_max, 1, "o corpus nao tem segunda raiz");
     assert!(stats.d_authority_max <= AUTH_CAP, "D passou do teto");
-    // NO-GO medido: B nao supera A em recall@1 porque A ja acerta tudo neste
-    // D/escala. Se virar GO (ex.: corpus maior), atualize o gate e o documento.
-    assert_eq!(verdict, "NO-GO", "o veredito medido mudou; revise o gate");
+    if traces == DEFAULT_TRACES {
+        // O braço ingênuo saturou: é por isso que o ganho de profundidade é falso.
+        assert_eq!(stats.recall_a, 20, "A nao saturou: reveja o criterio");
+        assert!(stats.recall_b >= stats.recall_a, "B pior que A em recall@1");
+        assert!(
+            precision_b >= precision_a,
+            "B nao melhorou a precisao: {precision_b:.3} vs {precision_a:.3}"
+        );
+        assert!(
+            abstention_ok,
+            "abstencao de B nas sem-resposta={abstain_rate:.3}"
+        );
+        assert_eq!(
+            stats.ambiguous_answered_b, 0,
+            "certificado de unicidade nao barrou as ambiguas"
+        );
+        // D: nenhuma promoção a 128 sem segunda raiz independente (falsificacao
+        // registrada pela spec: o corpus nao tem fato direto pessoa -> continente).
+        assert_eq!(stats.promotions_128, 0, "128 sem 2 raizes independentes");
+        assert_eq!(stats.roots_max, 1, "o corpus nao tem segunda raiz");
+        // NO-GO medido: B nao supera A em recall@1 porque A ja acerta tudo neste
+        // D/escala. Se virar GO (ex.: corpus maior), atualize o gate e o documento.
+        assert_eq!(verdict, "NO-GO", "o veredito medido mudou; revise o gate");
+    }
     println!(
         "A: recall@1 {}/20 precision {precision_a:.3} | B: recall@1 {}/20 precision {precision_b:.3} abstain {abstain_rate:.3} ambiguas {} | C: recall@1 {}/20 precision {precision_c:.3} macro_rejects {} | D: promotions {} roots {} auth {} | p50 {latency} us | {verdict}",
         stats.recall_a,

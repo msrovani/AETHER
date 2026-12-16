@@ -22,6 +22,7 @@
 #![allow(unsafe_code)] // FFI de mmap; invariantes acima.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::core::s0_snapshot::{S0Snapshot, SNAPSHOT_BYTES};
 
@@ -51,7 +52,13 @@ extern "system" {
     fn UnmapViewOfFile(base: *const core::ffi::c_void) -> i32;
     fn CloseHandle(object: RawHandle) -> i32;
     fn OpenFileMappingW(desired_access: u32, inherit: i32, name: *const u16) -> RawHandle;
+    fn GetLastError() -> u32;
+    fn SetLastError(error: u32);
 }
+
+/// `ERROR_ALREADY_EXISTS` (winerror.h).
+#[cfg(windows)]
+const ERROR_ALREADY_EXISTS: u32 = 183;
 
 /// `PAGE_READONLY` (winnt.h).
 #[cfg(windows)]
@@ -197,11 +204,26 @@ impl Drop for MappedS0 {
 /// Nome do segmento do frame v2 (sessão local).
 pub const SHARED_FRAME_NAME: &str = "Local\\AetherFrameV2";
 /// Bytes do segmento: sequência (8) + frame v2 (112) + folga.
+/// Tentativas/retries de leitura do seqlock (observabilidade; 0 fora Windows).
+static SEQLOCK_RETRIES: AtomicU64 = AtomicU64::new(0);
+
+/// Contador de conflitos/retentativas do seqlock desde o boot.
+pub fn seqlock_retries() -> u64 {
+    SEQLOCK_RETRIES.load(Ordering::Relaxed)
+}
+
 pub const SHARED_FRAME_BYTES: usize = 128;
 /// Offset do frame após o contador de sequência.
 const SHARED_FRAME_OFFSET: usize = 8;
 /// Tipo do frame v2 (mesmo contrato do arquivo).
 pub type SharedFrame = [u8; crate::platform::state_bridge::FRAME_V2_BYTES];
+/// O frame é publicado/lido como palavras atômicas de 8 bytes (seqlock sem data
+/// race). O contrato de `state_bridge` é múltiplo de 8.
+const FRAME_WORDS: usize =
+    crate::platform::state_bridge::FRAME_V2_BYTES / std::mem::size_of::<u64>();
+const _: () = assert!(
+    crate::platform::state_bridge::FRAME_V2_BYTES == FRAME_WORDS * std::mem::size_of::<u64>()
+);
 
 /// Escritor único do frame v2 em memória compartilhada.
 ///
@@ -226,6 +248,8 @@ impl SharedFrameWriter {
         #[cfg(windows)]
         {
             let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+            // `GetLastError` só é confiável após zerar o último erro.
+            unsafe { SetLastError(0) };
             let mapping = unsafe {
                 CreateFileMappingW(
                     (-1isize) as RawHandle,
@@ -239,45 +263,53 @@ impl SharedFrameWriter {
             if mapping.is_null() {
                 return Err(std::io::Error::last_os_error());
             }
-            let ptr = unsafe {
-                MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, SHARED_FRAME_BYTES)
-            } as *mut u8;
+            // Escritor único por nome: o segmento já tendo dono (ex.: outro
+            // governador/leitor vivo) recusa a segunda criação em vez de zerar
+            // a sequência sob leitores.
+            if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+                unsafe { CloseHandle(mapping) };
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::AlreadyExists,
+                    "SharedFrame já possui escritor ativo",
+                ));
+            }
+            let ptr =
+                unsafe { MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, SHARED_FRAME_BYTES) }
+                    as *mut u8;
             if ptr.is_null() {
                 let err = std::io::Error::last_os_error();
                 unsafe { CloseHandle(mapping) };
                 return Err(err);
             }
-            // Sequência par (estado estável) no início.
-            unsafe {
-                (*(ptr as *const std::sync::atomic::AtomicU64))
-                    .store(0, std::sync::atomic::Ordering::Release)
-            };
             Ok(Self { mapping, ptr })
         }
         #[cfg(not(windows))]
         {
             let _ = name;
-            Ok(Self {})
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "SharedFrame só está implementado no Windows",
+            ))
         }
     }
 
     /// Publica um frame sem syscall.
+    ///
+    /// Os dados são 14 palavras atômicas (`AtomicU64`); a sequência ímpar/par
+    /// (`Acquire`/`Release`) delimita a publicação. Nenhum acesso não atômico
+    /// concorrente ocorre, eliminando a data race/UB do seqlock anterior.
     pub fn write(&mut self, frame: &SharedFrame) {
         #[cfg(windows)]
         {
-            use std::sync::atomic::Ordering;
-            let seq = unsafe { &*(self.ptr as *const std::sync::atomic::AtomicU64) };
-            seq.fetch_add(1, Ordering::AcqRel);
-            // SAFETY: `ptr + 8` cabe `FRAME_V2_BYTES` (segmento de 128 B) e é
-            // exclusivo do escritor único.
-            unsafe {
-                std::ptr::copy_nonoverlapping(
-                    frame.as_ptr(),
-                    self.ptr.add(SHARED_FRAME_OFFSET),
-                    frame.len(),
-                )
+            // SAFETY: `ptr` aponta para o segmento de 128 B; os 8 primeiros
+            // bytes são a sequência e `ptr + 8` tem 14 palavras alinhadas.
+            let (seq, words) = unsafe {
+                let seq = &*(self.ptr as *const AtomicU64);
+                let base = self.ptr.add(SHARED_FRAME_OFFSET) as *const AtomicU64;
+                let words = std::slice::from_raw_parts(base, FRAME_WORDS);
+                (seq, words)
             };
-            seq.fetch_add(1, Ordering::Release);
+            crate::platform::seq_lock::publish(seq, words, frame);
         }
         #[cfg(not(windows))]
         {
@@ -320,9 +352,8 @@ impl SharedFrameReader {
             if mapping.is_null() {
                 return Err(std::io::Error::last_os_error());
             }
-            let ptr = unsafe {
-                MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, SHARED_FRAME_BYTES)
-            } as *const u8;
+            let ptr = unsafe { MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, SHARED_FRAME_BYTES) }
+                as *const u8;
             if ptr.is_null() {
                 let err = std::io::Error::last_os_error();
                 unsafe { CloseHandle(mapping) };
@@ -333,7 +364,10 @@ impl SharedFrameReader {
         #[cfg(not(windows))]
         {
             let _ = name;
-            Ok(Self {})
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "SharedFrame só está implementado no Windows",
+            ))
         }
     }
 
@@ -341,27 +375,25 @@ impl SharedFrameReader {
     pub fn read(&self) -> Option<SharedFrame> {
         #[cfg(windows)]
         {
-            use std::sync::atomic::Ordering;
-            let seq = unsafe { &*(self.ptr as *const std::sync::atomic::AtomicU64) };
-            for _ in 0..4 {
-                let before = seq.load(Ordering::Acquire);
-                if before == 0 || before & 1 != 0 {
-                    continue;
-                }
-                let mut out = [0u8; crate::platform::state_bridge::FRAME_V2_BYTES];
-                // SAFETY: `ptr + 8` é legível por 112 B (segmento de 128 B).
-                unsafe {
-                    std::ptr::copy_nonoverlapping(
-                        self.ptr.add(SHARED_FRAME_OFFSET),
-                        out.as_mut_ptr(),
-                        out.len(),
-                    )
-                };
-                if seq.load(Ordering::Acquire) == before {
-                    return Some(out);
-                }
+            let mut out = [0u8; crate::platform::state_bridge::FRAME_V2_BYTES];
+            // SAFETY: `ptr` aponta para o segmento de 128 B somente-leitura;
+            // os 8 primeiros bytes são a sequência e `ptr + 8` tem 14 palavras
+            // alinhadas. A lógica de aquisição/validação é testável sob Miri.
+            let outcome = unsafe {
+                let seq = &*(self.ptr as *const AtomicU64);
+                let base = self.ptr.add(SHARED_FRAME_OFFSET) as *const AtomicU64;
+                let words = std::slice::from_raw_parts(base, FRAME_WORDS);
+                crate::platform::seq_lock::read(seq, words, &mut out)
+            };
+            if outcome.retries > 0 {
+                SEQLOCK_RETRIES.fetch_add(u64::from(outcome.retries), Ordering::Relaxed);
             }
-            None
+            if outcome.ok {
+                Some(out)
+            } else {
+                crate::log::event("s0_mmap", "seqlock: leitura rasgada apos 4 tentativas");
+                None
+            }
         }
         #[cfg(not(windows))]
         {

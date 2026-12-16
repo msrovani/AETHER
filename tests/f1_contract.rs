@@ -143,6 +143,7 @@ fn choice(question: &str, c: &str) -> Answer {
 
 fn req(question: &str) -> DecisionRequest {
     DecisionRequest {
+        reset_degradation: false,
         state: "estado".into(),
         questions: serde_json::json!({question: {"type": "boolean"}}),
     }

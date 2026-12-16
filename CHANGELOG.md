@@ -177,6 +177,37 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.9.6] - 2026-12-16
+
+### Adicionado
+
+- **Certificado tipado no raciocínio latente** (`Certify`, `ExpectedFact`,
+  `SolverCertificate`, `SecondRoot`) e campo `spurious`; aplicado ao I5.2 com
+  certificado de unicidade: braço B com **precisão 1,0**, abstenção **1,0** nas
+  20 sem resposta única e **0** ambíguas respondidas (gate 3/3).
+- **A2**: `Q15Atom::from_phases`, `AtomBook::from_vectors`,
+  `Codebooks::from_parts` e `PlhIndex::from_phases` — o codebook do PLH passa a
+  vir de fases externas. Gate `plh_semantic_gate` 1/1 (fases idênticas colidem;
+  codebook aleatório não).
+- **C (semente byte-level)**: `BytePhaseCodec` codifica/decodifica bytes crus em
+  fases (janela 64, 0 alocação). Gate 2/2.
+- **D (semente de world model)**: `LatentWorld` com `z' = tanh(Az + Bu)`,
+  planejamento determinístico por enumeração com orçamento e `rollout`. Gate 2/2.
+- **A**: `EmbedSidecar` (contrato JSON do sidecar), `PhaseProjector` e
+  `SemanticBridge` (fases + vizinho mais próximo com margem). Gate 2/2.
+
+### Mudado
+
+- `SHopMemory::recall_state` expõe o estado final (iteração externa).
+
+### Notas
+
+- Bateria 0.9.6: **32 alvos + lib = 712 testes** verdes; `e1_e3` 1/1 em
+  **0,07 s** com o cache ZCA (antes 82 s a 3.150 s conforme a máquina).
+- C e D são **sementes**: C não aprende fronteiras (ByteFlow/MegaByte é o
+  endgame); D é domínio de brinquedo, não incorporado real.
+- `1.0.0` continua reservado a release com sanção HITL.
+
 ## [0.9.5] - 2026-12-16
 
 ### Adicionado

@@ -58,6 +58,7 @@ mod probe {
             );
         }
         DecisionRequest {
+            reset_degradation: false,
             state: "digest-de-estado".into(),
             questions: serde_json::Value::Object(questions),
         }

@@ -11,10 +11,11 @@
 #
 # Benchmarks NÃO rodam aqui (§7: ruído de CI; rodam em runner dedicado).
 #
-# `RUSTFLAGS` fixa `x86-64-v2` para reprodutibilidade, como pede a §7. O job
-# noturno de `--features simd` da §7 não existe porque a feature `simd` não foi
-# implementada; quando existir, basta acrescentar o job com
-# `continue-on-error: true`.
+# `RUSTFLAGS` fixa `x86-64-v2` para reprodutibilidade, como pede a §7.
+# Jobs agendados (domingo 03:40 UTC) rodam também a suíte de propriedades/fuzz
+# determinística, Miri e ASan na lógica pura do seqlock (`platform::seq_lock`),
+# além do `audit` RustSec já existente. O gate de dependências (`deps-gate`)
+# roda em todo push/PR e valida lock transitivo, advisories e buckets.
 
 name: CI
 
@@ -147,6 +148,17 @@ jobs:
       - name: definição de pronto (headless)
         run: bash scripts/check_organism.sh 10s
 
+  # Gate de allowlist + supply chain: dependências diretas por bucket,
+  # Cargo.lock transitivo (origem/checksum) e advisories conhecidos.
+  deps-gate:
+    name: deps-gate (allowlist + lock)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: python deps gate
+        run: python3 tools/deps_gate.py
+
   # R8 (auditoria 2026-11-27): segurança de dependências — RUSTSEC no lock.
   # RustSec: crossbeam 0.5.17/rand 0.8.8/pyo3 0.30.1 já patched; o job fixa o
   # contrato para o futuro (10+ crates maliciosos removidos em 2026).
@@ -179,6 +191,65 @@ jobs:
           key: release-checks
       - name: test (perfil release-checks)
         run: cargo test --profile release-checks --no-fail-fast
+
+  # Onda 3: suíte de propriedades/fuzz determinística (sem crates novas) roda
+  # na agenda semanal; os mesmos testes também rodam nos jobs de teste regulares.
+  properties-fuzz:
+    name: properties/fuzz (agendado)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: toolchain (stable)
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: properties-fuzz
+      - name: property/fuzz gate
+        run: cargo test --release --features "api crypto" --test properties_gate -- --nocapture
+
+  # Lógica pura do seqlock sob Miri (sem FFI Windows): data race/UB e limites.
+  miri-seqlock:
+    name: miri (seq_lock)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MIRIFLAGS: "-Zmiri-strict-provenance"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: toolchain (nightly + miri)
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: nightly
+          components: miri
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: miri-seq-lock
+      - name: miri (platform::seq_lock)
+        run: cargo miri test --lib platform::seq_lock
+
+  # ASan na mesma lógica de seqlock (threads + atomics) em Linux.
+  asan-seqlock:
+    name: asan (seq_lock)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RUSTFLAGS: "-Zsanitizer=address -C target-cpu=x86-64-v2"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: toolchain (nightly + rust-src)
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: nightly
+          components: rust-src
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: asan-seq-lock
+      - name: asan (platform::seq_lock)
+        run: cargo test -Zbuild-std --target x86_64-unknown-linux-gnu --lib platform::seq_lock
 
   # Opt-in. O runner público não tem a RTX 3050. O job só dispara com
   # workflow_dispatch e input gpu=true, num runner com a label `gpu`.

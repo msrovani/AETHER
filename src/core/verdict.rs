@@ -13,9 +13,9 @@
 //! 3. **certificado + escada**: sem certificado ou com violações, `Abstain`.
 //!    Com certificado, a autoridade decide `Act`/`Propose`/`Cite`.
 //!
-//! Regra que não se dobra: **o LLM gera; o AETHER cita, certifica ou se
-//! abstém**. Nenhuma hipótese de LLM vira ação por conta de confiança — só
-//! autoridade corroborada (128, efeito reversível) ou verificada (200) atuam.
+//! Regra que não se dobra: **nenhuma hipótese vira ação por conta de
+//! confiança**. Só autoridade server-side corroborada (128, efeito reversível)
+//! ou verificada (200) atuam.
 //!
 //! Tudo aqui é `Copy` e livre de alocação: é caminho de borda, mas o custo é
 //! de um `match` (dezenas de ns), não de uma inferência.

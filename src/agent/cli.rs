@@ -593,6 +593,7 @@ fn abstain_reason_label(reason: Option<&AbstainReason>) -> &'static str {
 /// estruturada para a fusão C3 (o route head decide a ação do turno OOV).
 fn decision_port_turn(port: &dyn DecisionPort, text: &str) -> (String, Option<DecisionResponse>) {
     let req = DecisionRequest {
+        reset_degradation: false,
         state: state_digest(text),
         questions: decision_questions(),
     };

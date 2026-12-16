@@ -128,44 +128,17 @@ impl Tool for McpCallTool {
             .unwrap_or_default();
 
         // T-MCP real (opt-in): só quando a feature existe, o env liga e o
-        // servidor está declarado. Caso contrário, proxy tipado abaixo.
+        // servidor está declarado. Caso contrário, abstenção honesta: o proxy
+        // tipado não fabrica claim de autorização nem confiança 1.0 (V-06).
         #[cfg(feature = "mcp")]
         if let Some(result) = call_real(name, &query, ctx) {
             return result;
         }
 
-        // Proxy tipado: não abre transporte arbitrário; devolve evidência de
-        // autorização com scope/trace/authority (G-A4). Integração profunda
-        // com SGDB real fica no caminho memory.* já existente.
-        let detail = match name {
-            "memory.recall" | "sgdb.context" => {
-                format!("mcp.ok name={name} mode=recall_proxy query={query}")
-            }
-            "memory.write" => {
-                format!(
-                    "mcp.ok name={name} mode=write_proxy query_len={}",
-                    query.len()
-                )
-            }
-            other => format!("mcp.ok name={other} mode=typed_stub"),
-        };
-        Ok(ToolOutcome {
-            claims: vec![Claim::new(
-                name,
-                "mcp.call",
-                "authorized",
-                1.0,
-                AUTHORITY_QUARANTINE,
-                ExpertId::Memory,
-                Provenance::Inferred,
-            )],
-            confidence: 1.0,
-            detail: format!(
-                "{detail} scope={:?} trace={} authority_cap={}",
-                ctx.scope, ctx.trace_id, AUTHORITY_QUARANTINE
-            ),
-            ..ToolOutcome::default()
-        })
+        let _ = (&query, ctx);
+        Err(ToolError::Unsupported(format!(
+            "mcp `{name}` sem transporte real (feature `mcp` + AETHER_MCP=1 + servidor declarado em AETHER_MCP_SERVERS)"
+        )))
     }
 }
 

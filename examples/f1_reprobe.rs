@@ -108,6 +108,7 @@ fn main() {
 
     // 2. warmup fora da medicao (Eixo D: "warmup fora da medicao").
     let req = DecisionRequest {
+        reset_degradation: false,
         state: STATE.to_string(),
         questions: questions.clone(),
     };

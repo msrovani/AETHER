@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use aether_engine::core::s0_snapshot::{Divergence, S0Snapshot};
-use aether_engine::platform::s0_mmap::{MappedS0, SharedFrameReader, SharedFrameWriter};
+use aether_engine::platform::s0_mmap::MappedS0;
 use aether_engine::platform::state_bridge::{FrameV2Bridge, GovernorState};
 use aether_engine::platform::transducer_pump::TransducerPump;
 
@@ -128,26 +128,53 @@ fn gate_s0_mmap_spsc_ug01() {
     // --------------------- Caso 1b: frame v2 em memória compartilhada (B7)
     // Publicação por seqlock: escritor único, leitor valida a sequência.
     let name = format!("Local\\AetherGateFrameV2_{}", std::process::id());
-    let mut writer = SharedFrameWriter::create(&name).expect("shared writer");
-    let reader = SharedFrameReader::open(&name).expect("shared reader");
-    let mut gov = GovernorState {
-        coherence_r: 0.5,
-        identity_confidence: 0.9,
-        free_energy: 0.1,
-        flow_regime: 1,
-        niche_role: 0,
-        lan_peers: 0,
-        cycle_us: 10,
-        period_us: 10_000,
+    #[cfg(windows)]
+    let shared_frame_roundtrip_ok = {
+        use aether_engine::platform::s0_mmap::{SharedFrameReader, SharedFrameWriter};
+        let mut writer = SharedFrameWriter::create(&name).expect("shared writer");
+        // Escritor único: segundo `create` no mesmo nome é recusado e não zera
+        // a sequência sob leitores.
+        assert!(
+            SharedFrameWriter::create(&name).is_err(),
+            "segundo escritor deve ser recusado"
+        );
+        let reader = SharedFrameReader::open(&name).expect("shared reader");
+        let mut gov = GovernorState {
+            coherence_r: 0.5,
+            identity_confidence: 0.9,
+            free_energy: 0.1,
+            flow_regime: 1,
+            niche_role: 0,
+            lan_peers: 0,
+            cycle_us: 10,
+            period_us: 10_000,
+        };
+        let frame1 = FrameV2Bridge::encode(&a, &gov);
+        writer.write(&frame1);
+        assert_eq!(
+            reader.read(),
+            Some(frame1),
+            "roundtrip da memoria compartilhada"
+        );
+        gov.cycle_us = 11;
+        let frame2 = FrameV2Bridge::encode(&a, &gov);
+        writer.write(&frame2);
+        assert_eq!(reader.read(), Some(frame2), "segundo frame");
+        true
     };
-    let frame1 = FrameV2Bridge::encode(&a, &gov);
-    writer.write(&frame1);
-    assert_eq!(reader.read(), Some(frame1), "roundtrip da memoria compartilhada");
-    gov.cycle_us = 11;
-    let frame2 = FrameV2Bridge::encode(&a, &gov);
-    writer.write(&frame2);
-    assert_eq!(reader.read(), Some(frame2), "segundo frame");
-    let shared_frame_roundtrip_ok = true;
+    #[cfg(not(windows))]
+    let shared_frame_roundtrip_ok = {
+        use aether_engine::platform::s0_mmap::{SharedFrameReader, SharedFrameWriter};
+        assert_eq!(
+            SharedFrameWriter::create(&name).unwrap_err().kind(),
+            std::io::ErrorKind::Unsupported
+        );
+        assert_eq!(
+            SharedFrameReader::open(&name).unwrap_err().kind(),
+            std::io::ErrorKind::Unsupported
+        );
+        true
+    };
 
     // ---------------------------------------------- Caso 2: concorrência CRC
     // No Windows uma view mapeada impede escrita/rename do alvo. O produtor
@@ -216,16 +243,25 @@ fn gate_s0_mmap_spsc_ug01() {
 
     // ------------------------------------------------------ Caso 3: SPSC
     let (mut pump, mut sink) = TransducerPump::start(0xA37E).expect("pump");
-    std::thread::sleep(Duration::from_millis(80));
     let mut last_stamp = 0u64;
     let mut ordered = true;
-    let (frames, spsc_allocs) = count_allocs(|| {
-        sink.drain(|frame| {
-            if frame.stamp_ns < last_stamp {
-                ordered = false;
+    let mut frames = 0usize;
+    // O produtor engole 200 us por quadro e sob carga o SO pode demorar a
+    // agendar a thread; espera o primeiro quadro (drenando) ate 5 s em vez de
+    // usar um sleep fixo de 80 ms que flakeava em CI paralelo.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (_, spsc_allocs) = count_allocs(|| {
+        while frames == 0 && Instant::now() < deadline {
+            frames += sink.drain(|frame| {
+                if frame.stamp_ns < last_stamp {
+                    ordered = false;
+                }
+                last_stamp = frame.stamp_ns;
+            });
+            if frames == 0 {
+                std::hint::spin_loop();
             }
-            last_stamp = frame.stamp_ns;
-        })
+        }
     });
     pump.stop();
     assert!(frames > 0, "nenhum SensorFrame drenado");

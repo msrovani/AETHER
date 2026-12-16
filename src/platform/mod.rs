@@ -13,6 +13,7 @@ pub mod cadence;
 pub mod mitosis;
 pub mod priority;
 pub mod s0_mmap;
+mod seq_lock;
 pub mod stage_profile;
 pub mod state_bridge;
 

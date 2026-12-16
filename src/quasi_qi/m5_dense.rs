@@ -239,6 +239,13 @@ impl SHopMemory {
     /// círculo (mantém `z_k` se `|z̃_k| < 1e-12`). Para em `‖Δz‖∞ < 1e-6` ou
     /// em [`SHOP_MAX_ITERS`].
     pub fn recall(&self, cue: &[f32; SHOP_DIM]) -> SHopRecall {
+        let mut out = [0.0f32; SHOP_DIM];
+        self.recall_state(cue, &mut out)
+    }
+
+    /// Como [`Self::recall`], mas devolve o estado final em `out` (fases),
+    /// permitindo iteração externa (raciocínio latente).
+    pub fn recall_state(&self, cue: &[f32; SHOP_DIM], out: &mut [f32; SHOP_DIM]) -> SHopRecall {
         let mut zr = [0.0f32; SHOP_DIM];
         let mut zi = [0.0f32; SHOP_DIM];
         for j in 0..SHOP_DIM {
@@ -341,6 +348,9 @@ impl SHopMemory {
                 best_m = m;
                 best = mu;
             }
+        }
+        for j in 0..SHOP_DIM {
+            out[j] = zi[j].atan2(zr[j]);
         }
         SHopRecall {
             best,

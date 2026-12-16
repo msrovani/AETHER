@@ -78,9 +78,13 @@ entidade explícita.
 Para perguntas **estruturadas** (não linguagem natural), use o organismo
 agêntico — ele devolve ação, certificado e abstenção:
 
-> **Posicionamento:** o AETHER é coprocessador, não LLM. Não rode MMLU/GSM8K
-> como se fosse chatbot. Para linguagem, use um LLM na borda; fato extraído por
-> LLM entra em quarentena (autoridade 96–120) e nunca vira 255 sem HITL.
+> **Posicionamento:** o AETHER é computação pós-token (não-token): o núcleo não
+> tokeniza, não prevê próximo token e não faz backprop; a informação trafega
+> como sinal contínuo. Identidade e primeiro domínio seguem como decisões HITL
+> em aberto; LLM de borda é adaptador opcional (`<= 120`, nunca `255`)
+> (`docs/ADR_POST_TOKEN.md`). Benchmarks de chatbot
+> (MMLU/GSM8K) não medem este motor. Fato extraído por LLM entra em quarentena
+> (autoridade 96–120) e nunca vira 255 sem HITL.
 
 ```bash
 aether-agent ask --subject Brasil --relation capital --json
@@ -138,5 +142,9 @@ Registro completo: `docs/AI_RULES_REVISION_2026-12-14.md`. Em resumo:
   chamar nenhum de "merge-on-read".
 - **Métrica de aquisição** substitui o `ACQ 100` como régua de progresso:
   cobertura útil, `Pass@K → Pass@1` e tarefas resolvidas por sonda.
+- **Duas portas, sem confundir autoridade:** (1) o núcleo não-token é a
+  premissa primária; (2) LLM de borda é adaptador de linguagem opcional,
+  autoridade `<= 120`, nunca fonte de `255`. A assinatura `255` da porta 1 é
+  HITL (`docs/ADR_POST_TOKEN.md`).
 - **Versão `1.0.0` só com sanção HITL.** A linha permanece em `0.9.x` até um
   release explicitamente aprovado pelo canal humano (`x-aether-hitl`).

@@ -219,3 +219,40 @@ Mesma corrida, mesmo manifesto; `MacroSignature` via RG `1024 → 256 → 64`,
 - **Veredito final do I5.2: NO-GO**, com as três razões medidas (sem ganho de
   profundidade, C perde acurácia, D não promove). Registrado, não vira gate novo
   nem baixa teto.
+
+### 13.2 Certificado de unicidade (2026-12-16)
+
+A lição do raciocínio latente ("margem não é certificado") foi aplicada: o braço
+B só responde se o **conjunto de continentes resolvidos da pessoa** (todos os
+países dela presentes no índice) tiver tamanho 1. O certificado é externo ao
+laço e vem do corpus, não da margem.
+
+| Braço B | Antes | Depois |
+|---|---:|---:|
+| Precisão | 0,667 | **1,000** |
+| Abstenção nas 20 sem resposta única | 0,500 | **1,000** |
+| Ambíguas respondidas | 10 | **0** |
+| `recall@1` (20) | 20 | 20 |
+
+O veredito geral segue **NO-GO** pelo critério 1 (o braço A saturou em 20/20),
+mas o falso-confidente nas ambíguas foi eliminado.
+
+### 13.3 Sonda `traces=2` (2026-12-16) — o NO-GO deixa de ser só saturação
+
+Menos traços = mais ruído de superposição. Mesmo manifesto, artefato de sonda
+(`target/multihop_i52_probe_traces2.json`), **sem promover nada**.
+
+| Braço | `traces=8` | `traces=2` |
+|---|---:|---:|
+| A ingênuo `recall@1` / precisão | 20/20 / 0,500 | **18/20 / 0,450** |
+| B cleanup `recall@1` / precisão | 20/20 / 1,000 | **16/20 / 1,000** |
+| B abstenção nas 20 sem resposta | 1,000 | 1,000 |
+| C macro `recall@1` | 3/20 | 2/20 |
+| D promoções a 128 | 0 | 0 |
+
+O braço A deixou de saturar, então o critério `accuracy(B) > accuracy(A)` pôde
+ser testado de verdade: **é falso** (16 < 18). O certificado de B troca 4
+acertos por **zero erros** (precisão 1,0 contra 0,45). Pelo critério congelado
+(acurácia nos respondíveis, abstenção conta como erro), o NO-GO permanece
+**mandatório**; se o custo de errar for alto, o ponto de operação de B é
+preferível, mas isso é decisão de produto, não mudança de gate.

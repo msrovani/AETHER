@@ -227,8 +227,16 @@ mod contract_tests {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DecisionRequest {
     pub state: String,
-    /// Perguntas no schema tipado do vegaml (instruções + criteria).
+    /// Perguntas no schema tipado do vegaml (instrucoes + criteria).
     pub questions: serde_json::Value,
+    /// Pede reabertura do latch de degradacao (so tem efeito com HITL
+    /// verificado no servidor; lido no mesmo parse tipado, sem reparse).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reset_degradation: bool,
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 /// Resposta completa do gate, com proveniência (Eixo C: evidência auditável).

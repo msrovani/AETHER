@@ -169,10 +169,15 @@ pub struct ApiConfig {
     ///
     /// Vale para as rotas de memória expostas ao cliente
     /// (`/v1/aether/memory/remember`, `/v1/aether/memory/forget`): nelas o
-    /// corpo nunca concede poder. Nas rotas de ledger local
-    /// (`/v1/aether/remember`, `/v1/aether/forget`) a `authority` do host é o
-    /// mandato e este segredo não é exigido.
+    /// corpo nunca concede poder. Nas rotas de ledger (`/v1/aether/remember`,
+    /// `/v1/aether/forget`) `authority >= 200` também exige HITL, salvo quando
+    /// o operador liga explicitamente [`ApiConfig::local_trust`] em loopback.
     pub hitl_token: Option<String>,
+    /// Confiança local explícita (default `false`): permite que as rotas de
+    /// ledger aceitem `authority >= 200` sem `x-aether-hitl` **somente** em
+    /// loopback. Ignorada fora de loopback. As rotas de memória nunca usam
+    /// esse atalho.
+    pub local_trust: bool,
     /// Tamanho da fila de conexões entre o accept-loop e os workers.
     ///
     /// Fila cheia → o accept responde `503` e fecha (backpressure real; antes
@@ -197,6 +202,7 @@ impl Default for ApiConfig {
             hitl_token: std::env::var("AETHER_HITL_TOKEN")
                 .ok()
                 .filter(|token| !token.trim().is_empty()),
+            local_trust: false,
             queue_limit: 128,
             max_conns: 256,
         }
@@ -391,6 +397,16 @@ pub struct ApiState {
     /// A borda está ligada em endereço de loopback? (UA-04: fora disso, 200+
     /// no corpo das rotas de ledger exige o segredo HITL.)
     loopback: bool,
+    /// Atalho explícito de confiança local (só vale em loopback).
+    local_trust: bool,
+    /// Bytes reaplicados do diário de undo no startup.
+    undo_recovered_bytes: usize,
+    /// Observabilidade: falhas de auth (401), negacoes HITL (403), recibos
+    /// v2 nulos com efeito liberado, e erros de accept.
+    auth_failures: u64,
+    hitl_denials: u64,
+    receipt_nulls: u64,
+    accept_errors: u64,
 }
 
 /// Quantos quadros recentes a borda aceita na janela de frescor do
@@ -419,6 +435,12 @@ impl Default for ApiState {
             undo_backend: Arc::new(SgdbUndoBackend::open_append_only(undo_journal_path())),
             // O default conservador é loopback (testes e CLI embutida).
             loopback: true,
+            local_trust: false,
+            undo_recovered_bytes: 0,
+            auth_failures: 0,
+            hitl_denials: 0,
+            receipt_nulls: 0,
+            accept_errors: 0,
         }
     }
 }
@@ -433,6 +455,7 @@ impl ApiState {
     pub fn load(cfg: &ApiConfig) -> std::io::Result<Self> {
         let mut state = Self {
             loopback: cfg.addr.ip().is_loopback(),
+            local_trust: cfg.local_trust && cfg.addr.ip().is_loopback(),
             ..Self::default()
         };
         if let Some(path) = &cfg.ledger_path {
@@ -457,8 +480,10 @@ impl ApiState {
             .clone()
             .filter(|token| !token.trim().is_empty());
         // UB-06: reconstrói o diário de undo UMA vez no startup; cada request
-        // depois só anexa (o backend é compartilhado pelo Arc).
-        let _ = state.undo_backend.recover();
+        // depois só anexa (o backend é compartilhado pelo Arc). A reaplicação é
+        // infalível (linhas truncadas são ignoradas), mas o contador fica
+        // observável em `/health`.
+        state.undo_recovered_bytes = state.undo_backend.recover();
         Ok(state)
     }
 
@@ -645,40 +670,71 @@ pub fn serve_listener(listener: TcpListener, cfg: ApiConfig) -> std::io::Result<
                     }
                     drop(stream);
                     // A conexão deixou de estar "em serviço": libera o teto.
-                    conns.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+                    conns.fetch_sub(1, std::sync::atomic::Ordering::Release);
                 }
                 Err(_) => break,
             }
         }));
     }
 
+    let mut accept_backoff = Duration::from_millis(10);
     for stream in listener.incoming() {
         match stream {
             Ok(mut s) => {
-                let cur = conns.load(std::sync::atomic::Ordering::Relaxed);
-                if cur >= max_conns {
+                accept_backoff = Duration::from_millis(10);
+                // Reserva de slot sem lost update: CAS sobre o teto de conexões.
+                let mut reserved = false;
+                let mut cur = conns.load(std::sync::atomic::Ordering::Acquire);
+                loop {
+                    if cur >= max_conns {
+                        break;
+                    }
+                    match conns.compare_exchange_weak(
+                        cur,
+                        cur + 1,
+                        std::sync::atomic::Ordering::AcqRel,
+                        std::sync::atomic::Ordering::Acquire,
+                    ) {
+                        Ok(_) => {
+                            reserved = true;
+                            break;
+                        }
+                        Err(actual) => cur = actual,
+                    }
+                }
+                if !reserved {
                     // Sobrecarga explícita: 503 e fecha (o cliente pode tentar
                     // de novo) em vez de crescer a fila sem teto.
                     let _ = write_response(&mut s, 503, &error_json("overload", "fila cheia"));
                     drain_and_close(s);
                     continue;
                 }
-                conns.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 match tx.try_send(s) {
                     Ok(()) => {}
                     Err(std::sync::mpsc::TrySendError::Full(mut s)) => {
-                        conns.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+                        conns.fetch_sub(1, std::sync::atomic::Ordering::Release);
                         let _ = write_response(&mut s, 503, &error_json("overload", "fila cheia"));
                         drain_and_close(s);
                     }
                     Err(std::sync::mpsc::TrySendError::Disconnected(s)) => {
-                        conns.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+                        conns.fetch_sub(1, std::sync::atomic::Ordering::Release);
                         drop(s);
                         break;
                     }
                 }
             }
-            Err(_) => continue,
+            Err(e) => {
+                // A4-3: erro de accept não pode virar busy-loop (CPU 100%) nem
+                // ser engolido sem log. Backoff exponencial limitado a 1 s.
+                {
+                    let mut st = lock_state(&state);
+                    st.accept_errors += 1;
+                }
+                crate::log::event("api", &format!("accept error: {e}"));
+                std::thread::sleep(accept_backoff);
+                accept_backoff = (accept_backoff * 2).min(Duration::from_secs(1));
+                continue;
+            }
         }
     }
     drop(tx);
@@ -1033,7 +1089,7 @@ fn route(
         // Tomada 4: veredito 2D (`Act | Cite | Propose | Abstain`) — a borda
         // do nosd consulta antes de disparar skill/ação. Aditivo ao
         // `decision/1` (vegaml AND gate), que segue intacto.
-        ("POST", "/v1/aether/verdict") => verdict_route(state, req),
+        ("POST", "/v1/aether/verdict") => verdict_route(state, req, bound),
         ("POST", "/v1/aether/forget") => forget(state, req, bound, false),
         ("POST", "/v1/aether/memory/forget") => forget(state, req, bound, true),
         ("POST", "/v1/chat/completions") => chat(state, sgdb, &req.body, bound),
@@ -1060,17 +1116,7 @@ fn check_auth(state: &Mutex<ApiState>, req: &Request) -> Result<Option<u64>, Rep
     }
 }
 
-fn token_eq(a: &str, b: &str) -> bool {
-    // T7: sem leak de comprimento — compara sobre `max(len)` com padding 0;
-    // o XOR de comprimentos entra no acumulador. Sem dep (`subtle`).
-    let mut diff = (a.len() ^ b.len()) as u8;
-    for i in 0..a.len().max(b.len()) {
-        let x = a.as_bytes().get(i).copied().unwrap_or(0);
-        let y = b.as_bytes().get(i).copied().unwrap_or(0);
-        diff |= x ^ y;
-    }
-    diff == 0
-}
+use crate::core::ct::token_eq;
 
 /// Autoriza operação em autoridade `>= 200` (HITL).
 ///
@@ -1089,6 +1135,14 @@ fn hitl_authorized(state: &ApiState, req: &Request) -> bool {
         .into_iter()
         .flatten()
         .any(|presented| token_eq(presented.trim(), expected))
+}
+
+fn note_hitl_denied(state: &Mutex<ApiState>, reason: &str) {
+    {
+        let mut st = lock_state(state);
+        st.hitl_denials += 1;
+    }
+    crate::log::event("api", &format!("hitl denied: {reason}"));
 }
 
 fn scope_or_bound(value: Option<&Json>, bound: Option<u64>) -> Option<ScopeId> {
@@ -1147,6 +1201,19 @@ fn health(
         ),
         ("auth", Json::Bool(st.auth.is_some())),
         ("bad_lines", Json::num(st.bad_lines as f64)),
+        (
+            "observability",
+            Json::obj([
+                ("auth_failures", Json::num(st.auth_failures as f64)),
+                ("hitl_denials", Json::num(st.hitl_denials as f64)),
+                ("receipt_nulls", Json::num(st.receipt_nulls as f64)),
+                ("accept_errors", Json::num(st.accept_errors as f64)),
+                (
+                    "seqlock_retries",
+                    Json::num(crate::platform::s0_mmap::seqlock_retries() as f64),
+                ),
+            ]),
+        ),
         ("sgdb", Json::str(sgdb_status)),
         ("agent", Json::Bool(agent_on)),
     ])
@@ -1210,7 +1277,9 @@ fn props(
                 // Freeze v0.1 — docs/V01_DELIVERY_PLAN.md
                 (
                     "frontier",
-                    Json::str("LLM gera; AETHER cita, certifica ou abstem"),
+                    Json::str(
+                        "AETHER: computacao pos-token em sinal continuo; o nucleo nao tokeniza",
+                    ),
                 ),
                 ("actions", Json::str("act|cite|propose|abstain")),
                 // Onda 3A: telemetria real (não-gameável) do barramento.
@@ -1265,6 +1334,28 @@ fn posture_view(state: &Mutex<ApiState>) -> PostureView {
     };
     if let Some(view) = cached_hit {
         return view;
+    }
+    // B7: no Windows consome o frame v2 publicado em mem?ria compartilhada
+    // pelo governador (seqlock), antes de cair no arquivo.
+    #[cfg(windows)]
+    if bus_s0.is_none() {
+        let shared = crate::platform::s0_mmap::SharedFrameReader::open(
+            crate::platform::s0_mmap::SHARED_FRAME_NAME,
+        )
+        .ok()
+        .and_then(|reader| reader.read())
+        .and_then(|raw| crate::platform::state_bridge::FrameV2Bridge::decode(&raw));
+        if let Some((s0, state_frame)) = shared {
+            let view = PostureView {
+                s0: Some(s0),
+                state: Some(state_frame),
+                source: "shared_memory".to_string(),
+            };
+            let mut st = lock_state(state);
+            observe_cert_locked(&mut st, &s0);
+            st.posture_cache = Some((s0.tick, view.clone()));
+            return view;
+        }
     }
     let frame = crate::platform::state_bridge::read_shared(&state_path)
         .ok()
@@ -1607,25 +1698,26 @@ fn remember(
                 ),
             );
         }
-        // UA-04: fora de loopback e com auth de rede, 200+ no corpo da rota de
-        // ledger não basta: exige o segredo HITL do servidor.
-        if !memory
-            && requested >= AUTHORITY_HITL
-            && st.auth.is_some()
-            && !st.loopback
-            && !hitl_authorized(&st, req)
-        {
+        // V-12/I3: `authority >= 200` exige HITL em TODA configuração. A única
+        // exceção é confiança local explícita (`ApiConfig::local_trust`) nas
+        // rotas de ledger em loopback; memória exposta nunca usa o atalho.
+        let hitl_ok = hitl_authorized(&st, req);
+        let local_mandate = !memory && requested >= AUTHORITY_HITL && st.local_trust && st.loopback;
+        if requested >= AUTHORITY_HITL && !hitl_ok && !local_mandate {
+            st.hitl_denials += 1;
+            crate::log::event("api", "hitl denied: remember authority >= 200");
             return Reply::Json(
                 403,
                 error_json(
                     "hitl_required",
-                    "authority >= 200 fora de loopback exige x-aether-hitl",
+                    "authority >= 200 exige x-aether-hitl (ou local_trust em loopback para ledger)",
                 ),
             );
         }
-        // Rota de memória: o cliente não promove. Rota de ledger: autoridade é
-        // do host local (ver doc acima) e é preservada como sempre foi.
-        authority = if !memory || (requested >= AUTHORITY_HITL && hitl_authorized(&st, req)) {
+        // Rota de memória: o cliente não promove abaixo de 200; em 200+ só o
+        // segredo HITL do servidor promove. Rota de ledger: autoridade abaixo
+        // de 200 é preservada; 200+ já passou pelo gate HITL acima.
+        authority = if !memory || (requested >= AUTHORITY_HITL && hitl_ok) {
             requested
         } else {
             AUTHORITY_QUARANTINE
@@ -1774,13 +1866,15 @@ fn forget(state: &Mutex<ApiState>, req: &Request, bound: Option<u64>, memory: bo
             ),
         );
     }
-    // UA-04: rota de memória sempre; rota de ledger fora de loopback com auth
-    // de rede também exige o segredo para autoridade 200+.
-    let (auth_on, loopback) = {
+    // V-12/I3: rota de memória sempre exige o segredo do servidor; rota de
+    // ledger também, salvo confiança local explícita em loopback.
+    let (hitl_ok, local_mandate) = {
         let st = lock_state(state);
-        (st.auth.is_some(), st.loopback)
+        let local = !memory && st.local_trust && st.loopback;
+        (hitl_authorized(&st, req), local)
     };
-    if (memory || (auth_on && !loopback)) && !hitl_authorized(&lock_state(state), req) {
+    if !hitl_ok && !local_mandate {
+        note_hitl_denied(state, "forget 200/255 sem segredo HITL");
         return Reply::Json(
             403,
             error_json(
@@ -2839,14 +2933,13 @@ fn bytes_hex(bytes: &[u8]) -> String {
 }
 
 fn receipt_nonce() -> String {
+    use rand::RngCore;
     let mut buf = [0u8; 16];
-    if let Ok(mut urandom) = std::fs::File::open("/dev/urandom") {
-        if urandom.read_exact(&mut buf).is_ok() {
-            return bytes_hex(&buf);
-        }
+    if rand::rngs::OsRng.try_fill_bytes(&mut buf).is_ok() {
+        return bytes_hex(&buf);
     }
-    // Fallback determinístico em host sem /dev/urandom (Windows de dev):
-    // nunca é a única fonte em produção, onde o anel exige a assinatura.
+    // Fallback apenas se o gerador do SO falhar (não deve ocorrer em
+    // Windows/Linux suportados); mistura tempo + contador monotônico.
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let counter = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let nanos = std::time::SystemTime::now()
@@ -2878,7 +2971,7 @@ fn receipt_v2(
         return None;
     }
     let canonical = format!(
-        "aether.receipt/2|{tick}|{}|{cert_digest}|{}|{}|{effect_allowed}|{authority}|{}|{}",
+        "aether.receipt/2|{tick}|{}|{cert_digest}|{}|{}|{effect_allowed}|{authority}|server|{}|{}",
         posture.as_str(),
         artifact_digest.unwrap_or("none"),
         verdict.as_str(),
@@ -2890,22 +2983,38 @@ fn receipt_v2(
         return Some((canonical, signature));
     }
     // O texto canônico NUNCA vai para `/proc/<pid>/cmdline`: apenas o
-    // caminho de um arquivo 0700/0600 é passado ao openssl. (Tentativa de
-    // stdin documentada: o WSL desta máquina recusa `/proc/self/fd/0`.)
+    // caminho de um arquivo 0700/0600 único por chamada é passado ao openssl.
+    // (Tentativa de stdin documentada: o WSL desta máquina recusa
+    // `/proc/self/fd/0`.) V-05: diretório idempotente + nome único por
+    // chamada para não corromper requests concorrentes.
+    static FILE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = FILE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("aether-hitl-{}", std::process::id()));
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new().mode(0o700).create(&dir).ok()?;
+    if std::fs::create_dir_all(&dir).is_err() {
+        return None;
     }
-    #[cfg(not(unix))]
-    std::fs::create_dir_all(&dir).ok()?;
-    let data_path = dir.join("canonical.bin");
-    std::fs::write(&data_path, canonical.as_bytes()).ok()?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&data_path, std::fs::Permissions::from_mode(0o600)).ok()?;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    }
+    let data_path = dir.join(format!("canonical-{seq}.bin"));
+    {
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&data_path)
+            .ok()?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&data_path, std::fs::Permissions::from_mode(0o600));
+        }
+        if file.write_all(canonical.as_bytes()).is_err() {
+            let _ = std::fs::remove_file(&data_path);
+            return None;
+        }
     }
     let openssl = std::env::var("AETHER_OPENSSL_BIN").unwrap_or_else(|_| "openssl".into());
     let output = std::process::Command::new(openssl.trim())
@@ -2919,8 +3028,9 @@ fn receipt_v2(
         ])
         .arg(&data_path)
         .output()
-        .ok()?;
+        .ok();
     let _ = std::fs::remove_file(&data_path);
+    let output = output?;
     if !output.status.success() {
         return None;
     }
@@ -2953,6 +3063,7 @@ fn verdict_json(
     reason: &str,
     intent: VerdictIntent,
     authority: u8,
+    declared_authority: Option<u8>,
     effect: Effect,
     cert_digest: Option<&str>,
     posture: Option<SystemPosture>,
@@ -2978,7 +3089,15 @@ fn verdict_json(
         ),
         ("reason".to_string(), Json::str(reason)),
         ("kind".to_string(), Json::str(intent.as_str())),
+        // V-01: `authority` é a autoridade do sujeito derivada pelo servidor.
         ("authority".to_string(), Json::num(f64::from(authority))),
+        ("authority_source".to_string(), Json::str("server")),
+        (
+            "declared_authority".to_string(),
+            declared_authority
+                .map(|a| Json::num(f64::from(a)))
+                .unwrap_or(Json::Null),
+        ),
         ("effect".to_string(), Json::str(effect_name)),
         ("cert_digest".to_string(), opt_str(cert_digest)),
         (
@@ -2999,6 +3118,12 @@ fn verdict_json(
             tick.map(|t| Json::num(t as f64)).unwrap_or(Json::Null),
         ),
         ("artifact_digest".to_string(), opt_str(artifact_digest)),
+        (
+            "artifact_digest_source".to_string(),
+            artifact_digest
+                .map(|_| Json::str("declared"))
+                .unwrap_or(Json::Null),
+        ),
         ("receipt_mac".to_string(), opt_str(receipt_mac)),
     ];
     if let Some(hitl) = hitl {
@@ -3009,16 +3134,17 @@ fn verdict_json(
 
 /// Tomada 4 — veredito `Act | Cite | Propose | Abstain` para o `nosd`.
 ///
-/// Regra: o LLM gera; o AETHER cita, certifica ou se abstém. Sem S0 publicado
-/// não há propriocepção, então a resposta é `Abstain` com `posture: null` — o
-/// AETHER não assina postura que não mediu. Defaults conservadores: `kind`
-/// ausente vale `query` e `authority` ausente vale `0` (anônimo).
+/// Regra: nenhuma hipótese do cliente vira ação por conta de confiança
+/// declarada. Sem S0 publicado não há propriocepção, então a resposta é
+/// `Abstain` com `posture: null` — o AETHER não assina postura que não mediu.
 ///
-/// Borda autenticada em [`AUTH_HITL`]: `255` é **sanção humana**, não
-/// declaração do cliente. Sem o segredo do servidor em `x-aether-hitl` a rota
-/// responde `403` com `Propose/needs_hitl` — assim nenhum cliente obtem `Act`
-/// `+ effect_allowed: true` em ação irreversível só escrevendo `255` no corpo.
-/// Abaixo de `255` a rota continua oráculo sobre o mandato declarado.
+/// **Autoridade (V-01/I1/I2):** `authority` do corpo é apenas declaração
+/// auditável (`declared_authority`); nunca concede veredito, capacidade nem
+/// recibo. A autoridade efetiva vem do sujeito autenticado no servidor:
+/// token válido (ou borda sem auth) → teto `120`; segredo do servidor
+/// (`x-aether-hitl`) → `255`; anônimo → `0`. `255` declarado sem o segredo
+/// responde `403` com `Propose/needs_hitl`. Assim o corpo não obtém `Act`
+/// nem `effect_allowed: true` em ação reversível/irreversível.
 ///
 /// Vínculo com a propriocepção (fecha o furo do formato-only): o
 /// `cert_digest` recebido precisa ser o do S0 corrente **ou** de um dos últimos
@@ -3026,7 +3152,7 @@ fn verdict_json(
 /// obsoleto ⇒ `Abstain / stale_or_unknown_cert`, nunca `Act`. Quando o efeito é
 /// liberado, a resposta leva `receipt_mac` (HMAC do recibo com o segredo HITL)
 /// sobre `(tick, posture, cert_digest, artifact_digest, verdict)`.
-fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
+fn verdict_route(state: &Mutex<ApiState>, http_req: &Request, bound: Option<u64>) -> Reply {
     let req: VerdictRequest = match parse_verdict_request(&http_req.body) {
         Ok(v) => v,
         Err(e) => return bad(&e),
@@ -3057,12 +3183,25 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
             Err(e) => return bad(&e),
         },
     };
-    let authority = req.authority.unwrap_or(0);
+    let declared_authority = req.authority;
+    let (auth_on, hitl_ok) = {
+        let st = lock_state(state);
+        (st.auth.is_some(), hitl_authorized(&st, http_req))
+    };
+    // O sujeito é derivado no servidor; o corpo só é ecoado como declarado.
+    let authority = if hitl_ok {
+        AUTH_HITL
+    } else if bound.is_some() || !auth_on {
+        AUTH_TETHERED
+    } else {
+        0
+    };
 
     // `255` (sanção humana) exige o segredo server-side: o corpo nunca concede
     // HITL. Sem segredo configurado, ninguém passa; com segredo e sem o
     // cabeçalho correto, a resposta é `403` + `Propose/needs_hitl`.
-    if authority == AUTH_HITL && !hitl_authorized(&lock_state(state), http_req) {
+    if declared_authority == Some(AUTH_HITL) && !hitl_ok {
+        note_hitl_denied(state, "verdict authority 255 sem HITL");
         return Reply::Json(
             403,
             verdict_json(
@@ -3070,6 +3209,7 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
                 VerdictReason::NeedsHitl.as_str(),
                 intent,
                 authority,
+                declared_authority,
                 effect,
                 cert_digest.as_deref(),
                 None,
@@ -3093,6 +3233,7 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
                 VerdictReason::NoEvidence.as_str(),
                 intent,
                 authority,
+                declared_authority,
                 effect,
                 cert_digest.as_deref(),
                 None,
@@ -3184,11 +3325,19 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
     } else {
         None
     };
+    if effect_ok && signed.is_none() {
+        {
+            let mut st = lock_state(state);
+            st.receipt_nulls += 1;
+        }
+        crate::log::event("api", "receipt_v2 nulo com efeito liberado");
+    }
     let reply = verdict_json(
         verdict,
         reason,
         intent,
         authority,
+        declared_authority,
         effect,
         cert_digest.as_deref(),
         Some(posture),
@@ -3220,8 +3369,16 @@ fn verdict_route(state: &Mutex<ApiState>, http_req: &Request) -> Reply {
 /// capacidade. `reset_degradation: true` só reabre o latch com HITL.
 fn decision_route(state: &Mutex<ApiState>, req: &Request, bound: Option<u64>) -> Reply {
     let body = &req.body;
-    // Um parse só (serde): o `Json` caseiro da borda é consultado apenas para
-    // o campo extra `reset_degradation`, e só quando há HITL.
+    // Parser único da borda (fail-closed): chave duplicada em QUALQUER nível
+    // é `400`. O `serde_json::Value` de `questions` aceitaria last-wins
+    // silencioso; a pré-validação com `Json` fecha essa divergência.
+    let valid_text = match std::str::from_utf8(body) {
+        Ok(t) => t,
+        Err(_) => return bad("decision request inválido: corpo não é UTF-8"),
+    };
+    if let Err(e) = Json::parse(valid_text) {
+        return bad(&format!("decision request inválido: {e}"));
+    }
     let request: DecisionRequest = match serde_json::from_slice(body) {
         Ok(v) => v,
         Err(e) => return bad(&format!("decision request inválido: {e}")),
@@ -3274,7 +3431,7 @@ fn decision_route(state: &Mutex<ApiState>, req: &Request, bound: Option<u64>) ->
         hitl,
     )
     .with_fresh_certs(fresh_certs);
-    if hitl && reset_degradation_requested(body) {
+    if hitl && request.reset_degradation {
         port.reset_degradation();
     }
 
@@ -3310,14 +3467,6 @@ fn decision_route(state: &Mutex<ApiState>, req: &Request, bound: Option<u64>) ->
     // O corpo já é o JSON do contrato: não há motivo para parsear e
     // re-serializar de novo antes de escrever o socket.
     Reply::JsonBytes(200, bytes)
-}
-
-/// `reset_degradation: true` no corpo (só tem efeito com HITL).
-fn reset_degradation_requested(body: &[u8]) -> bool {
-    parse_json(body)
-        .ok()
-        .and_then(|doc| doc.get("reset_degradation").and_then(Json::as_bool))
-        .unwrap_or(false)
 }
 
 fn solve(body: &[u8]) -> Reply {

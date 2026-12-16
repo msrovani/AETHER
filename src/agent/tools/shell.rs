@@ -40,6 +40,19 @@ pub enum ShellMode {
     Stub,
 }
 
+/// Preview seguro de saída de comando: UTF-8 já garantido pelo chamador,
+/// no máximo 240 caracteres (nunca corta bytes no meio) + elipse se truncou.
+pub fn output_preview(s: &str) -> String {
+    let t = s.trim();
+    let mut chars = t.chars();
+    let head: String = chars.by_ref().take(240).collect();
+    if chars.next().is_some() {
+        format!("{head}…")
+    } else {
+        head
+    }
+}
+
 /// Lê kill switch + `AETHER_SHELL`.
 pub fn shell_mode() -> ShellMode {
     if shell_kill_switch() {
@@ -74,16 +87,7 @@ fn hitl_token_expected() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-fn token_eq(a: &str, b: &str) -> bool {
-    // T7: sem leak de comprimento — compara sobre `max(len)` com padding 0.
-    let mut diff = (a.len() ^ b.len()) as u8;
-    for i in 0..a.len().max(b.len()) {
-        let x = a.as_bytes().get(i).copied().unwrap_or(0);
-        let y = b.as_bytes().get(i).copied().unwrap_or(0);
-        diff |= x ^ y;
-    }
-    diff == 0
-}
+use crate::core::ct::token_eq;
 
 /// Binários permitidos sob HITL (sem shell metachar).
 fn bin_allowed(bin: &str) -> bool {
@@ -282,12 +286,10 @@ impl Tool for ShellTool {
     }
 
     fn risk(&self) -> Risk {
-        // Hitl/Stub: Medium para o planner (High.penalty=1.5 mata o score).
-        // Effect::Irreversible ainda exige risk_ceiling=High no executor.
-        match shell_mode() {
-            ShellMode::Hitl | ShellMode::Stub => Risk::Medium,
-            ShellMode::Off | ShellMode::Kill => Risk::High,
-        }
+        // Alinhado ? RISK_MATRIX: `shell.exec` ? "privileged" (High, HITL
+        // Always). O agendamento sob HITL vem do affordance expl?cito do
+        // planner, nunca de rebaixar o risco declarado.
+        Risk::High
     }
 
     fn affordance(&self, goal: &Goal, _state: &WorldState) -> f32 {
@@ -389,14 +391,6 @@ impl Tool for ShellTool {
             }
         };
         let stdout = String::from_utf8_lossy(&stdout_bytes);
-        let preview = |s: &str| {
-            let t = s.trim();
-            if t.len() > 240 {
-                format!("{}…", &t[..240])
-            } else {
-                t.to_string()
-            }
-        };
         // T8: `exit=0` é Observed, mas o CONTEÚDO da saída não é evidência
         // verificada — conf 0.0 (não inventar confiança).
         Ok(ToolOutcome {
@@ -406,7 +400,7 @@ impl Tool for ShellTool {
                 "shell.exec ok exit=0 argv={:?} cwd={} out={} dur={elapsed:?} scope={:?} trace={}",
                 argv,
                 self.root.display(),
-                preview(&stdout),
+                crate::agent::tools::shell::output_preview(&stdout),
                 ctx.scope,
                 ctx.trace_id
             ),

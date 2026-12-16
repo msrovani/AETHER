@@ -3,7 +3,124 @@
 //! Paths são resolvidos de forma canônica; traversal (`..`) e escape da raiz
 //! viram `ToolError::Precondition`. Symlinks que saem da raiz também negam.
 
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
+
+/// Cap de leitura/snapshot de `fs.read` e `fs.write` (bytes).
+pub const MAX_FS_READ_BYTES: usize = 1 << 20;
+
+/// Abre `path` sem seguir symlink no componente final (V-11).
+fn open_nofollow(path: &Path, write: bool, create_new: bool) -> std::io::Result<std::fs::File> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    if write {
+        opts.write(true);
+        if create_new {
+            opts.create_new(true);
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_nofollow_flag());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_FLAG_OPEN_REPARSE_POINT: abre o link/reparse point em si, nunca
+        // o alvo (symlink/junction para fora da sandbox).
+        opts.custom_flags(0x0020_0000);
+    }
+    opts.open(path)
+}
+
+#[cfg(unix)]
+fn unix_nofollow_flag() -> std::os::raw::c_int {
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "android",
+        target_os = "solaris",
+        target_os = "illumos"
+    ))]
+    {
+        0x20000
+    }
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "android",
+        target_os = "solaris",
+        target_os = "illumos",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )))]
+    {
+        0
+    }
+}
+
+/// Metadados do handle j? aberto: arquivo regular, fora de symlink, dentro da raiz.
+fn validate_open_file(file: &std::fs::File, path: &Path, root: &Path) -> Result<(), ToolError> {
+    let meta = file
+        .metadata()
+        .map_err(|e| ToolError::Failed(e.to_string()))?;
+    let ft = meta.file_type();
+    if ft.is_symlink() || !ft.is_file() {
+        return Err(ToolError::Precondition(
+            "fs: caminho nao e arquivo regular (symlink/dir/dispositivo recusado)".into(),
+        ));
+    }
+    let root_canon = std::fs::canonicalize(root).map_err(|e| ToolError::Failed(e.to_string()))?;
+    let real = std::fs::canonicalize(path).map_err(|e| ToolError::Failed(e.to_string()))?;
+    if !real.starts_with(&root_canon) {
+        return Err(ToolError::Precondition(
+            "fs: caminho escapa da sandbox apos abertura (TOCTOU/symlink)".into(),
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let path_meta =
+            std::fs::symlink_metadata(path).map_err(|e| ToolError::Failed(e.to_string()))?;
+        if path_meta.file_type().is_symlink()
+            || path_meta.dev() != meta.dev()
+            || path_meta.ino() != meta.ino()
+        {
+            return Err(ToolError::Precondition(
+                "fs: arquivo mudou entre resolucao e leitura (TOCTOU)".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn read_capped<R: Read>(reader: R, max: usize) -> Result<Vec<u8>, ToolError> {
+    let mut buf = Vec::new();
+    reader
+        .take((max as u64).saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| ToolError::Failed(e.to_string()))?;
+    if buf.len() > max {
+        return Err(ToolError::Precondition(format!(
+            "fs: arquivo excede cap de {max} bytes"
+        )));
+    }
+    Ok(buf)
+}
 
 use crate::agent::tool::{
     Cost, Effect, Goal, GoalKind, Risk, Tool, ToolContext, ToolError, ToolOutcome, ToolSchema,
@@ -38,6 +155,13 @@ pub fn resolve_sandbox_path(root: &Path, rel: &str) -> Result<PathBuf, ToolError
         std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf())
     });
     let joined = root.join(raw);
+    // `PathBuf::push` no Windows troca a base quando o caminho empurrado tem
+    // prefixo de unidade (ex.: `a\C:\con` vira `C:con`, relativo à unidade).
+    // `components()` de `raw` não expõe esse prefixo no meio do caminho, então
+    // a checagem é sobre o resultado do join antes de qualquer canonicalização.
+    if !joined.starts_with(&root) {
+        return Err(ToolError::Precondition("path com prefixo inválido".into()));
+    }
     // Canonicaliza o ancestral existente mais próximo. Um symlink no meio
     // (`a -> fora`, alvo `a/b/c`) não pode escapar só porque `a/b` não existe.
     let mut probe: &Path = &joined;
@@ -52,6 +176,13 @@ pub fn resolve_sandbox_path(root: &Path, rel: &str) -> Result<PathBuf, ToolError
             let mut out = canon;
             for &part in rest.iter().rev() {
                 out.push(part);
+            }
+            // `push` também troca a base quando um componente carrega prefixo
+            // de unidade (ex.: "C:"); a garantia é o resultado final.
+            if !out.starts_with(&root) {
+                return Err(ToolError::Precondition(
+                    "path escapa da sandbox (prefixo)".into(),
+                ));
             }
             return Ok(out);
         }
@@ -140,7 +271,10 @@ impl Tool for FsReadTool {
             .as_deref()
             .ok_or_else(|| ToolError::InvalidArgs("path ausente".into()))?;
         let path = resolve_sandbox_path(&self.root, rel)?;
-        let bytes = std::fs::read(&path).map_err(|e| ToolError::Failed(e.to_string()))?;
+        let file =
+            open_nofollow(&path, false, false).map_err(|e| ToolError::Failed(e.to_string()))?;
+        validate_open_file(&file, &path, &self.root)?;
+        let bytes = read_capped(file, MAX_FS_READ_BYTES)?;
         let text = String::from_utf8_lossy(&bytes).into_owned();
         let preview: String = text.chars().take(2_048).collect();
         Ok(ToolOutcome {
@@ -238,12 +372,29 @@ impl Tool for FsWriteTool {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| ToolError::Failed(e.to_string()))?;
         }
-        let prev = match std::fs::read(&path) {
-            Ok(b) => Some(b),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        // V-11: nunca segue symlink; snapshot prev com cap antes de truncar.
+        let (mut file, existed) = match open_nofollow(&path, true, false) {
+            Ok(f) => (f, true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (
+                open_nofollow(&path, true, true).map_err(|e| ToolError::Failed(e.to_string()))?,
+                false,
+            ),
             Err(e) => return Err(ToolError::Failed(e.to_string())),
         };
-        std::fs::write(&path, body.as_bytes()).map_err(|e| ToolError::Failed(e.to_string()))?;
+        validate_open_file(&file, &path, &self.root)?;
+        let prev = if existed {
+            file.seek(SeekFrom::Start(0))
+                .map_err(|e| ToolError::Failed(e.to_string()))?;
+            Some(read_capped(&mut file, MAX_FS_READ_BYTES)?)
+        } else {
+            None
+        };
+        file.seek(SeekFrom::Start(0))
+            .map_err(|e| ToolError::Failed(e.to_string()))?;
+        file.set_len(0)
+            .map_err(|e| ToolError::Failed(e.to_string()))?;
+        file.write_all(body.as_bytes())
+            .map_err(|e| ToolError::Failed(e.to_string()))?;
         let abs = path.display().to_string();
         ctx.push_effect(Effect::FsWrite {
             path: abs.clone(),

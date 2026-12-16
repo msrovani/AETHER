@@ -5,7 +5,7 @@
 //! `std::net::TcpStream`.
 
 use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 use crate::agent::tool::{
@@ -40,6 +40,91 @@ pub fn normalize_host(url: &str) -> Result<String, ToolError> {
 
 fn host_allowed(host: &str, allow: &[String]) -> bool {
     allow.iter().any(|h| h.eq_ignore_ascii_case(host))
+}
+
+/// Pol?tica SSRF: s? unicast global. Loopback/privado/link-local/CGNAT/
+/// documenta??o/benchmark/multicast/reservado e IPv6 ULA/link-local/mapped
+/// para endere?o bloqueado s?o recusados (fail-closed).
+pub fn ip_allowed(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => ipv4_allowed(v4),
+        IpAddr::V6(v6) => ipv6_allowed(v6),
+    }
+}
+
+fn ipv4_allowed(v4: Ipv4Addr) -> bool {
+    let [a, b, c, _] = v4.octets();
+    if a == 0 || a == 10 || a == 127 || a >= 224 {
+        return false;
+    }
+    if a == 100 && (64..=127).contains(&b) {
+        return false; // CGNAT 100.64.0.0/10
+    }
+    if a == 169 && b == 254 {
+        return false; // link-local / metadados de cloud
+    }
+    if a == 172 && (16..=31).contains(&b) {
+        return false;
+    }
+    if a == 192 && b == 168 {
+        return false;
+    }
+    if a == 192 && b == 0 && (c == 0 || c == 2) {
+        return false; // IETF protocol / TEST-NET-1
+    }
+    if a == 192 && b == 88 && c == 99 {
+        return false;
+    }
+    if a == 198 && (b == 18 || b == 19) {
+        return false; // benchmark
+    }
+    if a == 198 && b == 51 && c == 100 {
+        return false; // TEST-NET-2
+    }
+    if a == 203 && b == 0 && c == 113 {
+        return false; // TEST-NET-3
+    }
+    // 240/4 j? coberto por a >= 224 (broadcast inclu?do).
+    true
+}
+
+fn ipv6_allowed(v6: Ipv6Addr) -> bool {
+    let s = v6.segments();
+    if v6.is_unspecified() || v6.is_loopback() || v6.is_multicast() {
+        return false;
+    }
+    // ULA fc00::/7, link-local fe80::/10, site-local deprecated fec0::/10.
+    if (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80 || (s[0] & 0xffc0) == 0xfec0 {
+        return false;
+    }
+    // Documenta??o 2001:db8::/32 e Teredo 2001::/32.
+    if s[0] == 0x2001 && (s[1] == 0x0db8 || s[1] == 0) {
+        return false;
+    }
+    // IPv4-mapped ::ffff:a.b.c.d e IPv4-compatible ::a.b.c.d.
+    if s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0 && s[4] == 0 {
+        if s[5] == 0xffff || s[5] == 0 {
+            let v4 = Ipv4Addr::new(
+                (s[6] >> 8) as u8,
+                (s[6] & 0xff) as u8,
+                (s[7] >> 8) as u8,
+                (s[7] & 0xff) as u8,
+            );
+            return ipv4_allowed(v4);
+        }
+        return false;
+    }
+    // 6to4 2002::/16: o IPv4 embutido tamb?m precisa ser global.
+    if s[0] == 0x2002 {
+        let v4 = Ipv4Addr::new(
+            (s[1] >> 8) as u8,
+            (s[1] & 0xff) as u8,
+            (s[2] >> 8) as u8,
+            (s[2] & 0xff) as u8,
+        );
+        return ipv4_allowed(v4);
+    }
+    true
 }
 
 /// `http.get`

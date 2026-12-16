@@ -1108,10 +1108,29 @@ pub struct Outbox {
     path: std::path::PathBuf,
 }
 
+fn path_with_suffix(path: &Path, suffix: &str) -> std::path::PathBuf {
+    let mut os = path.as_os_str().to_os_string();
+    os.push(suffix);
+    std::path::PathBuf::from(os)
+}
+
 impl Outbox {
     /// Abre (ou cria) o diário no caminho.
+    ///
+    /// Se uma queda deixou o diário principal ausente mas o `.bak` íntegro
+    /// (troca não atômica do Windows), restaura o `.bak` antes de qualquer
+    /// leitura — o fato pendente nunca se perde.
     pub fn new(path: impl Into<std::path::PathBuf>) -> Self {
-        Self { path: path.into() }
+        let path = path.into();
+        Self { path }.recover_backup()
+    }
+
+    fn recover_backup(self) -> Self {
+        let bak = path_with_suffix(&self.path, ".bak");
+        if !self.path.exists() && bak.exists() {
+            let _ = std::fs::rename(&bak, &self.path);
+        }
+        self
     }
 
     /// Caminho do diário.
@@ -1170,21 +1189,40 @@ impl Outbox {
         }
         // Reescrita atômica: um crash no meio do `fs::write` truncaria o
         // diário inteiro (o outbox é a única cópia dos fatos pendentes).
-        let tmp = self.path.with_extension("tmp");
+        // V-10: nunca remove o destino antes de ter o novo arquivo seguro.
+        let tmp = path_with_suffix(&self.path, ".tmp");
+        let bak = path_with_suffix(&self.path, ".bak");
         {
             let mut file = std::fs::File::create(&tmp).map_err(|e| SgdbError::Io(e.to_string()))?;
             file.write_all(out.as_bytes())
                 .and_then(|_| file.sync_all())
                 .map_err(|e| SgdbError::Io(e.to_string()))?;
         }
-        // `std::fs::rename` falha no Windows quando o destino já existe
-        // (ao contrário do POSIX, onde substitui atomicamente). Tenta remover
-        // o destino antes de renomear; se falhar, o temp ainda tem os dados
-        // sincronizados em disco, então o estado é recuperável.
+        // POSIX substitui atomicamente; no Windows moderno o `rename` também
+        // usa MoveFileEx(REPLACE_EXISTING) quando suportado. Se falhar, faz
+        // troca recuperável: destino -> `.bak`, tmp -> destino, remove `.bak`.
+        if std::fs::rename(&tmp, &self.path).is_ok() {
+            let _ = std::fs::remove_file(&bak);
+            return Ok(());
+        }
+        let _ = std::fs::remove_file(&bak);
+        let had_dest = self.path.exists();
+        if had_dest {
+            std::fs::rename(&self.path, &bak).map_err(|e| {
+                let _ = std::fs::remove_file(&tmp);
+                SgdbError::Io(e.to_string())
+            })?;
+        }
         if let Err(e) = std::fs::rename(&tmp, &self.path) {
-            // Tenta remover o destino e renomear de novo (Windows).
-            let _ = std::fs::remove_file(&self.path);
-            std::fs::rename(&tmp, &self.path).map_err(|_| SgdbError::Io(e.to_string()))?;
+            // Restaura o destino antigo; o `.tmp` íntegro permanece para
+            // inspeção/recuperação manual.
+            if had_dest {
+                let _ = std::fs::rename(&bak, &self.path);
+            }
+            return Err(SgdbError::Io(e.to_string()));
+        }
+        if had_dest {
+            let _ = std::fs::remove_file(&bak);
         }
         Ok(())
     }
@@ -1248,6 +1286,49 @@ mod tests {
             Some("chunked")
         );
         server.join().expect("join");
+    }
+
+    #[test]
+    fn outbox_rewrite_preserva_pendentes_e_recupera_backup() {
+        use crate::core::knowledge_bridge_f1::{Certificate, Layer, ScopeId};
+        use crate::knowledge::sgdb::wire::PhaseDoc;
+        let path = std::env::temp_dir().join(format!(
+            "aether_outbox_rewrite_{}_{}.jsonl",
+            std::process::id(),
+            crate::knowledge::sgdb::transport::now_ms()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let doc = |key: u128| PhaseDoc {
+            key,
+            layer: Layer::L4Semantic,
+            certificate: Certificate {
+                energy: -1.0,
+                gap: 0.2,
+                violations: 0,
+            },
+            authority: 96,
+            scope: ScopeId::new(1, 0, 0),
+            tick: 0,
+            wall_ms: 1,
+            payload: vec![1, 2, 3, 4],
+            storage_key: None,
+        };
+        let boxed = Outbox::new(&path);
+        boxed.append(&[doc(1), doc(2)]).expect("append");
+        assert_eq!(boxed.read().len(), 2);
+        // Reescreva mantendo um só: o arquivo antigo (com 2) existe; a troca
+        // não pode perdê-lo se falhar.
+        boxed.rewrite(&[doc(2)]).expect("rewrite");
+        let lidos = boxed.read();
+        assert_eq!(lidos.len(), 1);
+        assert_eq!(lidos[0].key, 2);
+        // Simula crash no meio da troca: principal ausente, `.bak` íntegro.
+        let bak = path_with_suffix(&path, ".bak");
+        std::fs::rename(&path, &bak).expect("simula crash");
+        let recuperado = Outbox::new(&path);
+        assert_eq!(recuperado.read().len(), 1, "backup restaurado");
+        assert!(!bak.exists());
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

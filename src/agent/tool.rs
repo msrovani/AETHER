@@ -1386,6 +1386,8 @@ pub enum ToolError {
     Failed(String),
     /// Requer humano.
     NeedsHuman(String),
+    /// Recurso/transporte não implementado nesta build (nunca sucesso fingido).
+    Unsupported(String),
 }
 
 impl fmt::Display for ToolError {
@@ -1396,6 +1398,7 @@ impl fmt::Display for ToolError {
             Self::Budget(msg) => write!(f, "orçamento: {msg}"),
             Self::Failed(msg) => write!(f, "falha: {msg}"),
             Self::NeedsHuman(msg) => write!(f, "humano: {msg}"),
+            Self::Unsupported(msg) => write!(f, "nao suportado: {msg}"),
         }
     }
 }

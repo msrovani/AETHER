@@ -146,6 +146,7 @@ mod tests {
 
     fn req(questions: &[&str]) -> DecisionRequest {
         DecisionRequest {
+            reset_degradation: false,
             state: "estado de teste".into(),
             questions: serde_json::Value::Object(
                 questions

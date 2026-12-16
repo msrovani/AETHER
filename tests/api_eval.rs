@@ -30,6 +30,7 @@ fn start() -> SocketAddr {
             listener,
             ApiConfig {
                 threads: 4,
+                local_trust: true,
                 ..ApiConfig::default()
             },
         );

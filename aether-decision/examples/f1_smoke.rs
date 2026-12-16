@@ -93,6 +93,7 @@ fn main() {
     let boot_s = t0.elapsed().as_secs_f64();
 
     let req = DecisionRequest {
+        reset_degradation: false,
         state: STATE.to_string(),
         questions,
     };

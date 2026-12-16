@@ -189,7 +189,8 @@ pub struct Q15Atom {
 }
 
 impl Q15Atom {
-    fn from_phases(phases: &Phases) -> Self {
+    /// Converte fases em fasores Q15 (público: codebooks semânticos externos).
+    pub fn from_phases(phases: &Phases) -> Self {
         let lut = BamLut::global();
         let mut re = [0i16; D];
         let mut im = [0i16; D];
@@ -212,6 +213,36 @@ pub struct AtomBook {
 }
 
 impl AtomBook {
+    /// Codebook a partir de vetores já em fase.
+    ///
+    /// A cópia ACF é a mesma base com um deslocamento determinístico pequeno
+    /// (`0x0200`, ~1,1% de volta), preservando o papel de "cópia perturbada"
+    /// usada pelo ressonador sem depender de RNG.
+    pub fn from_vectors(clean: Vec<BVec>) -> Self {
+        let acf: Vec<BVec> = clean
+            .iter()
+            .map(|v| {
+                let mut phases = [0u16; D];
+                for (j, out) in phases.iter_mut().enumerate() {
+                    *out = v.as_slice()[j].wrapping_add(0x0200);
+                }
+                BVec::from_phases(phases)
+            })
+            .collect();
+        Self {
+            clean_q: clean
+                .iter()
+                .map(|v| Q15Atom::from_phases(v.as_slice()))
+                .collect(),
+            acf_q: acf
+                .iter()
+                .map(|v| Q15Atom::from_phases(v.as_slice()))
+                .collect(),
+            clean,
+            acf,
+        }
+    }
+
     fn random(n: usize, rng: &mut ChaCha8Rng, with_q15: bool) -> Self {
         let clean = random_codebook(n, rng);
         let acf = jitter_codebook(&clean, rng, JITTER_FRAC);
@@ -256,6 +287,11 @@ pub struct Codebooks {
 }
 
 impl Codebooks {
+    /// Codebooks a partir de livros já construídos (ex.: fases de embedding).
+    pub fn from_parts(ent: AtomBook, verb: AtomBook, modu: AtomBook) -> Self {
+        Self { ent, verb, modu }
+    }
+
     pub fn build(seed: u64) -> Self {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
         // Só `ent` e `modu` participam do cleanup complexo; `verb` é usado no

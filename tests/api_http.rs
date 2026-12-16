@@ -17,6 +17,7 @@ use aether_engine::api::{self, ApiConfig};
 fn start() -> SocketAddr {
     start_cfg(ApiConfig {
         threads: 2,
+        local_trust: true,
         ..ApiConfig::default()
     })
 }
@@ -228,6 +229,7 @@ fn auth_exige_token_e_limita_organismo() {
         token: Some("s3cr3t".to_string()),
         organism: Some(1),
         threads: 2,
+        local_trust: true,
         ..ApiConfig::default()
     });
 
@@ -287,6 +289,7 @@ fn persistencia_em_disco_sobrevive_a_reinicio() {
     let cfg = ApiConfig {
         ledger_path: Some(PathBuf::from(&path)),
         threads: 2,
+        local_trust: true,
         ..ApiConfig::default()
     };
 

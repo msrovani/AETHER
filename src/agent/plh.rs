@@ -11,8 +11,8 @@
 use std::collections::HashMap;
 
 use crate::core::phase_language::{
-    build_sharded, hot_query, shard_of, Anchors, Codebooks, Fact, PairFactors, PlhMemory,
-    QueryScratch, K_TRACES, N_ENT, N_VERB, SHARD_CAP, SHARDS,
+    build_sharded, hot_query, shard_of, Anchors, AtomBook, BVec, Codebooks, Fact, PairFactors,
+    PlhMemory, QueryScratch, D, K_TRACES, N_ENT, N_MOD, N_VERB, SHARDS, SHARD_CAP,
 };
 
 /// Semente canônica do mundo PLH do agente.
@@ -61,10 +61,79 @@ fn id_of(
     Some(id)
 }
 
+/// Fase determinística de fallback para um id sem embedding.
+fn fallback_phases(id: usize) -> [f32; D] {
+    std::array::from_fn(|j| ((id * 37 + j * 11) % 360) as f32 * std::f32::consts::PI / 180.0)
+}
+
+fn phase_atoms(labels: &[&str], given: &[(String, [f32; D])]) -> Vec<BVec> {
+    labels
+        .iter()
+        .enumerate()
+        .map(|(i, label)| {
+            let phases = given
+                .iter()
+                .find(|(name, _)| name == label)
+                .map(|(_, p)| *p)
+                .unwrap_or_else(|| fallback_phases(i));
+            BVec::from_radians(&phases).expect("D")
+        })
+        .collect()
+}
+
+/// Codebooks semânticos: entidade/verbo das fases dadas; modificador
+/// determinístico (não há papel de modificador nos fatos da borda).
+fn semantic_codebooks(
+    facts: &[(String, String, String)],
+    ent_phases: &[(String, [f32; D])],
+    verb_phases: &[(String, [f32; D])],
+) -> Codebooks {
+    let mut ent_labels: Vec<&str> = Vec::new();
+    let mut verb_labels: Vec<&str> = Vec::new();
+    for (subject, relation, object) in facts {
+        if !ent_labels.contains(&subject.as_str()) {
+            ent_labels.push(subject);
+        }
+        if !verb_labels.contains(&relation.as_str()) {
+            verb_labels.push(relation);
+        }
+        if !ent_labels.contains(&object.as_str()) {
+            ent_labels.push(object);
+        }
+    }
+    let ent = AtomBook::from_vectors(phase_atoms(&ent_labels, ent_phases));
+    let verb = AtomBook::from_vectors(phase_atoms(&verb_labels, verb_phases));
+    let modu = AtomBook::from_vectors(
+        (0..N_MOD)
+            .map(|i| BVec::from_radians(&fallback_phases(i)).expect("D"))
+            .collect(),
+    );
+    Codebooks::from_parts(ent, verb, modu)
+}
+
 impl PlhIndex {
-    /// Constrói o índice; fatos que estouram codebook ou shard são descartados
-    /// e contados em [`Self::dropped`].
+    /// Constrói o índice com codebooks aleatórios; fatos que estouram codebook
+    /// ou shard são descartados e contados em [`Self::dropped`].
     pub fn new(facts: &[(String, String, String)]) -> Self {
+        Self::build(facts, Codebooks::build(PLH_SEED), Anchors::build(PLH_SEED))
+    }
+
+    /// Constrói com codebooks derivados de fases externas (embedding),
+    /// alinhando cada rótulo à sua fase. Rótulos ausentes caem numa fase
+    /// determinística por id.
+    pub fn from_phases(
+        facts: &[(String, String, String)],
+        ent_phases: &[(String, [f32; D])],
+        verb_phases: &[(String, [f32; D])],
+    ) -> Self {
+        Self::build(
+            facts,
+            semantic_codebooks(facts, ent_phases, verb_phases),
+            Anchors::build(PLH_SEED),
+        )
+    }
+
+    fn build(facts: &[(String, String, String)], codebooks: Codebooks, anchors: Anchors) -> Self {
         let mut ent = HashMap::new();
         let mut verb = HashMap::new();
         let mut rev_ent: Vec<String> = Vec::new();
@@ -80,9 +149,7 @@ impl PlhIndex {
                 dropped += 1;
                 continue;
             };
-            encoded.push(Fact {
-                ids: [s, v, o, 0],
-            });
+            encoded.push(Fact { ids: [s, v, o, 0] });
         }
         // Teto por shard: mantém os primeiros 48 de cada acumulador.
         let mut per_shard = [0usize; SHARDS];
@@ -97,8 +164,6 @@ impl PlhIndex {
             }
         }
 
-        let codebooks = Codebooks::build(PLH_SEED);
-        let anchors = Anchors::build(PLH_SEED);
         let memory = build_sharded(&kept, &codebooks, &anchors, K_TRACES, PLH_SEED);
         let max_load = memory.max_load();
         Self {
@@ -139,9 +204,7 @@ impl PlhIndex {
     pub fn query_pair(&mut self, subject: &str, relation: &str) -> Option<PairFactors> {
         let s = *self.ent.get(subject)?;
         let v = *self.verb.get(relation)?;
-        let fact = Fact {
-            ids: [s, v, 0, 0],
-        };
+        let fact = Fact { ids: [s, v, 0, 0] };
         hot_query(
             &self.memory,
             &self.codebooks,
@@ -169,13 +232,7 @@ mod tests {
     #[test]
     fn indexa_e_consulta_sem_varrer() {
         let facts: Vec<(String, String, String)> = (0..12)
-            .map(|i| {
-                (
-                    format!("s{i}"),
-                    "r".to_string(),
-                    format!("o{i}"),
-                )
-            })
+            .map(|i| (format!("s{i}"), "r".to_string(), format!("o{i}")))
             .collect();
         let mut index = PlhIndex::new(&facts);
         assert_eq!(index.dropped(), 0);

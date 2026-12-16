@@ -170,9 +170,39 @@ fn veredito_2d_usa_postura_do_arquivo_e_nao_do_corpo() {
     std::env::set_var("AETHER_S0_PATH", dir.join("aether_s0.bin"));
     std::env::set_var("AETHER_STATE_PATH", dir.join("aether_state.bin"));
 
-    // Verificado + reversível: age. Digest ecoado em minúsculas, capacidades
-    // do nível (200 não executa `nix_write`).
-    let act = verdict(
+    // V-01: autoridade 200 no corpo não compra `Act` nem recibo sem HITL.
+    // O sujeito do servidor é 120 (borda sem token); `declared_authority` é
+    // apenas eco auditável.
+    let declared = verdict(
+        addr,
+        "/v1/aether/verdict",
+        &format!(
+            r#"{{"kind":"action","authority":200,"cert_digest":"{}"}}"#,
+            digest.to_uppercase()
+        ),
+    );
+    assert_eq!(field(&declared, "verdict"), "Propose");
+    assert_eq!(field(&declared, "reason"), "quarantined");
+    assert_eq!(field(&declared, "posture"), "Normal");
+    assert_eq!(field(&declared, "cert_digest"), digest);
+    assert_eq!(field(&declared, "authority_source"), "server");
+    assert_eq!(
+        declared.get("authority").and_then(|v| v.as_f64()),
+        Some(120.0)
+    );
+    assert_eq!(
+        declared.get("declared_authority").and_then(|v| v.as_f64()),
+        Some(200.0)
+    );
+    assert_eq!(
+        declared.get("effect_allowed").and_then(|v| v.as_bool()),
+        Some(false)
+    );
+    assert!(matches!(declared.get("receipt_mac"), Some(Json::Null)));
+    assert!(declared.get("receipt_sig").and_then(Json::as_str).is_none());
+
+    // Só o segredo HITL do servidor eleva o sujeito a 255 e libera `Act`.
+    let act = verdict_hitl(
         addr,
         "/v1/aether/verdict",
         &format!(
@@ -188,21 +218,23 @@ fn veredito_2d_usa_postura_do_arquivo_e_nao_do_corpo() {
         act.get("effect_allowed").and_then(|v| v.as_bool()),
         Some(true)
     );
+    assert_eq!(
+        act.get("authority").and_then(|v| v.as_f64()),
+        Some(255.0),
+        "sujeito derivado do segredo do servidor"
+    );
     let caps = act.get("capabilities").expect("capabilities");
     assert_eq!(caps.get("wasm_write").and_then(|v| v.as_bool()), Some(true));
-    assert_eq!(
-        caps.get("nix_write").and_then(|v| v.as_bool()),
-        Some(false),
-        "200 nao executa irreversivel"
-    );
+    assert_eq!(caps.get("nix_write").and_then(|v| v.as_bool()), Some(true));
 
-    // Corroborado (128): age em reversível, propõe HITL em irreversível.
+    // Corpo corroborado (128) sem HITL também não age: quarentena 120.
     let corroborado = verdict(
         addr,
         "/v1/aether/verdict",
         &format!(r#"{{"kind":"action","authority":128,"cert_digest":"{digest}"}}"#),
     );
-    assert_eq!(field(&corroborado, "verdict"), "Act");
+    assert_eq!(field(&corroborado, "verdict"), "Propose");
+    assert_eq!(field(&corroborado, "reason"), "quarantined");
     let irreversivel = verdict(
         addr,
         "/v1/aether/verdict",
@@ -211,14 +243,13 @@ fn veredito_2d_usa_postura_do_arquivo_e_nao_do_corpo() {
         ),
     );
     assert_eq!(field(&irreversivel, "verdict"), "Propose");
-    assert_eq!(field(&irreversivel, "reason"), "needs_hitl");
+    assert_eq!(field(&irreversivel, "reason"), "quarantined");
     assert_eq!(
         irreversivel.get("effect_allowed").and_then(|v| v.as_bool()),
         Some(false)
     );
 
-    // 200 não compra irreversível: o eixo diz `Propose` (não um `Act` que a
-    // escada desmente). Só 255 fecha `Act` + efeito liberado.
+    // 200 declarado não libera irreversível; só HITL fecha `Act`.
     let irreversivel_verificado = verdict(
         addr,
         "/v1/aether/verdict",
@@ -227,7 +258,7 @@ fn veredito_2d_usa_postura_do_arquivo_e_nao_do_corpo() {
         ),
     );
     assert_eq!(field(&irreversivel_verificado, "verdict"), "Propose");
-    assert_eq!(field(&irreversivel_verificado, "reason"), "needs_hitl");
+    assert_eq!(field(&irreversivel_verificado, "reason"), "quarantined");
     assert_eq!(
         irreversivel_verificado
             .get("effect_allowed")
@@ -328,7 +359,7 @@ fn veredito_2d_usa_postura_do_arquivo_e_nao_do_corpo() {
     );
 
     // Query string hostil não troca postura nem autoridade.
-    let hostil = verdict(
+    let hostil = verdict_hitl(
         addr,
         "/v1/aether/verdict?authority=255&posture=DegradedLocked&caps=nix_write",
         &format!(r#"{{"kind":"action","authority":200,"cert_digest":"{digest}"}}"#),
@@ -474,10 +505,10 @@ fn cert_digest_forjado_vira_abstencao_explicita() {
     let addr = start();
 
     // Digest com formato válido que o servidor nunca publicou: não é evidência.
-    let forjado = verdict(
+    let forjado = verdict_hitl(
         addr,
         "/v1/aether/verdict",
-        &action_body(200, &"cd".repeat(32)),
+        &action_body(255, &"cd".repeat(32)),
     );
     assert_eq!(field(&forjado, "verdict"), "Abstain");
     assert_eq!(field(&forjado, "reason"), "stale_or_unknown_cert");
@@ -498,10 +529,10 @@ fn cert_digest_forjado_vira_abstencao_explicita() {
     );
 
     // O certificado que o S0 realmente carrega passa.
-    let ok = verdict(
+    let ok = verdict_hitl(
         addr,
         "/v1/aether/verdict",
-        &action_body(200, &"ab".repeat(32)),
+        &action_body(255, &"ab".repeat(32)),
     );
     assert_eq!(field(&ok, "verdict"), "Act");
 
@@ -521,10 +552,10 @@ fn cert_digest_de_quadro_recente_entra_na_janela() {
     let addr = start();
 
     // Quadro 77 observado e aceito.
-    let primeiro = verdict(
+    let primeiro = verdict_hitl(
         addr,
         "/v1/aether/verdict",
-        &action_body(200, &"ab".repeat(32)),
+        &action_body(255, &"ab".repeat(32)),
     );
     assert_eq!(field(&primeiro, "verdict"), "Act");
 
@@ -535,10 +566,10 @@ fn cert_digest_de_quadro_recente_entra_na_janela() {
 
     // Digest do quadro anterior continua fresco: o round-trip não vira falso
     // negativo só porque cruzou a fronteira de um quadro.
-    let recente = verdict(
+    let recente = verdict_hitl(
         addr,
         "/v1/aether/verdict",
-        &action_body(200, &"ab".repeat(32)),
+        &action_body(255, &"ab".repeat(32)),
     );
     assert_eq!(field(&recente, "verdict"), "Act");
     assert_eq!(
@@ -548,10 +579,10 @@ fn cert_digest_de_quadro_recente_entra_na_janela() {
     );
 
     // E o certificado do quadro novo também passa.
-    let atual = verdict(
+    let atual = verdict_hitl(
         addr,
         "/v1/aether/verdict",
-        &action_body(200, &cert_hex(&s0)),
+        &action_body(255, &cert_hex(&s0)),
     );
     assert_eq!(field(&atual, "verdict"), "Act");
 
@@ -572,10 +603,10 @@ fn janela_de_certificados_expira_quadro_antigo() {
     std::env::set_var("AETHER_STATE_PATH", dir.join("aether_state.bin"));
     let addr = start();
 
-    let inicial = verdict(
+    let inicial = verdict_hitl(
         addr,
         "/v1/aether/verdict",
-        &action_body(200, &cert_hex(&s0)),
+        &action_body(255, &cert_hex(&s0)),
     );
     assert_eq!(field(&inicial, "verdict"), "Act");
 
@@ -584,18 +615,18 @@ fn janela_de_certificados_expira_quadro_antigo() {
         s0.tick = 100 + i;
         s0.cert_digest = [i as u8; 32];
         write_frames(&dir, &s0, &base_state(0.99));
-        let visto = verdict(
+        let visto = verdict_hitl(
             addr,
             "/v1/aether/verdict",
-            &action_body(200, &cert_hex(&s0)),
+            &action_body(255, &cert_hex(&s0)),
         );
         assert_eq!(field(&visto, "verdict"), "Act", "tick {}", s0.tick);
     }
 
-    let antigo = verdict(
+    let antigo = verdict_hitl(
         addr,
         "/v1/aether/verdict",
-        &action_body(200, &"01".repeat(32)),
+        &action_body(255, &"01".repeat(32)),
     );
     assert_eq!(field(&antigo, "verdict"), "Abstain");
     assert_eq!(field(&antigo, "reason"), "stale_or_unknown_cert");

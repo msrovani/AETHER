@@ -17,6 +17,20 @@ pub const BACKEND_TIMEOUT_MS: u64 = 2000;
 /// stdout máximo por padrão (bytes).
 pub const BACKEND_MAX_STDOUT: usize = 64 * 1024;
 
+/// Ambiente minimo herdado por backends Python/ferramentas locais.
+pub const BACKEND_ENV_ALLOW: &[&str] = &[
+    "PATH",
+    "Path",
+    "SystemRoot",
+    "WINDIR",
+    "USERPROFILE",
+    "HOME",
+    "CARGO_HOME",
+    "RUSTUP_HOME",
+    "TMP",
+    "TEMP",
+];
+
 /// Sanitiza uma **referência** anexada (`doc.id`, `audio_ref`, `image_ref`,
 /// `sensor_id`, `anchor.id`, refs de prog...). Rejeita metacaracteres de shell,
 /// newline, NUL, `%`. Sem shell + isto = sem injeção. (W1.)
@@ -145,25 +159,34 @@ pub fn run_backend_full(spec: &BackendRun<'_>) -> Result<Vec<u8>, String> {
     spawn_and_wait(cmd, spec.stdin_data, spec.timeout_ms, spec.max_stdout)
 }
 
-/// Núcleo único: spawn + stdin + leitora de stdout com cap + timeout + kill.
+/// Núcleo único: spawn + stdin (thread própria, nunca bloqueia o deadline) +
+/// leitora de stdout com cap + timeout + kill + join em todos os ramos.
 fn spawn_and_wait(
     mut cmd: Command,
     stdin_data: Option<&str>,
     timeout_ms: u64,
     max_stdout: usize,
 ) -> Result<Vec<u8>, String> {
-    let child: Arc<Mutex<Child>> =
-        Arc::new(Mutex::new(cmd.spawn().map_err(|e| format!("spawn: {e}"))?));
-
-    // dado não confiável por pipe (não argv); fecha stdin (EOF)
-    if let Some(data) = stdin_data {
-        if let Ok(mut c) = child.lock() {
-            if let Some(mut si) = c.stdin.take() {
-                let _ = si.write_all(data.as_bytes());
+    let mut child = cmd.spawn().map_err(|e| {
+        crate::log::event("backend", &format!("spawn falhou: {e}"));
+        format!("spawn: {e}")
+    })?;
+    // Tira o pipe de stdin antes de qualquer thread: a escrita vai para uma
+    // thread própria porque um filho que não lê o pipe pode bloquear
+    // `write_all` para sempre (V-09).
+    let stdin_pipe = child.stdin.take();
+    let writer = if let Some(data) = stdin_data {
+        let data = data.as_bytes().to_vec();
+        Some(std::thread::spawn(move || {
+            if let Some(mut pipe) = stdin_pipe {
+                let _ = pipe.write_all(&data);
             }
-        }
-    }
+        }))
+    } else {
+        None
+    };
 
+    let child: Arc<Mutex<Child>> = Arc::new(Mutex::new(child));
     let timeout = std::time::Duration::from_millis(timeout_ms.max(1));
     let (tx, rx) = std::sync::mpsc::channel();
     let child2 = Arc::clone(&child);
@@ -171,6 +194,7 @@ fn spawn_and_wait(
         let res = (|| -> Result<(std::process::ExitStatus, Vec<u8>), String> {
             let mut out = Vec::new();
             let mut stdout = { child2.lock().map_err(|_| "lock")?.stdout.take() };
+            let mut overflow = false;
             if let Some(ref mut s) = stdout {
                 let mut buf = [0u8; 8192];
                 loop {
@@ -178,6 +202,11 @@ fn spawn_and_wait(
                         Ok(0) => break,
                         Ok(n) => {
                             if out.len() + n > max_stdout {
+                                overflow = true;
+                                crate::log::event(
+                                    "backend",
+                                    &format!("stdout excede {max_stdout} bytes; child killed"),
+                                );
                                 let _ = child2.lock().map_err(|_| "lock")?.kill();
                                 break;
                             }
@@ -192,14 +221,23 @@ fn spawn_and_wait(
                 .map_err(|_| "lock")?
                 .wait()
                 .map_err(|e| e.to_string())?;
+            if overflow {
+                return Err(format!("stdout excede {max_stdout} bytes"));
+            }
             Ok((status, out))
         })();
         let _ = tx.send(res);
     });
 
+    let join_writer = |w: Option<std::thread::JoinHandle<()>>| {
+        if let Some(w) = w {
+            let _ = w.join();
+        }
+    };
     match rx.recv_timeout(timeout) {
         Ok(Ok((status, out))) => {
             let _ = handle.join();
+            join_writer(writer);
             if !status.success() {
                 return Err(format!("status {status}"));
             }
@@ -210,16 +248,34 @@ fn spawn_and_wait(
         }
         Ok(Err(e)) => {
             let _ = handle.join();
+            if let Ok(mut c) = child.lock() {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            join_writer(writer);
             Err(e)
         }
         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            crate::log::event("backend", &format!("timeout {timeout_ms}ms; child killed"));
             if let Ok(mut c) = child.lock() {
                 let _ = c.kill();
             }
             let _ = handle.join();
+            if let Ok(mut c) = child.lock() {
+                let _ = c.wait();
+            }
+            join_writer(writer);
             Err("timeout".into())
         }
-        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err("disconnected".into()),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            if let Ok(mut c) = child.lock() {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            let _ = handle.join();
+            join_writer(writer);
+            Err("disconnected".into())
+        }
     }
 }
 

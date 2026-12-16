@@ -32,4 +32,20 @@ p50 pareado.
 
 - alocar em `step_into`;
 - `Vec`/`String`/I/O no caminho matemático do núcleo;
-- `unsafe` fora dos módulos declarados (6 exceções auditadas).
+- `unsafe` fora dos módulos declarados: os do `src/lib.rs` (`core/spsc_ring`,
+  `core/silicon_entropy`, `core/core_topology`, `core/gpu`, `core/sindy_jit`,
+  `transducer_host`) mais `platform/s0_mmap` (FFI de mmap) e
+  `platform/priority` (prioridade de thread), cada um com
+  `#![allow(unsafe_code)]` local e invariantes documentadas.
+
+## Seqlock e memória compartilhada (2026-12-16)
+
+O frame v2 publicado em memória compartilhada não copia bytes de forma não
+atômica: as palavras são `AtomicU64` alinhados, a sequência fica ímpar durante a
+publicação e par ao final (`Acquire`/`Release`), e o escritor é único por nome
+(segundo `create` é recusado). A lógica pura vive em `src/platform/seq_lock.rs`
+e roda sob Miri/ASan no CI agendado; fora do Windows `create`/`open` devolvem
+`Unsupported` explícito, nunca `Ok` silencioso. O arquivo `tmp + rename`
+continua para consumidores externos, e a API no Windows consome o frame
+compartilhado com fallback para o arquivo. A suíte
+`tests/properties_gate.rs` estressa o segmento real no Windows.
