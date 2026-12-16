@@ -193,6 +193,33 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.9.12] - 2026-12-16
+
+### Adicionado
+
+- **Segmentador aprendido de bytes** (`src/agent/byte_flow.rs`): classificador
+  logístico online (`LearnedSegmenter`) treinado por sinal auto-supervisionado
+  de capacidade (juntar custa mais que as metades), com corte pela fronteira
+  mais cedo acima de `0,5`. Gate `byte_flow_learned_gate` cobre cobertura,
+  janela, exatidão de decodificação e determinismo.
+- **Laço incorporado** (`src/agent/embodied.rs`): `ObservationModel`
+  (`y = H z + ruído` gaussiano determinístico) e `EmbodiedLoop`
+  (percepção → previsão → correção normalizada → plano → CBF → ação), com
+  `EmbodiedReport` de erro de tarefa e de estimativa. Gate
+  `embodied_latent_gate` **3/3**: percepção leva ao alvo dentro de `V ≤ Vmax`,
+  sem percepção a estimativa derruba (0,575 vs 0,027) e o laço é determinístico.
+
+### Medido / NO-GO
+
+- **ByteFlow real: NO-GO.** Varredura preservada de 48 cenários (2 pares de
+  seeds × 6 pares `(lr, épocas)` × 4 faixas): **0 vitórias** do aprendido sobre
+  o corte fixo. O codec de átomos independentes por `(byte, posição)` não tem
+  estatística entre bytes; fronteiras linguísticas são invisíveis por
+  construção. O ByteFlow de verdade exige embeddings de byte aprendidos.
+- **D incorporado: GO na semente.** O domínio é um integrador amortecido com
+  atuador discrepante, não um simulador/robô; a interface (observação → filtro
+  → plano → CBF) é a mesma que um domínio real consumiria.
+
 ## [0.9.11] - 2026-12-16
 
 ### Adicionado
