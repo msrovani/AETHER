@@ -43,6 +43,9 @@ use std::time::{Duration, Instant};
 mod decision_port;
 pub use decision_port::{AetherDecisionPort, DIGEST_RECIPE, ENGINE_ID};
 
+/// Assinatura Ed25519 do recibo v2 (opt-in `crypto`).
+pub mod receipt;
+
 use aether_decision::{Answer, DecisionMeta, DecisionPort, DecisionRequest, DecisionResponse};
 use ndarray::{Array2, Array3};
 
@@ -2882,6 +2885,10 @@ fn receipt_v2(
         receipt_unix_ts(),
         receipt_nonce(),
     );
+    // X2 (UB-08): assinatura in-process quando a feature `crypto` está ligada.
+    if let Some(signature) = receipt::sign(key_path.trim(), canonical.as_bytes()) {
+        return Some((canonical, signature));
+    }
     // O texto canônico NUNCA vai para `/proc/<pid>/cmdline`: apenas o
     // caminho de um arquivo 0700/0600 é passado ao openssl. (Tentativa de
     // stdin documentada: o WSL desta máquina recusa `/proc/self/fd/0`.)

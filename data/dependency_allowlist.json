@@ -31,7 +31,7 @@
     "cranelift-frontend",
     "cranelift-native"
   ],
-  "crypto": [],
+  "crypto": ["ed25519-dalek"],
   "embed": [],
   "mmap": [],
   "sandbox": []

@@ -125,12 +125,15 @@ decision-pyo3 = ["aether_decision/pyo3"]
 
 # Allowlist de dependencias (docs/DEPENDENCY_POLICY.md). Vazias ate a primeira
 # crate aprovada: ligar uma crate exige revisao de cadeia de suprimentos + HITL.
-crypto = []
+crypto = ["dep:ed25519-dalek"]
 embed = []
 mmap = []
 sandbox = []
 
 [dependencies]
+# X2 (UB-08): assinatura Ed25519 in-process. Opt-in pela feature `crypto`;
+# sem ela o default continua sem dependencia criptografica.
+ed25519-dalek = { version = "2", optional = true, features = ["pkcs8"] }
 # A4 (T-CLIP) — só sob `--features clip`; o core padrão não toca o clipboard.
 arboard = { version = "3.7", optional = true, default-features = false }
 # F1: unica face do vega no Rust. Sem a feature pyo3 o port default e StubPort

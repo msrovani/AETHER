@@ -29,11 +29,16 @@ NATIVE_DIM = 1024
 # A era declarada no AETHER é 768 (MRL): trunca e renormaliza.
 DEFAULT_DIM = 768
 MAX_LEN = 512
+# `cls` (BGE-M3) ou `last` (Qwen3-Embedding).
+POOLING = os.environ.get("AETHER_EMBED_POOLING", "last").lower()
 
 
 def load():
     tokenizer = AutoTokenizer.from_pretrained(
-        MODEL_PATH, padding_side="left", local_files_only=True
+        MODEL_PATH,
+        # last-token exige padding à esquerda; CLS exige à direita.
+        padding_side="left" if POOLING == "last" else "right",
+        local_files_only=True,
     )
     model = AutoModel.from_pretrained(MODEL_PATH, local_files_only=True)
     model.eval()
@@ -50,8 +55,9 @@ def embed(tokenizer, model, texts: list[str], dim: int = DEFAULT_DIM) -> torch.T
     )
     with torch.no_grad():
         out = model(**batch)
-    # Qwen3-Embedding: last-token pooling + normalizacao L2.
-    last = out.last_hidden_state[:, -1]
+    # Pooling: `last` (Qwen3-Embedding) ou `cls` (BGE-M3), + normalizacao L2.
+    hidden = out.last_hidden_state
+    last = hidden[:, -1] if POOLING == "last" else hidden[:, 0]
     vec = torch.nn.functional.normalize(last, p=2, dim=-1)
     if 0 < dim < vec.shape[1]:
         # MRL: truncar e renormalizar.

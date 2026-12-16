@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from embed_server import DEFAULT_DIM, NATIVE_DIM, embed, load  # noqa: E402
+from embed_server import DEFAULT_DIM, MODEL_PATH, NATIVE_DIM, embed, load  # noqa: E402
 
 
 def main() -> int:
@@ -77,7 +77,7 @@ def main() -> int:
         json.dumps(
             {
                 "ok": True,
-                "model": "Qwen/Qwen3-Embedding-0.6B",
+                "model": str(MODEL_PATH),
                 "era": "candidate",
                 "authority_cap": 120,
                 "native_dim": NATIVE_DIM,
