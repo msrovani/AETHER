@@ -4,7 +4,7 @@ resolver = "2"
 
 [package]
 name = "aether_engine"
-version = "0.9.3"
+version = "0.9.4"
 edition = "2021"
 rust-version = "1.78"
 description = "AETHER — motor de computação pós-token baseado em física contínua (Ising contínuo, interferência espectral, Kuramoto UDP)"
@@ -207,6 +207,12 @@ required-features = ["m1"]
 name = "sgdb_roundtrip"
 path = "examples/sgdb_roundtrip.rs"
 required-features = ["sgdb"]
+
+# JEPA: sonda via `/embed`; mede e não promove (sonda != gate).
+[[example]]
+name = "jepa_probe"
+path = "examples/jepa_probe.rs"
+required-features = ["jepa_donor"]
 
 # F1: re-probe n=30 do gate (Eixo D) + baseline congelado com hash.
 [[example]]

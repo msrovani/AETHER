@@ -17,7 +17,8 @@
 use super::embed::{EmbedEra, EmbedPort, EmbedVector};
 use super::language::{GoalSchema, LanguageCaps, LanguageError, LanguagePort, ParserPort, Style};
 use super::policy::PolicyMemory;
-use super::tool::{Claim, Goal, Risk};
+use super::tool::{Goal, Risk};
+use super::Claim;
 use crate::core::knowledge_bridge_f1::{DraftRecord, ScopeId};
 use crate::core::knowledge_fusion::{FusionLedger, Gist};
 use crate::core::s0_snapshot::{Divergence, S0Snapshot};
@@ -608,6 +609,249 @@ fn center_rows(m: &mut [Vec<f64>]) {
     }
 }
 
+fn mean_of(rows: &[Vec<f32>]) -> Vec<f64> {
+    let dim = rows.first().map_or(0, Vec::len);
+    let mut mean = vec![0.0f64; dim];
+    if rows.is_empty() {
+        return mean;
+    }
+    for row in rows {
+        for (j, x) in row.iter().enumerate() {
+            mean[j] += f64::from(*x);
+        }
+    }
+    for m in &mut mean {
+        *m /= rows.len() as f64;
+    }
+    mean
+}
+
+fn centered64(rows: &[Vec<f32>], mean: &[f64]) -> Vec<Vec<f64>> {
+    rows.iter()
+        .map(|row| {
+            row.iter()
+                .zip(mean.iter())
+                .map(|(x, m)| f64::from(*x) - m)
+                .collect()
+        })
+        .collect()
+}
+
+fn covariance(centered: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let n = centered.len();
+    let dim = centered.first().map_or(0, Vec::len);
+    let mut cov = vec![vec![0.0f64; dim]; dim];
+    if n == 0 {
+        return cov;
+    }
+    for row in centered {
+        for i in 0..dim {
+            for j in i..dim {
+                cov[i][j] += row[i] * row[j];
+            }
+        }
+    }
+    for i in 0..dim {
+        for j in i..dim {
+            let value = cov[i][j] / n as f64;
+            cov[i][j] = value;
+            cov[j][i] = value;
+        }
+    }
+    cov
+}
+
+fn cross_covariance(a: &[Vec<f64>], b: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let n = a.len();
+    let ra = a.first().map_or(0, Vec::len);
+    let rb = b.first().map_or(0, Vec::len);
+    let mut cov = vec![vec![0.0f64; rb]; ra];
+    if n == 0 {
+        return cov;
+    }
+    for row in 0..n {
+        for i in 0..ra {
+            for j in 0..rb {
+                cov[i][j] += a[row][i] * b[row][j];
+            }
+        }
+    }
+    for row in cov.iter_mut() {
+        for value in row.iter_mut() {
+            *value /= n as f64;
+        }
+    }
+    cov
+}
+
+fn matmul(a: &[Vec<f64>], b: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let rows = a.len();
+    let inner = a.first().map_or(0, Vec::len);
+    let cols = b.first().map_or(0, Vec::len);
+    let mut out = vec![vec![0.0f64; cols]; rows];
+    for i in 0..rows {
+        for k in 0..inner {
+            let aik = a[i][k];
+            if aik == 0.0 {
+                continue;
+            }
+            for j in 0..cols {
+                out[i][j] += aik * b[k][j];
+            }
+        }
+    }
+    out
+}
+
+fn transpose(a: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let rows = a.len();
+    let cols = a.first().map_or(0, Vec::len);
+    let mut out = vec![vec![0.0f64; rows]; cols];
+    for (i, row) in a.iter().enumerate() {
+        for (j, value) in row.iter().enumerate() {
+            out[j][i] = *value;
+        }
+    }
+    out
+}
+
+/// Whitening a partir da covariância: `W` (`r×d`) e autovalores mantidos.
+fn whiten(cov: &[Vec<f64>]) -> (Vec<Vec<f64>>, Vec<f64>) {
+    let (vals, vecs) = jacobi_eigen(cov.to_vec());
+    let max = vals.first().copied().unwrap_or(0.0).max(0.0);
+    let eps = (max * 1e-9).max(1e-12);
+    let keep: Vec<(usize, f64)> = vals
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, v)| *v > eps)
+        .collect();
+    let mut w = vec![vec![0.0f64; cov.len()]; keep.len()];
+    for (out, (idx, value)) in keep.iter().enumerate() {
+        let inv = value.sqrt().recip();
+        for j in 0..cov.len() {
+            w[out][j] = vecs[j][*idx] * inv;
+        }
+    }
+    (w, keep.iter().map(|(_, v)| *v).collect())
+}
+
+/// JEPA espectral **sem gradiente**: solução de forma fechada (CCA) para o
+/// caso linear whitened, coerente com a Proposição 1 do artigo.
+///
+/// O AETHER proíbe backprop no núcleo; este learner resolve o problema por
+/// estatística de segunda ordem (whitening + decomposição espectral), não por
+/// descida de gradiente. É laboratório (`T2`), não hot path.
+#[derive(Clone, Debug)]
+pub struct SpectralJepa {
+    mean_x: Vec<f64>,
+    mean_y: Vec<f64>,
+    proj_x: Vec<Vec<f64>>,
+    proj_y: Vec<Vec<f64>>,
+    correlations: Vec<f64>,
+}
+
+impl SpectralJepa {
+    /// Ajusta `k` direções canônicas entre duas vistas pareadas.
+    pub fn fit(x: &[Vec<f32>], y: &[Vec<f32>], k: usize) -> Result<Self, String> {
+        if x.len() != y.len() || x.len() < 2 {
+            return Err("vistas precisam do mesmo n >= 2".into());
+        }
+        let dx = x.first().map_or(0, Vec::len);
+        let dy = y.first().map_or(0, Vec::len);
+        if dx == 0 || dy == 0 || x.iter().any(|r| r.len() != dx) || y.iter().any(|r| r.len() != dy)
+        {
+            return Err("linhas com dimensões inconsistentes".into());
+        }
+        let mean_x = mean_of(x);
+        let mean_y = mean_of(y);
+        let cx = centered64(x, &mean_x);
+        let cy = centered64(y, &mean_y);
+        let cov_x = covariance(&cx);
+        let cov_y = covariance(&cy);
+        let cross = cross_covariance(&cx, &cy);
+        let (wx, _) = whiten(&cov_x);
+        let (wy, _) = whiten(&cov_y);
+        if wx.is_empty() || wy.is_empty() {
+            return Err("variância zero em uma das vistas".into());
+        }
+        let m = matmul(&matmul(&wx, &cross), &transpose(&wy));
+        let mtm = matmul(&transpose(&m), &m);
+        let (svals, v) = jacobi_eigen(mtm);
+        let k = k.min(wx.len()).min(wy.len()).min(x.len() - 1);
+        if k == 0 {
+            return Err("k efetivo = 0".into());
+        }
+        let rx = m.len();
+        let ry = m.first().map_or(0, Vec::len);
+        let mut u = vec![vec![0.0f64; k]; rx];
+        for c in 0..k {
+            let sigma = svals[c].max(0.0).sqrt();
+            if sigma > 1e-12 {
+                for i in 0..rx {
+                    u[i][c] = (0..ry).map(|j| m[i][j] * v[j][c]).sum::<f64>() / sigma;
+                }
+            } else {
+                for (i, row) in u.iter_mut().enumerate() {
+                    row[c] = if i == c { 1.0 } else { 0.0 };
+                }
+            }
+        }
+        let mut vk = vec![vec![0.0f64; ry]; k];
+        for c in 0..k {
+            for j in 0..ry {
+                vk[c][j] = v[j][c];
+            }
+        }
+        let proj_x = matmul(&transpose(&u), &wx);
+        let proj_y = matmul(&vk, &wy);
+        Ok(Self {
+            mean_x,
+            mean_y,
+            proj_x,
+            proj_y,
+            correlations: (0..k).map(|c| svals[c].max(0.0).sqrt()).collect(),
+        })
+    }
+
+    /// Dimensão latente efetiva.
+    pub fn dim(&self) -> usize {
+        self.proj_x.len()
+    }
+
+    /// Correlações canônicas (decrescentes).
+    pub fn correlations(&self) -> &[f64] {
+        &self.correlations
+    }
+
+    /// Codifica a vista `x` no espaço latente.
+    pub fn encode_x(&self, row: &[f32]) -> Result<Vec<f32>, String> {
+        encode_projection(row, &self.mean_x, &self.proj_x)
+    }
+
+    /// Codifica a vista `y` no espaço latente.
+    pub fn encode_y(&self, row: &[f32]) -> Result<Vec<f32>, String> {
+        encode_projection(row, &self.mean_y, &self.proj_y)
+    }
+}
+
+fn encode_projection(row: &[f32], mean: &[f64], proj: &[Vec<f64>]) -> Result<Vec<f32>, String> {
+    if row.len() != mean.len() {
+        return Err(format!("dim {} != {}", row.len(), mean.len()));
+    }
+    Ok(proj
+        .iter()
+        .map(|weights| {
+            weights
+                .iter()
+                .zip(row.iter())
+                .zip(mean.iter())
+                .map(|((w, x), m)| w * (f64::from(*x) - m))
+                .sum::<f64>() as f32
+        })
+        .collect())
+}
+
 fn orthonormalize(u: &mut [Vec<f64>]) {
     let k = u.len();
     for c in 0..k {
@@ -1093,5 +1337,151 @@ mod tests {
         assert_eq!(ranked.len(), 2);
         assert_eq!(ranked[0].0, "pequeno");
         assert_eq!(ranked[1].0, "grande");
+    }
+
+    fn snapshot(tick: u64, cert: [u8; 32]) -> S0Snapshot {
+        S0Snapshot {
+            tick,
+            r_order: 0.5,
+            free_energy: 0.1,
+            self_field_err: 0.0,
+            contradictions: 0,
+            flow_regime: 0,
+            niche_role: 0,
+            flags: 0,
+            cert_digest: cert,
+        }
+    }
+
+    fn record(key: u128, scope: ScopeId, byte: u8) -> DraftRecord {
+        use crate::core::knowledge_bridge_f1::{Certificate, Layer};
+        DraftRecord {
+            key,
+            layer: Layer::L4Semantic,
+            certificate: Certificate {
+                energy: -1.0,
+                gap: 0.1,
+                violations: 0,
+            },
+            authority: 120,
+            scope,
+            tick: 0,
+            wall_ms: 1,
+            payload: vec![byte; 8],
+        }
+    }
+
+    #[test]
+    fn concept_port_aceita_conhecido_e_abstem_oov() {
+        let mut port = ConceptPort::new(&["capital", "sat"], 0.99).expect("concept");
+        assert_eq!(port.concepts(), 2);
+        // O stub é hash, não semântico: só o texto idêntico ao protótipo é 1.0.
+        let (best, similarity) = port.best_concept("capital").expect("best");
+        assert_eq!(best, "capital");
+        assert!((similarity - 1.0).abs() < 1e-6);
+        assert!(matches!(
+            port.parse("zzzz qqqq", &GoalSchema::agent_default()),
+            Err(LanguageError::Oov)
+        ));
+        assert_eq!(port.caps().risk, Risk::Low);
+        assert!(ConceptPort::new(&[], 0.5).is_err());
+        assert!(ConceptPort::new(&["x"], 2.0).is_err());
+    }
+
+    #[test]
+    fn v7_gate_recusa_crop_e_aceita_rotacao() {
+        let manifest = SceneManifest {
+            observations: vec![
+                obs("s1", "c1"),
+                obs("s1", "c2"),
+                obs("s2", "c3"),
+                obs("s2", "c4"),
+            ],
+        };
+        let a = vec![vec![1.0, 0.0], vec![0.0, 1.0]];
+        let b = vec![vec![0.0, 1.0], vec![-1.0, 0.0]];
+        let report = evaluate_v7(&manifest, &a, &b, &V7Gate::default()).expect("v7");
+        assert!(report.passed, "{report:?}");
+        assert_eq!(report.view.positive_pairs, 2);
+        let bad = SceneManifest {
+            observations: vec![obs("s1", "c1"), obs("s1", "c1")],
+        };
+        assert!(evaluate_v7(&bad, &a, &b, &V7Gate::default()).is_err());
+    }
+
+    #[test]
+    fn conflito_de_doador_e_tipado_sem_lww() {
+        let scope = ScopeId::new(1, 0, 1);
+        let other = ScopeId::new(2, 0, 1);
+        let active = era(4);
+        let prev = snapshot(10, [1u8; 32]);
+        let next = snapshot(11, [2u8; 32]);
+        assert_eq!(
+            classify_donor_conflict(scope, scope, &active, &active, &prev, &next),
+            None
+        );
+        assert!(matches!(
+            classify_donor_conflict(scope, other, &active, &active, &prev, &next),
+            Some(DonorConflict::ScopeMismatch { .. })
+        ));
+        let other_era = era(8);
+        assert!(matches!(
+            classify_donor_conflict(scope, scope, &active, &other_era, &prev, &next),
+            Some(DonorConflict::EraMismatch { .. })
+        ));
+        let same_tick = snapshot(11, [3u8; 32]);
+        assert_eq!(
+            classify_donor_conflict(scope, scope, &active, &active, &next, &same_tick),
+            Some(DonorConflict::Snapshot(Divergence::SameTickDifferentDigest))
+        );
+        let older = snapshot(9, [0u8; 32]);
+        assert_eq!(
+            classify_donor_conflict(scope, scope, &active, &active, &prev, &older),
+            Some(DonorConflict::Snapshot(Divergence::OlderTick))
+        );
+    }
+
+    #[test]
+    fn donor_fusion_supersede_com_gist() {
+        let scope = ScopeId::new(1, 0, 1);
+        let mut fusion = DonorFusion::new();
+        fusion.stage(record(7, scope, 1));
+        assert_eq!(fusion.commit(), 1);
+        fusion.stage(record(7, scope, 2));
+        assert_eq!(fusion.commit(), 0);
+        assert_eq!(fusion.superseded(), 1);
+        assert_eq!(fusion.gists().len(), 1);
+    }
+
+    #[test]
+    fn spectral_jepa_alinha_vistas_sem_gradiente() {
+        let x = vec![
+            vec![1.0, 0.0, 0.5],
+            vec![0.0, 1.0, -0.5],
+            vec![0.5, 0.5, 1.0],
+            vec![-1.0, 0.2, 0.3],
+            vec![0.2, -1.0, 0.7],
+            vec![0.9, 0.9, -0.9],
+            vec![-0.4, -0.4, 0.2],
+            vec![0.3, -0.7, -0.1],
+        ];
+        let a = [[1.0f32, 0.5, 0.0], [0.0, 1.0, 0.3], [0.2, 0.0, 1.0]];
+        let y: Vec<Vec<f32>> = x
+            .iter()
+            .map(|row| {
+                (0..3)
+                    .map(|i| (0..3).map(|j| row[j] * a[j][i]).sum())
+                    .collect()
+            })
+            .collect();
+        let jepa = SpectralJepa::fit(&x, &y, 2).expect("fit");
+        assert_eq!(jepa.dim(), 2);
+        assert!(jepa.correlations().iter().all(|c| *c > 0.0));
+        let ex: Vec<Vec<f32>> = x.iter().map(|r| jepa.encode_x(r).expect("ex")).collect();
+        let ey: Vec<Vec<f32>> = y.iter().map(|r| jepa.encode_y(r).expect("ey")).collect();
+        let residual = procrustes_residual(&ex, &ey).expect("residual");
+        assert!(residual < 0.05, "residual={residual}");
+        assert!(SpectralJepa::fit(&x[..2], &y[..1], 1).is_err());
+        assert!(jepa.encode_x(&[1.0, 2.0]).is_err());
     }
 }

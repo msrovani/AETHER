@@ -177,6 +177,36 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   fixa no mesmo orçamento; **verificador**: 8 candidatos = 4 certificados + 4
   refutados, 0 unknown, **0 unsound**, 51 nós de DPLL.
 
+## [0.9.4] - 2026-12-15
+
+### Adicionado
+
+- **Trilha JEPA na borda** (`jepa_donor`, off por default; `src/agent/jepa.rs`):
+  `SemanticDonor` com era/dim do `EmbedPort`, `HashDonor` stub e `HostDonor`
+  (vetor do host; texto nunca é tokenizado no núcleo), teto de autoridade `120`.
+- **Good views / V7** (`SceneManifest`, `V7Gate`, `evaluate_v7`): manifesto por
+  cena, split sem vazamento, rejeição de pares da mesma captura e de cena
+  ambígua.
+- **JEPA espectral sem gradiente** (`SpectralJepa`): solução fechada por CCA
+  (whitening + Jacobi), sem backpropagation; alinhamento medido por Procrustes.
+- **Divergência tipada de doadores** (`DonorConflict`, `DonorFusion`): escopo →
+  era → `S0Snapshot::reconcile`; fusão no `FusionLedger` com supersede/gist,
+  sem LWW.
+- **`ConceptPort`** (`LanguagePort`): OOV abstém; geração continua template.
+- **Métrica de aquisição no placar do agente** (`AcquisitionMetrics` no T0):
+  cobertura útil, estimador de `Pass@K`, compressão, progresso e tarefas por
+  sonda; exibida na linha T-EVAL do dashboard, com ACQ como regressão.
+- **`examples/jepa_probe.rs`**: sonda HTTP `/embed` com manifesto JSONL,
+  Recall@K, separação good/bad e Procrustes; `--selftest` offline; não promove.
+
+### Notas
+
+- Gates: `agent::jepa` 19/19, `jepa_donor_gate` 6/6, `agent::scorecard` 2/2,
+  `jepa_probe --selftest` ok, `cargo check` default e dashboard ok.
+- Sonda com modelo real segue **NO-GO**: cache HF incompleto para o runtime e
+  rede offline. Sem artefato não há número novo.
+- `1.0.0` continua reservada a release com sanção HITL; esta linha é `0.9.x`.
+
 ## [0.9.3] - 2026-12-14
 
 ### Adicionado

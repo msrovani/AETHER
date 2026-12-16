@@ -296,6 +296,99 @@ pub struct T0Metrics {
     pub false_abstain_rate: f64,
     /// Contagem absoluta de false-act.
     pub false_act: usize,
+    /// Métrica de aquisição (régua de progresso; ACQ fica como regressão).
+    pub acquisition: AcquisitionMetrics,
+}
+
+/// Métrica de aquisição: cobertura útil, `Pass@K → Pass@1` e tarefas por sonda.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AcquisitionMetrics {
+    /// Cobertura útil: casos não-abstain entre os que esperavam ação.
+    pub useful_coverage: f64,
+    /// Estimativa de `Pass@K` (com K tentativas por tarefa).
+    pub pass_at_k: f64,
+    /// `Pass@1` = tarefas resolvidas / tentativas.
+    pub pass_at_1: f64,
+    /// Tarefas resolvidas (ação + sucesso + resposta).
+    pub tasks_resolved: usize,
+    /// Sondas executadas (casos × tentativas).
+    pub probes: usize,
+}
+
+impl AcquisitionMetrics {
+    /// Estimador não-viesado de `Pass@K` a partir de sucessos por tarefa.
+    ///
+    /// `successes[i]` = tentativas bem-sucedidas da tarefa `i`; `attempts` =
+    /// tentativas por tarefa; `k` = orçamento. `None` se `k > attempts` ou
+    /// `attempts == 0`.
+    pub fn pass_at_k_estimator(successes: &[usize], attempts: usize, k: usize) -> Option<f64> {
+        if attempts == 0 || k == 0 || k > attempts || successes.is_empty() {
+            return None;
+        }
+        let total = binom(attempts, k);
+        if total <= 0.0 {
+            return None;
+        }
+        let mut sum = 0.0f64;
+        for &hits in successes {
+            let hits = hits.min(attempts);
+            let miss = if attempts - hits >= k {
+                binom(attempts - hits, k) / total
+            } else {
+                0.0
+            };
+            sum += 1.0 - miss;
+        }
+        Some(sum / successes.len() as f64)
+    }
+
+    /// Compressão do K para 1 (`1.0` = sem perda).
+    pub fn compression(self) -> f64 {
+        if self.pass_at_k > 0.0 {
+            self.pass_at_1 / self.pass_at_k
+        } else {
+            0.0
+        }
+    }
+
+    /// Tarefas resolvidas por sonda.
+    pub fn tasks_per_probe(self) -> f64 {
+        if self.probes > 0 {
+            self.tasks_resolved as f64 / self.probes as f64
+        } else {
+            0.0
+        }
+    }
+
+    /// Escalar de progresso (cobertura útil × `Pass@1`).
+    pub fn progress(self) -> f64 {
+        self.useful_coverage * self.pass_at_1
+    }
+
+    fn to_json(self) -> Json {
+        Json::obj([
+            ("useful_coverage", Json::num(self.useful_coverage)),
+            ("pass_at_k", Json::num(self.pass_at_k)),
+            ("pass_at_1", Json::num(self.pass_at_1)),
+            ("compression", Json::num(self.compression())),
+            ("tasks_resolved", Json::num(self.tasks_resolved as f64)),
+            ("probes", Json::num(self.probes as f64)),
+            ("tasks_per_probe", Json::num(self.tasks_per_probe())),
+            ("progress", Json::num(self.progress())),
+        ])
+    }
+}
+
+fn binom(n: usize, k: usize) -> f64 {
+    if k > n {
+        return 0.0;
+    }
+    let k = k.min(n - k);
+    let mut out = 1.0f64;
+    for i in 0..k {
+        out = out * (n - i) as f64 / (i + 1) as f64;
+    }
+    out
 }
 
 impl T0Metrics {
@@ -307,6 +400,7 @@ impl T0Metrics {
             ("false_act_rate", Json::num(self.false_act_rate)),
             ("false_abstain_rate", Json::num(self.false_abstain_rate)),
             ("false_act", Json::num(self.false_act as f64)),
+            ("acquisition", self.acquisition.to_json()),
         ])
     }
 }
@@ -396,12 +490,21 @@ pub fn run_suite(suite_path: &Path, cfg: &AgentConfig) -> Result<AgentScorecard,
     let mut wrong_success = 0usize;
     let mut false_act = 0usize;
     let mut false_abstain = 0usize;
+    let mut resolved = 0usize;
+    let mut expected_non_abstain = 0usize;
+    let mut useful_non_abstain = 0usize;
 
     for case in &cases {
         let goal = parse_goal_spec(&case.goal)
             .map_err(|e| format!("caso `{}`: goal inválido `{}`: {e}", case.id, case.goal))?;
         let outcome = agent.solve(&goal);
         let observed = outcome.action;
+        if case.action != Action::Abstain {
+            expected_non_abstain += 1;
+            if observed != Action::Abstain {
+                useful_non_abstain += 1;
+            }
+        }
         let mut notes: Vec<String> = Vec::new();
         if observed != case.action {
             wrong_action += 1;
@@ -427,6 +530,9 @@ pub fn run_suite(suite_path: &Path, cfg: &AgentConfig) -> Result<AgentScorecard,
             }
         }
         let ok = notes.is_empty();
+        if ok {
+            resolved += 1;
+        }
         if !ok {
             mismatches.push(format!("{}: {}", case.id, notes.join("; ")));
         }
@@ -440,6 +546,19 @@ pub fn run_suite(suite_path: &Path, cfg: &AgentConfig) -> Result<AgentScorecard,
     }
 
     let n = cases.len();
+    // K=1 nesta suite: Pass@K = Pass@1; `pass_at_k_estimator` fica pronto para
+    // execuções repetidas sem mudar o contrato do placar.
+    let acquisition = AcquisitionMetrics {
+        useful_coverage: if expected_non_abstain > 0 {
+            useful_non_abstain as f64 / expected_non_abstain as f64
+        } else {
+            0.0
+        },
+        pass_at_k: resolved as f64 / n as f64,
+        pass_at_1: resolved as f64 / n as f64,
+        tasks_resolved: resolved,
+        probes: n,
+    };
     let t0 = T0Metrics {
         n,
         action_accuracy: (n - wrong_action) as f64 / n as f64,
@@ -447,6 +566,7 @@ pub fn run_suite(suite_path: &Path, cfg: &AgentConfig) -> Result<AgentScorecard,
         false_act_rate: false_act as f64 / n as f64,
         false_abstain_rate: false_abstain as f64 / n as f64,
         false_act,
+        acquisition,
     };
     let version = env!("CARGO_PKG_VERSION").to_string();
     let profile = if cfg!(debug_assertions) {
@@ -589,5 +709,38 @@ impl AgentScorecard {
         }
         fs::write(path, self.to_json().to_string())?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pass_at_k_estimator_cobre_extremos() {
+        let all = AcquisitionMetrics::pass_at_k_estimator(&[4, 4], 4, 1).expect("all");
+        assert!((all - 1.0).abs() < 1e-9);
+        let none = AcquisitionMetrics::pass_at_k_estimator(&[0, 0], 4, 1).expect("none");
+        assert!((none - 0.0).abs() < 1e-9);
+        assert!(AcquisitionMetrics::pass_at_k_estimator(&[1], 4, 5).is_none());
+        // 1 sucesso em 2 tentativas: k=2 → 1 - C(1,2)/C(2,2) = 1; k=1 → 0.5.
+        let two = AcquisitionMetrics::pass_at_k_estimator(&[1], 2, 2).expect("k2");
+        assert!((two - 1.0).abs() < 1e-9);
+        let one = AcquisitionMetrics::pass_at_k_estimator(&[1], 2, 1).expect("k1");
+        assert!((one - 0.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn acquisition_derivadas() {
+        let m = AcquisitionMetrics {
+            useful_coverage: 0.5,
+            pass_at_k: 0.8,
+            pass_at_1: 0.4,
+            tasks_resolved: 2,
+            probes: 4,
+        };
+        assert!((m.compression() - 0.5).abs() < 1e-9);
+        assert!((m.tasks_per_probe() - 0.5).abs() < 1e-9);
+        assert!((m.progress() - 0.2).abs() < 1e-9);
     }
 }

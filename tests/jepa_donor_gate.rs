@@ -8,9 +8,9 @@
 
 use aether_engine::agent::embed::{EmbedEra, EmbedPort};
 use aether_engine::agent::jepa::{
-    jepa_donor_policy, procrustes_residual, rank_donors, DonorInput, DonorScore, HashDonor,
-    HostDonor, Observation, SceneManifest, SemanticDonor, JEPA_DONOR_AUTH_CAP, JEPA_POLICY_KEY,
-    JEPA_POLICY_VALUE,
+    evaluate_v7, jepa_donor_policy, procrustes_residual, rank_donors, DonorInput, DonorScore,
+    HashDonor, HostDonor, Observation, SceneManifest, SemanticDonor, SpectralJepa, V7Gate,
+    JEPA_DONOR_AUTH_CAP, JEPA_POLICY_KEY, JEPA_POLICY_VALUE,
 };
 
 fn era(dim: usize) -> EmbedEra {
@@ -129,4 +129,62 @@ fn donor_ranking_prefers_samples_per_alignment() {
     assert_eq!(ranked.len(), 2);
     assert_eq!(ranked[0].0, "pequeno");
     assert_eq!(ranked[1].0, "grande");
+}
+
+#[test]
+fn v7_gate_aligns_no_gradient_spectral_jepa() {
+    let manifest = SceneManifest {
+        observations: vec![
+            Observation {
+                scene_id: "s1".into(),
+                capture_id: "c1".into(),
+                modality: "text".into(),
+            },
+            Observation {
+                scene_id: "s1".into(),
+                capture_id: "c2".into(),
+                modality: "text".into(),
+            },
+            Observation {
+                scene_id: "s2".into(),
+                capture_id: "c3".into(),
+                modality: "text".into(),
+            },
+            Observation {
+                scene_id: "s2".into(),
+                capture_id: "c4".into(),
+                modality: "text".into(),
+            },
+        ],
+    };
+    let x = vec![
+        vec![1.0f32, 0.0, 0.5],
+        vec![0.0, 1.0, -0.5],
+        vec![0.5, 0.5, 1.0],
+        vec![-1.0, 0.2, 0.3],
+    ];
+    let a = [[1.0f32, 0.2, 0.0], [0.0, 1.0, 0.3], [0.3, 0.0, 1.0]];
+    let y: Vec<Vec<f32>> = x
+        .iter()
+        .map(|row| {
+            (0..3)
+                .map(|i| (0..3).map(|j| row[j] * a[j][i]).sum())
+                .collect()
+        })
+        .collect();
+    let model = SpectralJepa::fit(&x, &y, 2).expect("fit sem gradiente");
+    let pairs = [
+        (
+            model.encode_x(&x[0]).expect("x0"),
+            model.encode_y(&y[1]).expect("y1"),
+        ),
+        (
+            model.encode_x(&x[2]).expect("x2"),
+            model.encode_y(&y[3]).expect("y3"),
+        ),
+    ];
+    let left: Vec<Vec<f32>> = pairs.iter().map(|p| p.0.clone()).collect();
+    let right: Vec<Vec<f32>> = pairs.iter().map(|p| p.1.clone()).collect();
+    let report = evaluate_v7(&manifest, &left, &right, &V7Gate::default()).expect("v7");
+    assert!(report.passed, "{report:?}");
 }

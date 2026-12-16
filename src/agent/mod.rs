@@ -189,8 +189,8 @@ pub use law_pruning::{
     discover_invariants, discover_permutation, invariant_verified_on, measure_curriculum,
     measure_curriculum_yoked, measure_family, measure_invariants, measure_transfer,
     measure_transfer_with_support, search_nodes, variable_signatures, CurriculumCurve,
-    CurriculumReport, InvariantReport, LawLibrary, LawStat,
-    PruneReport, TransferReport, LAW_NODE_CAP, LAW_SUPPORT_MIN,
+    CurriculumReport, InvariantReport, LawLibrary, LawStat, PruneReport, TransferReport,
+    LAW_NODE_CAP, LAW_SUPPORT_MIN,
 };
 pub use learner::{EpisodeRecord, Learner};
 pub use linucb::{goal_features, linucb_enabled, ContextualTools, LinUcb, LINUCB_DIM};
@@ -215,8 +215,8 @@ pub use risk_policy::{
     RISK_MATRIX,
 };
 pub use scorecard::{
-    default_scorecard_path, load_suite, parse_goal_spec, run_suite, AgentScorecard, SuiteCase,
-    T0Metrics, TierLine, SCORECARD_SCHEMA,
+    default_scorecard_path, load_suite, parse_goal_spec, run_suite, AcquisitionMetrics,
+    AgentScorecard, SuiteCase, T0Metrics, TierLine, SCORECARD_SCHEMA,
 };
 pub use self_model::SelfModel;
 pub use speech::{SttPort, SttResult, TtsPort, TtsResult};

@@ -171,6 +171,8 @@ Prioridades: **P0** = documentação/gate; **P1** = doador; **P2** = V7; **P3** 
 - J2.4 Detector de "bad view" (crop, máscara da mesma captura) que rejeita o par.
 - J2.5 Split por cena, não por observação (evitar vazamento).
 - J2.6 Relatório de ambiguidade de agrupamento.
+- J2.7 Learner espectral **sem gradiente** (`SpectralJepa`: whitening + CCA) como alternativa de V7 que respeita o invariante de não-backprop.
+- J2.8 Gate mede resíduo de Procrustes entre as duas vistas e exige split sem vazamento.
 
 **Testes de execução:**
 - Manifesto inválido → erro tipado, sem treino.
@@ -445,22 +447,30 @@ Ordem recomendada: F0 → F1 → F3 → F2 → F4 → F5 (F3 antes de F2 porque 
 
 ---
 
-## 12. ESTADO DE IMPLEMENTAÇÃO (2026-12-14)
+## 12. ESTADO DE IMPLEMENTAÇÃO (2026-12-14, segundo incremento)
 
-Primeiro incremento implementado sem dependência nova, atrás da feature
-`jepa_donor` (off por default):
+Implementado sem dependência nova, atrás da feature `jepa_donor` (off por
+default), mais a métrica de aquisição no placar do agente:
 
 | Item | Estado | Evidência |
 |---|---|---|
 | J1 doador | `SemanticDonor`, `HashDonor` (stub), `HostDonor` (EmbedPort), teto `120` | `src/agent/jepa.rs`; `tests/jepa_donor_gate.rs` |
-| J2 good views | `SceneManifest::validate`, `positives`, `split_by_scene` | idem |
-| J3 rotação | `procrustes_residual` (Procrustes ortogonal) | idem |
-| J5 priorização | `DonorScore::samples_per_alignment`, `rank_donors` | idem |
-| J6 memória/política | `jepa_donor_policy` (120; 255 só com HITL) + plano em `docs/` | idem |
-| J4 conceito | pendente | — |
-| Sonda real | pendente de artefato JEPA; harness pode rodar com `/embed` existente | `docs/F4_EMBED_EVAL.md` |
+| J2 good views | `SceneManifest::validate`, `positives`, `split_by_scene`; `V7Gate`/`evaluate_v7`; `SpectralJepa` (CCA fechada, **sem gradiente**) | idem |
+| J3 rotação | `procrustes_residual` (Procrustes ortogonal); `DonorConflict`/`classify_donor_conflict`; `DonorFusion` sobre `FusionLedger` | idem |
+| J4 conceito | `ConceptPort` (`LanguagePort`; OOV abstém; geração template) | idem |
+| J5 priorização | `DonorScore::samples_per_alignment`, `rank_donors`; `AcquisitionMetrics` no T0 do scorecard (`pass_at_k_estimator`, compressão, progresso) | idem; `src/agent/scorecard.rs` |
+| J6 memória/política | `jepa_donor_policy` (`120`; `255` só HITL); memória `md/L3/mcp/1797259411505003` (auth `120`) | idem |
+| Sonda real | `examples/jepa_probe.rs` fala `/embed` via HTTP, aceita manifesto JSONL, mede Recall@K/Procrustes e **não promove**; `--selftest` roda offline | `examples/jepa_probe.rs` |
+| Dashboard ACQ | ACQ permanece como regressão; a linha T-EVAL agora exibe a aquisição (`progress`, `pass@1`, `pass@k`, resolvidas/sondas) | `src/dashboard/ai_view.rs`; `src/bin/aether_dashboard.rs` |
+| Treino V7 | protocolo e gate prontos; treino de world model continua pesquisa | `docs/VISAO_AETHER.md` |
 
-Gates executados: `cargo test --features jepa_donor --lib agent::jepa`
-(14/14), `cargo test --features jepa_donor --test jepa_donor_gate` (5/5) e
-`cargo check` com as features default. A linha continua `0.9.x`; `1.0.0` só
-com sanção HITL.
+Gates executados:
+
+- `cargo test --features jepa_donor --lib agent::jepa` → **19/19**
+- `cargo test --features jepa_donor --test jepa_donor_gate` → **6/6**
+- `cargo test --lib agent::scorecard` → **2/2**
+- `cargo run --features jepa_donor --example jepa_probe -- --selftest` → ok
+- `cargo check` com as features default → ok
+- `cargo check --features dashboard` → ok
+
+A linha continua `0.9.x`; `1.0.0` só com sanção HITL.

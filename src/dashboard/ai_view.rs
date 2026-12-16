@@ -223,6 +223,16 @@ pub struct AgentScorecardView {
     pub action_accuracy: f64,
     /// false-act no T0.
     pub false_act: u64,
+    /// Cobertura útil da métrica de aquisição.
+    pub useful_coverage: f64,
+    /// `Pass@K` estimado.
+    pub pass_at_k: f64,
+    /// `Pass@1`.
+    pub pass_at_1: f64,
+    /// Tarefas resolvidas.
+    pub tasks_resolved: u64,
+    /// Sondas executadas.
+    pub probes: u64,
     /// Gate verde?
     pub ok: bool,
     /// Tiers declarados N/A nesta execução.
@@ -259,6 +269,22 @@ struct RawAgentT0 {
     action_accuracy: f64,
     #[serde(default)]
     false_act: u64,
+    #[serde(default)]
+    acquisition: Option<RawAcquisition>,
+}
+
+#[derive(Deserialize, Default)]
+struct RawAcquisition {
+    #[serde(default)]
+    useful_coverage: f64,
+    #[serde(default)]
+    pass_at_k: f64,
+    #[serde(default)]
+    pass_at_1: f64,
+    #[serde(default)]
+    tasks_resolved: u64,
+    #[serde(default)]
+    probes: u64,
 }
 
 /// Caminho do placar T-EVAL.
@@ -290,6 +316,11 @@ pub fn load_agent_scorecard() -> AgentScorecardView {
     let mut tiers_na = Vec::new();
     let mut t0_action_accuracy = 0.0;
     let mut false_act = 0;
+    let mut useful_coverage = 0.0;
+    let mut pass_at_k = 0.0;
+    let mut pass_at_1 = 0.0;
+    let mut tasks_resolved = 0;
+    let mut probes = 0;
     for tier in &raw.tiers {
         if !tier.ready {
             tiers_na.push(tier.tier.clone());
@@ -297,6 +328,13 @@ pub fn load_agent_scorecard() -> AgentScorecardView {
         if let Some(m) = &tier.metrics {
             t0_action_accuracy = m.action_accuracy;
             false_act = m.false_act;
+            if let Some(a) = &m.acquisition {
+                useful_coverage = a.useful_coverage;
+                pass_at_k = a.pass_at_k;
+                pass_at_1 = a.pass_at_1;
+                tasks_resolved = a.tasks_resolved;
+                probes = a.probes;
+            }
         }
     }
     AgentScorecardView {
@@ -307,6 +345,11 @@ pub fn load_agent_scorecard() -> AgentScorecardView {
         cases: raw.cases,
         action_accuracy: t0_action_accuracy,
         false_act,
+        useful_coverage,
+        pass_at_k,
+        pass_at_1,
+        tasks_resolved,
+        probes,
         ok: raw.ok,
         tiers_na,
     }
@@ -321,11 +364,16 @@ pub fn agent_scorecard_line(v: &AgentScorecardView) -> String {
         );
     }
     format!(
-        "T-EVAL ok={} n={} action_accuracy={:.3} false_act={} run_id={} sha256={}…",
+        "T-EVAL ok={} n={} action_accuracy={:.3} false_act={} acq progress={:.3} pass@1={:.3} pass@k={:.3} resolved={}/{} run_id={} sha256={}…",
         v.ok,
         v.cases,
         v.action_accuracy,
         v.false_act,
+        v.useful_coverage * v.pass_at_1,
+        v.pass_at_1,
+        v.pass_at_k,
+        v.tasks_resolved,
+        v.probes,
         v.run_id,
         &v.dataset_sha256[..v.dataset_sha256.len().min(12)]
     )
