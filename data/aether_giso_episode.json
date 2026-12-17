@@ -1,0 +1,14 @@
+{
+  "schema":"aether.giso_episode_gate/1",
+  "instance":"data/external/satlib/uf20-01.cnf",
+  "n":20,
+  "clauses":91,
+  "backbone":{"var":4,"value":0},
+  "transplant_authority":120,
+  "distance":0.008000,
+  "tau":0.250,
+  "node_cap":200000,
+  "without_formula":"abstain",
+  "with_episode":"transplant",
+  "with_unimplied":"abstain"
+}

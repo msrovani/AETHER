@@ -69,6 +69,27 @@ def reward(p: np.ndarray, correct: np.ndarray, thr: float) -> float:
     return float(np.sum(np.where(answer, np.where(correct, 1.0, -1.0), 0.0)))
 
 
+# Custos de erro declarados ANTES da corrida (plano QUASI-QI 2026-12-16, N4).
+LAMBDAS = [0.0, 0.25, 0.5, 1.0, 2.0, 4.0]
+
+
+def utility(p: np.ndarray, correct: np.ndarray, thr: float, lam: float) -> tuple[float, float]:
+    """(utilidade média, cobertura) de responder acima do limiar."""
+    answer = p >= thr
+    hits = float(np.sum(answer & (correct > 0.5)))
+    wrong = float(np.sum(answer & (correct < 0.5)))
+    return (hits - lam * wrong) / len(p), float(answer.mean())
+
+
+def aurc(p: np.ndarray, correct: np.ndarray) -> float:
+    """Área sob a curva risco–cobertura (menor é melhor)."""
+    order = np.argsort(-p)
+    c = correct[order] > 0.5
+    hits = np.cumsum(c)
+    k = np.arange(1, len(c) + 1)
+    return float(np.mean(1.0 - hits / k))
+
+
 def beta_fit(p: np.ndarray, y: np.ndarray, steps: int = 4000, lr: float = 0.2) -> np.ndarray:
     x = np.stack(
         [np.log(np.clip(p, 1e-6, 1)), -np.log(np.clip(1 - p, 1e-6, 1)), np.ones_like(p)],
@@ -114,6 +135,11 @@ def main() -> int:
     ap.add_argument("--set", default="data/embed_eval_set_v2.jsonl")
     ap.add_argument("--protocol-sha", default="")
     ap.add_argument("--out", default="data/aether_e3_external_v2.json")
+    ap.add_argument(
+        "--selective-out",
+        default="",
+        help="se dado, grava a curva risco-cobertura com os lambdas declarados",
+    )
     args = ap.parse_args()
 
     set_path = ROOT / args.set
@@ -180,6 +206,42 @@ def main() -> int:
     oracle = float(yte.sum())
     sel = models[selected]
     verdict = "GO" if (sel["test_ece"] <= ECE_MAX and sel["regret"] < oracle - fixed) else "NO-GO"
+
+    # N4: curva seletiva do calibrador escolhido (θ e λ escolhidos no TREINO).
+    if args.selective_out:
+        ptr_c, pte_c, _ = cand[selected]
+        thr_grid = np.linspace(0.0, 1.0, 101)
+        rows = []
+        for lam in LAMBDAS:
+            thr = max(thr_grid, key=lambda t: utility(ptr_c, ytr, t, lam)[0])
+            u_tr, cov_tr = utility(ptr_c, ytr, thr, lam)
+            u_te, cov_te = utility(pte_c, yte, thr, lam)
+            rows.append(
+                {
+                    "lambda": lam,
+                    "threshold": round(float(thr), 3),
+                    "train_utility": round(u_tr, 4),
+                    "train_coverage": round(cov_tr, 4),
+                    "test_utility": round(u_te, 4),
+                    "test_coverage": round(cov_te, 4),
+                }
+            )
+        sel_doc = {
+            "schema": "aether.e3_selective/1",
+            "dataset_sha256": dataset_sha,
+            "protocol_sha256": args.protocol_sha,
+            "calibrator": selected,
+            "lambdas_declared": LAMBDAS,
+            "test_aurc": round(aurc(pte_c, yte), 6),
+            "test_aurc_oracle": round(aurc(yte.astype(float), yte), 6),
+            "rows": rows,
+        }
+        sel_out = ROOT / args.selective_out
+        sel_out.parent.mkdir(parents=True, exist_ok=True)
+        sel_out.write_text(
+            json.dumps(sel_doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        print(json.dumps(sel_doc, indent=2, ensure_ascii=False))
 
     doc = {
         "schema": "aether.e3_external/2",

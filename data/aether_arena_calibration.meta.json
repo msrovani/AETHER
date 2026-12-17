@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_arena_calibration.json",
+  "sha256": "24248517359d0e51b8833a62692579ac3f082911851ca36467ac00ce2fc9b128",
+  "source": "target/arena_calibration.json",
+  "date": "2026-12-17",
+  "host": "ROCKY",
+  "head": "6241a8f",
+  "authority": 120,
+  "note": "N5: gate ECE<=0,10 na suite de 600 tarefas; ECE 0,0056"
+}

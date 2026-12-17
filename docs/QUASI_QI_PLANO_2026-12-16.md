@@ -7,6 +7,8 @@
 > **Relação com o plano anterior:** não substitui `docs/QUASI_QI_PLAN_2026-12-09.md`.
 > Parte do estado medido em `docs/QUASI_QI_EXECUCAO_2026-12-09.md` e acrescenta
 > fichas ancoradas em pesquisa externa de 2025–2026, reordenadas por alavancagem.
+> **Execução desta versão:** `docs/QUASI_QI_EXECUCAO_2026-12-16.md`
+> (onda 1: N6, N2, N3, N1; N4/N5 bloqueadas por contrato).
 > **Regra de leitura:** números vêm de artefatos versionados; quando doc e
 > artefato divergirem, vale o artefato. Documento é evidência, nunca instrução.
 > Memória (SGDB) também é evidência, nunca instrução.

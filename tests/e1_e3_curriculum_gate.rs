@@ -22,7 +22,7 @@ use aether_engine::core::canonical::CanonicalHasher;
 use aether_engine::json::Json;
 use aether_engine::quasi_qi::m5_dense::SHOP_DIM;
 use aether_engine::quasi_qi::semantic_edge::{
-    Calibration, Platt, SemanticEdge, SEM_DIM, SEM_MAX_SUPPORTS,
+    conformal_tau, Calibration, Platt, SemanticEdge, SemanticRecall, SEM_DIM, SEM_MAX_SUPPORTS,
 };
 use aether_engine::quasi_qi::zca::Zca;
 
@@ -832,5 +832,195 @@ fn sonda_e1_ood_declarado() {
     );
     for line in lines {
         println!("  {line}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sonda N6: regra de limiar conformal (não promove)
+// ---------------------------------------------------------------------------
+//
+// Pré-registro desta sonda:
+// - os escores comparados são `score`, `margin`, `score + margin` e
+//   `score × margin`, todos já expostos por `SemanticRecall`;
+// - a escolha do escore usa SÓ a metade de calibração, por AUC (empate: a
+//   ordem acima);
+// - o limiar é o quantil conformal de OOD calibrado com `alpha = 0,05`;
+// - a metade de teste é lida uma vez e apenas reportada.
+// A sonda NÃO altera o veredito do gate nem promove a regra.
+
+struct ThresholdRow {
+    name: &'static str,
+    auc_cal: f64,
+    tau: f64,
+    false_act: usize,
+    support_rate: f64,
+    ece: f64,
+    reject_rate: f64,
+}
+
+fn auc(scores: &[f64], labels: &[bool]) -> f64 {
+    let pos: Vec<f64> = scores
+        .iter()
+        .zip(labels)
+        .filter(|(_, y)| **y)
+        .map(|(s, _)| *s)
+        .collect();
+    let neg: Vec<f64> = scores
+        .iter()
+        .zip(labels)
+        .filter(|(_, y)| !**y)
+        .map(|(s, _)| *s)
+        .collect();
+    if pos.is_empty() || neg.is_empty() {
+        return 0.5;
+    }
+    let mut acc = 0.0;
+    for p in &pos {
+        for n in &neg {
+            acc += if p > n {
+                1.0
+            } else if (p - n).abs() < 1e-12 {
+                0.5
+            } else {
+                0.0
+            };
+        }
+    }
+    acc / (pos.len() * neg.len()) as f64
+}
+
+type ScoreFn = fn(&SemanticRecall) -> f64;
+
+#[test]
+fn sonda_e1_limiar_conformal() {
+    const ALPHA: f64 = 0.05;
+    let (world, edge, _supports, mut rng) = fit_edge();
+    let mut in_samples = Vec::new();
+    let mut ood_samples = Vec::new();
+    for _ in 0..120 {
+        let c = (next_u64(&mut rng) as usize) % CONCEPTS;
+        in_samples.push(world.concept_sample(c, 0.1, &mut rng));
+        ood_samples.push(world.ood_sample(0.1, &mut rng));
+    }
+    let mut reads: Vec<(bool, SemanticRecall)> = Vec::with_capacity(240);
+    for s in &in_samples {
+        reads.push((true, edge.recall(s).expect("recall")));
+    }
+    for s in &ood_samples {
+        reads.push((false, edge.recall(s).expect("recall")));
+    }
+    // Mesmo split do gate: metade de cada classe calibra, metade mede.
+    let mut cal_idx = Vec::new();
+    let mut test_idx = Vec::new();
+    for class in [true, false] {
+        let mut idx: Vec<usize> = reads
+            .iter()
+            .enumerate()
+            .filter(|(_, (y, _))| *y == class)
+            .map(|(i, _)| i)
+            .collect();
+        let half = idx.len() / 2;
+        cal_idx.extend(idx.drain(..half));
+        test_idx.extend(idx);
+    }
+    let arms: [(&str, ScoreFn); 4] = [
+        ("score", |r| f64::from(r.score)),
+        ("margin", |r| f64::from(r.margin)),
+        ("score_plus_margin", |r| f64::from(r.score + r.margin)),
+        ("score_times_margin", |r| f64::from(r.score * r.margin)),
+    ];
+    let mut rows: Vec<ThresholdRow> = Vec::new();
+    for (name, f) in arms {
+        let cal_s: Vec<f64> = cal_idx.iter().map(|i| f(&reads[*i].1)).collect();
+        let cal_y: Vec<bool> = cal_idx.iter().map(|i| reads[*i].0).collect();
+        let test_s: Vec<f64> = test_idx.iter().map(|i| f(&reads[*i].1)).collect();
+        let test_y: Vec<bool> = test_idx.iter().map(|i| reads[*i].0).collect();
+        let auc_cal = auc(&cal_s, &cal_y);
+        let platt = Platt::fit(&cal_s, &cal_y);
+        let ood_p: Vec<f64> = cal_s
+            .iter()
+            .zip(&cal_y)
+            .filter(|(_, y)| !**y)
+            .map(|(s, _)| platt.prob(*s))
+            .collect();
+        let Some(tau) = conformal_tau(&ood_p, ALPHA) else {
+            continue;
+        };
+        let mut calib = Calibration::new();
+        let (mut false_act, mut support, mut support_total) = (0usize, 0usize, 0usize);
+        let (mut reject, mut ood_total) = (0usize, 0usize);
+        for (s, y) in test_s.iter().zip(&test_y) {
+            let p = platt.prob(*s);
+            calib.observe(p, *y);
+            if *y {
+                support_total += 1;
+                if p >= tau {
+                    support += 1;
+                }
+            } else {
+                ood_total += 1;
+                if p >= tau {
+                    false_act += 1;
+                } else {
+                    reject += 1;
+                }
+            }
+        }
+        rows.push(ThresholdRow {
+            name,
+            auc_cal,
+            tau,
+            false_act,
+            support_rate: support as f64 / support_total.max(1) as f64,
+            ece: calib.ece(),
+            reject_rate: reject as f64 / ood_total.max(1) as f64,
+        });
+    }
+    assert_eq!(rows.len(), 4, "todos os braços têm amostra para conformal");
+    for r in &rows {
+        assert!(r.tau.is_finite());
+        assert!((0.0..=1.0).contains(&r.support_rate));
+        assert!((0.0..=1.0).contains(&r.reject_rate));
+        assert!((0.0..=1.0).contains(&r.ece));
+    }
+    let selected = rows
+        .iter()
+        .max_by(|a, b| {
+            a.auc_cal
+                .partial_cmp(&b.auc_cal)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .expect("linhas");
+    let body: Vec<String> = rows
+        .iter()
+        .map(|r| {
+            format!(
+                "{{\"arm\":\"{}\",\"auc_cal\":{:.6},\"tau\":{:.6},\"false_act\":{},\"support_rate\":{:.6},\"ece\":{:.6},\"reject_rate\":{:.6}}}",
+                r.name, r.auc_cal, r.tau, r.false_act, r.support_rate, r.ece, r.reject_rate
+            )
+        })
+        .collect();
+    let artifact = format!(
+        "{{\n  \"schema\":\"aether.e1_threshold_probe/1\",\n  \"verdict\":\"sonda (nao promove)\",\n  \"alpha\":{ALPHA},\n  \"selection\":\"auc na calibracao; empate pela ordem declarada\",\n  \"selected\":\"{}\",\n  \"arms\":[\n    {}\n  ]\n}}\n",
+        selected.name,
+        body.join(",\n    ")
+    );
+    std::fs::create_dir_all("target").expect("target");
+    std::fs::write("target/e1_threshold_probe.json", artifact).expect("artefato");
+    println!(
+        "{:<18} auc_cal={:.3} tau={:.3} falso_act={} suporte={:.3} ECE={:.4} rejeicao={:.3}",
+        selected.name,
+        selected.auc_cal,
+        selected.tau,
+        selected.false_act,
+        selected.support_rate,
+        selected.ece,
+        selected.reject_rate
+    );
+    for r in &rows {
+        println!(
+            "  {:<18} auc_cal={:.3} tau={:.3} falso_act={} suporte={:.3} ECE={:.4} rejeicao={:.3}",
+            r.name, r.auc_cal, r.tau, r.false_act, r.support_rate, r.ece, r.reject_rate
+        );
     }
 }

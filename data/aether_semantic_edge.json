@@ -1,0 +1,23 @@
+{
+  "run_id":"18f1e94b399a87d8",
+  "seed":"0xE12026",
+  "sem_dim":1024,
+  "ece":0.204465,
+  "brier":0.060680,
+  "ood_reject_rate":0.966667,
+  "false_act":2,
+  "support_rate":0.983333,
+  "raw_ece":0.065549,
+  "raw_reject_rate":1.000000,
+  "candidates_q1":42.500,
+  "candidates_q5":5.800,
+  "control_q1":42.500,
+  "control_q5":42.500,
+  "reduction_pct":86.353,
+  "tasks_solved":50,
+  "unsound":0,
+  "law_updates":50,
+  "law_contradictions":0,
+  "latency_us":{"p50":14.400,"p99":29.100},
+  "verdict":"NO-GO"
+}

@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_e1_threshold_probe.json",
+  "sha256": "becf8afb7db9e254fb66d49a1f688f3428b6c83dd9c6f528f52597adb02eef48",
+  "source": "target/e1_threshold_probe.json",
+  "date": "2026-12-17",
+  "host": "ROCKY",
+  "head": "6241a8f",
+  "authority": 120,
+  "note": "sonda N6 de limiar conformal; nao promove"
+}

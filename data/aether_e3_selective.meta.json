@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_e3_selective.json",
+  "sha256": "0087df3fd23883ecee587efec2037df39c7b8248617fb14a47c8758036d0b8b9",
+  "source": "target/e3_selective.json",
+  "date": "2026-12-17",
+  "host": "ROCKY",
+  "head": "6241a8f",
+  "authority": 120,
+  "note": "N4: curva seletiva do E3 externo; lambdas declarados antes; AURC 0,0841 vs oraculo 0,0330"
+}

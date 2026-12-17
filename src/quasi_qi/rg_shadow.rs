@@ -12,10 +12,9 @@ use std::time::Instant;
 
 use crate::core::active_inference::LyapunovCbf;
 use crate::core::iso_transfer::MacroSignature;
-use crate::core::law_acceptance::LawCandidate;
 use crate::core::renormalization::RenormalizationHierarchy;
 use crate::error::Result;
-use crate::quasi_qi::giso::{decide_with, GisoAbstain, GisoDecision};
+use crate::quasi_qi::giso::{decide_episode, GisoAbstain, GisoDecision, TransferEpisode};
 
 /// Canais micro do RG no organismo.
 pub const RG_MICRO: usize = 64;
@@ -273,11 +272,11 @@ pub const GISO_SOURCE_BANK: usize = 4;
 
 /// Consome leituras do RG e aplica o caller G-ISO (I2.4).
 ///
-/// Um banco de até [`GISO_SOURCE_BANK`] domínios de origem verificados é
-/// mantido; cada leitura usa a fonte **mais próxima**. A verificação por
-/// instância é a própria ordem macro do destino: se ela cai, o G-ISO **abstém**
-/// em vez de transplantar. O domínio só entra no banco **depois** de decidir,
-/// então a fonte nunca casa consigo mesma.
+/// Um banco de até [`GISO_SOURCE_BANK`] domínios observados é mantido para
+/// medir distância e diversidade — **não** é prova nem autorização. O veredito
+/// só existe com um [`TransferEpisode`] que carregue a CNF de destino: a lei é
+/// checada nela (`F ∧ ¬lei` UNSAT), nunca pela ordem macro que já autorizou o
+/// gate. Sem episódio, o monitor **abstém**.
 #[derive(Clone, Debug, Default)]
 pub struct RgGisoMonitor {
     sources: Vec<(MacroSignature, f32)>,
@@ -318,39 +317,44 @@ impl RgGisoMonitor {
         self.sources.len()
     }
 
-    fn nearest(&self, target: &MacroSignature) -> Option<(MacroSignature, f32)> {
+    fn nearest(&self, target: &MacroSignature) -> Option<(MacroSignature, f32, f32)> {
         self.sources
             .iter()
             .map(|&(s, order)| (s, order, s.distance(target)))
             .min_by(|a, b| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal))
-            .map(|(s, order, _)| (s, order))
     }
 
-    /// Processa uma leitura do RG.
+    /// Processa uma leitura do RG **sem fórmula de destino**: abstém.
+    ///
+    /// Contrato do I2.4: a verificação não pode ser a mesma ordem macro que
+    /// autorizou o gate. Sem prova independente na instância, não há `Act`.
     pub fn observe(&mut self, obs: &RgObservation) -> GisoDecision {
-        let target = MacroSignature::from_parts(obs.signature, obs.macro_order, obs.alignment.abs());
-        let Some((source, source_order)) = self.nearest(&target) else {
-            if obs.macro_order >= RG_ORDER_MIN {
-                self.sources.push((target, obs.macro_order));
-            }
-            let d = GisoDecision::Abstain {
-                reason: GisoAbstain::DomainTooFar,
-                distance: 1.0,
-            };
-            self.last = Some(d);
-            return d;
+        self.observe_episode(obs, None, 0)
+    }
+
+    /// Processa uma leitura do RG com um episódio opcional de destino.
+    ///
+    /// Com episódio, a lei é verificada na CNF de destino (`F ∧ ¬lei` UNSAT)
+    /// por [`decide_episode`]: autoridade 120, 128 só com duas cadeias
+    /// independentes, nunca 255. Sem episódio, abstém: a ordem macro não é
+    /// prova.
+    pub fn observe_episode(
+        &mut self,
+        obs: &RgObservation,
+        episode: Option<&TransferEpisode>,
+        node_cap: usize,
+    ) -> GisoDecision {
+        let target =
+            MacroSignature::from_parts(obs.signature, obs.macro_order, obs.alignment.abs());
+        let d = match episode {
+            Some(ep) => decide_episode(ep, &[], node_cap),
+            None => GisoDecision::Abstain {
+                reason: GisoAbstain::InstanceVerification,
+                distance: self.nearest(&target).map_or(1.0, |(_, _, d)| d),
+            },
         };
-        let law = LawCandidate {
-            held_out_err: f64::from((1.0 - source_order).max(0.0)),
-            active_terms: 4,
-            samples: 16,
-            residual: 0.25,
-        };
-        let terms = [(0u8, 1.0), (1, 1.0), (2, 1.0), (3, 1.0)];
-        let verified = obs.macro_order >= RG_ORDER_MIN;
-        let d = decide_with(&source, &target, &law, &terms, &[], |_| verified);
-        // Aprende o domínio verificado só depois de decidir (nunca casa consigo).
-        if verified
+        // Domínio observado: serve só para distância/diversidade, não autoriza.
+        if obs.macro_order >= RG_ORDER_MIN
             && self.sources.len() < GISO_SOURCE_BANK
             && !self.sources.iter().any(|(s, _)| *s == target)
         {
@@ -514,26 +518,57 @@ mod tests {
     }
 
     #[test]
-    fn giso_so_liga_com_fonte_coerente_e_conta() {
+    fn giso_sem_formula_abstem_e_conta() {
         let mut m = RgGisoMonitor::new();
         let mut s = RgShadow::new(1).expect("sombra");
-        let o0 = s.observe(1, &incoherent(RG_MICRO)).expect("obs");
-        let d0 = m.observe(&o0);
-        assert!(matches!(
-            d0,
-            GisoDecision::Abstain {
-                reason: GisoAbstain::DomainTooFar,
-                ..
-            }
-        ));
-        assert_eq!(m.transplanted(), 0);
-        for f in 2..=6 {
+        for f in 1..=6 {
             let o = s.observe(f, &uniform(RG_MICRO)).expect("obs");
             let d = m.observe(&o);
-            assert!(d.authority() <= 128);
+            assert!(!d.transplanted(), "sem CNF de destino não transplanta");
+            assert_eq!(d.authority(), 0);
         }
-        assert_eq!(m.transplanted(), 4);
-        assert_eq!(m.abstained(), 0);
+        assert_eq!(m.transplanted(), 0);
+        assert_eq!(m.abstained(), 6);
+        assert_eq!(m.instance_rejected(), 6);
+        // O banco de domínios observados continua limitado e sem autoridade.
+        assert!(m.sources() >= 1);
+    }
+
+    #[test]
+    fn giso_com_episodio_transplanta_em_120() {
+        use crate::core::logic_pipeline::Clause3;
+
+        let law = crate::core::law_acceptance::LawCandidate {
+            held_out_err: 0.01,
+            active_terms: 2,
+            samples: 128,
+            residual: 0.02,
+        };
+        let ep = TransferEpisode {
+            source: MacroSignature::from_parts([1, 0, 0, 0], 0.98, 0.0),
+            target: MacroSignature::from_parts([1, 0, 0, 0], 0.98, 0.0),
+            law,
+            terms: vec![(0, 1.0), (1, 1.0)],
+            rhs: 1,
+            // x0 ∧ ¬x1 implica x0 + x1 = 1.
+            target_clauses: vec![Clause3::new2(0, 1, 0, 1), Clause3::new2(1, -1, 1, -1)],
+            n: 2,
+        };
+        let mut m = RgGisoMonitor::new();
+        let d = m.observe_episode(&obs_with(1, 0.98), Some(&ep), 20_000);
+        assert_eq!(d.authority(), 120);
+        assert_eq!(m.transplanted(), 1);
+
+        // Invariante não implicada pela CNF: abstém, nunca transplanta.
+        let bad = TransferEpisode {
+            rhs: 1,
+            // x0 ∧ x1: o único modelo viola x0 + x1 = 1.
+            target_clauses: vec![Clause3::new2(0, 1, 0, 1), Clause3::new2(1, 1, 1, 1)],
+            ..ep
+        };
+        let d = m.observe_episode(&obs_with(1, 0.98), Some(&bad), 20_000);
+        assert!(!d.transplanted());
+        assert_eq!(m.instance_rejected(), 1);
     }
 
     #[test]
@@ -567,22 +602,18 @@ mod tests {
     }
 
     #[test]
-    fn verificacao_do_monitor_usa_a_ordem_do_destino() {
-        // Expõe a circularidade: a mesma assinatura passa em distância=0, mas
-        // a verificação falha porque a ordem macro do destino caiu.
+    fn sem_formula_abstem_mesmo_com_ordem_alta() {
+        // O contrato novo: ordem macro não é prova de instância.
         let mut m = RgGisoMonitor::new();
-        let _ = m.observe(&obs_with(1, 0.98));
-        let low = RgObservation {
-            macro_order: 0.50,
-            ..obs_with(1, 0.50)
-        };
+        let d = m.observe(&obs_with(1, 0.98));
         assert!(matches!(
-            m.observe(&low),
+            d,
             GisoDecision::Abstain {
                 reason: GisoAbstain::InstanceVerification,
                 ..
             }
         ));
+        assert_eq!(d.authority(), 0);
     }
 
     #[test]

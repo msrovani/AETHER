@@ -1,0 +1,13 @@
+{
+  "schema":"aether.e1_threshold_probe/1",
+  "verdict":"sonda (nao promove)",
+  "alpha":0.05,
+  "selection":"auc na calibracao; empate pela ordem declarada",
+  "selected":"score",
+  "arms":[
+    {"arm":"score","auc_cal":0.999167,"tau":0.121517,"false_act":56,"support_rate":1.000000,"ece":0.204465,"reject_rate":0.066667},
+    {"arm":"margin","auc_cal":0.960278,"tau":0.288066,"false_act":57,"support_rate":0.983333,"ece":0.262414,"reject_rate":0.050000},
+    {"arm":"score_plus_margin","auc_cal":0.997500,"tau":0.056365,"false_act":54,"support_rate":1.000000,"ece":0.109576,"reject_rate":0.100000},
+    {"arm":"score_times_margin","auc_cal":0.982500,"tau":0.448297,"false_act":58,"support_rate":1.000000,"ece":0.412242,"reject_rate":0.033333}
+  ]
+}

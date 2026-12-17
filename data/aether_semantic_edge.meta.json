@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_semantic_edge.json",
+  "sha256": "3410819dd39d575687bf607d00b66561b47155aec93c38698c48dc1e6278f93d",
+  "source": "target/e1_e3_curriculum_gate.json",
+  "date": "2026-12-17",
+  "host": "ROCKY",
+  "head": "6241a8f",
+  "authority": 120,
+  "note": "gate E1-E3 da borda semantica; NO-GO medido (false_act=2)"
+}

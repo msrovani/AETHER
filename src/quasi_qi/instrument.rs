@@ -142,6 +142,103 @@ pub fn select_by_uncertainty(candidates: &[(f64, f64)], lambda: f64) -> Option<u
         .map(|(i, _)| i)
 }
 
+/// Ponto da curva risco–cobertura.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RiskCoveragePoint {
+    /// Fração de tarefas respondidas em `(0, 1]`.
+    pub coverage: f64,
+    /// Taxa de erro entre as respondidas em `[0, 1]`.
+    pub risk: f64,
+}
+
+/// Utilidade de uma política seletiva para um custo de erro declarado.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UtilityPoint {
+    /// Custo por resposta errada (`λ`).
+    pub wrong_cost: f64,
+    /// Melhor utilidade média por tarefa (responder paga; abster vale 0).
+    pub utility: f64,
+    /// Cobertura no ótimo.
+    pub coverage: f64,
+}
+
+/// Relatório seletivo: risco–cobertura e utilidade com abstenção valendo zero.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SelectiveReport {
+    /// Curva por número de respostas, da maior confiança para a menor.
+    pub curve: Vec<RiskCoveragePoint>,
+    /// Área sob a curva risco–cobertura (menor é melhor).
+    pub aurc: f64,
+    /// Utilidade ótima para cada custo declarado.
+    pub utilities: Vec<UtilityPoint>,
+}
+
+/// Mede a curva risco–cobertura de um seletor.
+///
+/// `confidence[i]` ordena as tarefas e `correct[i]` diz se a resposta foi
+/// certa. Responder as `k` primeiras vale `(acertos − λ · erros) / n`;
+/// abster as demais vale `0`. Empate fica com a menor cobertura (mais
+/// conservador). Devolve `None` para entrada vazia ou tamanhos diferentes.
+pub fn selective_report(
+    confidence: &[f64],
+    correct: &[bool],
+    wrong_costs: &[f64],
+) -> Option<SelectiveReport> {
+    let n = confidence.len();
+    if n == 0 || correct.len() != n {
+        return None;
+    }
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| {
+        confidence[b]
+            .partial_cmp(&confidence[a])
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.cmp(&b))
+    });
+    let mut curve = Vec::with_capacity(n);
+    let mut hits = 0usize;
+    for (k, &i) in order.iter().enumerate() {
+        if correct[i] {
+            hits += 1;
+        }
+        let answered = k + 1;
+        curve.push(RiskCoveragePoint {
+            coverage: answered as f64 / n as f64,
+            risk: 1.0 - hits as f64 / answered as f64,
+        });
+    }
+    let aurc = curve.iter().map(|p| p.risk).sum::<f64>() / n as f64;
+    let utilities = wrong_costs
+        .iter()
+        .map(|&lambda| {
+            let mut best = UtilityPoint {
+                wrong_cost: lambda,
+                utility: 0.0,
+                coverage: 0.0,
+            };
+            let (mut h, mut w) = (0usize, 0usize);
+            for (k, &i) in order.iter().enumerate() {
+                if correct[i] {
+                    h += 1;
+                } else {
+                    w += 1;
+                }
+                let u = (h as f64 - lambda * w as f64) / n as f64;
+                if u > best.utility {
+                    best.utility = u;
+                    best.coverage = (k + 1) as f64 / n as f64;
+                }
+            }
+            best
+        })
+        .collect();
+    Some(SelectiveReport {
+        curve,
+        aurc,
+        utilities,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,6 +334,38 @@ mod tests {
     fn empate_e_deterministico_pelo_menor_indice() {
         let c = [(0.5, 0.0), (0.5, 0.0)];
         assert_eq!(select_by_uncertainty(&c, 1.0), Some(0));
+    }
+
+    #[test]
+    fn seletor_perfeito_tem_aurc_menor_que_invertido() {
+        let conf = [0.9, 0.8, 0.2, 0.1];
+        let ok = [true, true, false, false];
+        let good = selective_report(&conf, &ok, &[]).expect("relatorio");
+        let bad = selective_report(&[0.1, 0.2, 0.8, 0.9], &ok, &[]).expect("relatorio");
+        assert!(good.aurc < bad.aurc);
+        assert!((good.curve[0].coverage - 0.25).abs() < 1e-12);
+    }
+
+    #[test]
+    fn custo_alto_de_erro_prefere_abster() {
+        let r = selective_report(&[0.9, 0.2], &[false, true], &[2.0]).expect("relatorio");
+        let u = r.utilities[0];
+        assert_eq!(u.utility, 0.0);
+        assert_eq!(u.coverage, 0.0);
+    }
+
+    #[test]
+    fn custo_zero_prefere_responder_tudo() {
+        let r = selective_report(&[0.4, 0.9], &[true, false], &[0.0]).expect("relatorio");
+        let u = r.utilities[0];
+        assert!((u.utility - 0.5).abs() < 1e-12);
+        assert_eq!(u.coverage, 1.0);
+    }
+
+    #[test]
+    fn seletor_vazio_ou_tamanho_diferente_e_none() {
+        assert!(selective_report(&[], &[], &[]).is_none());
+        assert!(selective_report(&[0.5], &[], &[]).is_none());
     }
 
     #[test]

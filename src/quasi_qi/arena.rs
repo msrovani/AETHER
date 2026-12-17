@@ -698,21 +698,20 @@ fn program_ok(p: &Program, pairs: &[Example]) -> bool {
     pairs.iter().all(|(i, o)| p.apply(i) == *o)
 }
 
-/// pass@2 sobre um espaço explícito de programas.
-pub fn induce_pass2_over(task: &Task, space: &[Program]) -> Pass2Outcome {
+/// Grupos de saída validados (massa MDL `Σ 2^{−custo}`), maior massa primeiro.
+fn ranked_groups(task: &Task, space: &[Program]) -> Result<Vec<(Grid, f64)>, AbstainReason> {
     let fitting: Vec<&Program> = space.iter().filter(|p| program_ok(p, &task.train)).collect();
     if fitting.is_empty() {
-        return Pass2Outcome::Abstain(AbstainReason::NoCandidate);
+        return Err(AbstainReason::NoCandidate);
     }
     let validated: Vec<&Program> = fitting
         .into_iter()
         .filter(|p| program_ok(p, &task.validation))
         .collect();
     if validated.is_empty() {
-        return Pass2Outcome::Abstain(AbstainReason::ValidationFailed);
+        return Err(AbstainReason::ValidationFailed);
     }
-    // Marginal posterior por saída: peso = Σ 2^{−custo}. O primeiro palpite é
-    // a saída com mais massa, não só o programa de menor custo.
+    // Marginal posterior por saída: peso = Σ 2^{−custo}.
     let mut groups: Vec<(Grid, f64)> = Vec::new();
     for p in validated {
         let out = p.apply(&task.test.0);
@@ -723,12 +722,41 @@ pub fn induce_pass2_over(task: &Task, space: &[Program]) -> Pass2Outcome {
         }
     }
     groups.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    Ok(groups)
+}
+
+fn attempts_from_groups(groups: &[(Grid, f64)]) -> Pass2Outcome {
     let first = groups[0].0.clone();
     let second = groups
         .get(1)
         .map(|g| g.0.clone())
         .unwrap_or_else(|| first.clone());
     Pass2Outcome::Attempts { first, second }
+}
+
+/// pass@2 sobre um espaço explícito de programas.
+pub fn induce_pass2_over(task: &Task, space: &[Program]) -> Pass2Outcome {
+    match ranked_groups(task, space) {
+        Err(reason) => Pass2Outcome::Abstain(reason),
+        Ok(groups) => attempts_from_groups(&groups),
+    }
+}
+
+/// Como [`induce_pass2_over`], devolvendo também a confiança do vencedor
+/// (massa posterior do grupo mais provável em `0..=1`; `0` na abstenção).
+pub fn induce_pass2_over_with_confidence(task: &Task, space: &[Program]) -> (Pass2Outcome, f64) {
+    match ranked_groups(task, space) {
+        Err(reason) => (Pass2Outcome::Abstain(reason), 0.0),
+        Ok(groups) => {
+            let total: f64 = groups.iter().map(|g| g.1).sum();
+            let confidence = if total > 0.0 {
+                (groups[0].1 / total).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            (attempts_from_groups(&groups), confidence)
+        }
+    }
 }
 
 /// pass@2 com o espaço completo (profundidade ≤2).
@@ -768,6 +796,73 @@ pub fn run_pass2_suite(tasks: &[Task]) -> Pass2Report {
             }
             Pass2Outcome::Abstain(_) => rep.abstained += 1,
         }
+    }
+    rep
+}
+
+/// Placar de calibração do seletor pass@2.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pass2Calibration {
+    /// Tarefas.
+    pub tasks: usize,
+    /// Respondidas.
+    pub answered: usize,
+    /// Acertos do primeiro palpite entre as respondidas.
+    pub correct: usize,
+    /// Abstenções.
+    pub abstained: usize,
+    /// ECE da confiança (10 bins) sobre as respondidas.
+    pub ece: f64,
+    /// Média de grupos de saída validados por tarefa respondida.
+    pub mean_groups: f64,
+}
+
+/// Roda a suíte medindo calibração e candidatos do seletor `pass@2`.
+///
+/// A confiança é a massa posterior do grupo vencedor: com um único grupo ela
+/// é `1,0` — honesto, mas potencialmente otimista.
+pub fn run_pass2_calibration(tasks: &[Task]) -> Pass2Calibration {
+    let mut rep = Pass2Calibration {
+        tasks: tasks.len(),
+        ..Default::default()
+    };
+    let mut bins = [0usize; 10];
+    let mut conf_sum = [0.0f64; 10];
+    let mut acc_sum = [0usize; 10];
+    let mut groups_total = 0usize;
+    for task in tasks {
+        let space = program_space(task, 2);
+        match ranked_groups(task, &space) {
+            Err(_) => rep.abstained += 1,
+            Ok(groups) => {
+                rep.answered += 1;
+                groups_total += groups.len();
+                let total: f64 = groups.iter().map(|g| g.1).sum();
+                let confidence = if total > 0.0 {
+                    (groups[0].1 / total).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let hit = groups[0].0 == task.test.1;
+                if hit {
+                    rep.correct += 1;
+                }
+                let idx = ((confidence * 10.0) as usize).min(9);
+                bins[idx] += 1;
+                conf_sum[idx] += confidence;
+                acc_sum[idx] += hit as usize;
+            }
+        }
+    }
+    if rep.answered > 0 {
+        rep.ece = (0..10)
+            .filter(|i| bins[*i] > 0)
+            .map(|i| {
+                let n = bins[i] as f64;
+                (n / rep.answered as f64) * ((conf_sum[i] / n) - (acc_sum[i] as f64 / n)).abs()
+            })
+            .sum();
+        rep.mean_groups = groups_total as f64 / rep.answered as f64;
     }
     rep
 }
@@ -1171,6 +1266,89 @@ mod tests {
             }
             other => panic!("esperava dois palpites, veio {other:?}"),
         }
+    }
+
+    #[test]
+    fn confianca_e_a_massa_do_vencedor() {
+        let sym = g(&[&[1, 2, 1], &[3, 4, 3], &[1, 2, 1]]);
+        let asym = g(&[&[1, 2, 3], &[4, 5, 6]]);
+        let ex = (sym.clone(), sym.hflip());
+        let task = Task {
+            train: vec![ex.clone()],
+            validation: vec![ex],
+            test: (asym.clone(), asym.vflip()),
+        };
+        let space = [
+            Program {
+                ops: vec![Transform::HFlip],
+            },
+            Program {
+                ops: vec![Transform::VFlip],
+            },
+        ];
+        let (outcome, conf) = induce_pass2_over_with_confidence(&task, &space);
+        assert!(matches!(outcome, Pass2Outcome::Attempts { .. }));
+        assert!((conf - 0.5).abs() < 1e-12, "massas iguais => 0,5, veio {conf}");
+    }
+
+    #[test]
+    fn gate_calibracao_suite_grande() {
+        // Gate declarado ANTES da corrida (plano QUASI-QI 2026-12-16, N5): ECE <= 0,10.
+        const ECE_GATE: f64 = 0.10;
+        let transforms = [
+            Transform::Identity,
+            Transform::HFlip,
+            Transform::VFlip,
+            Transform::Rot90,
+            Transform::Rot180,
+            Transform::ColorSwap(0, 2),
+        ];
+        let tasks: Vec<Task> = (0..600)
+            .map(|i| generate_task(0xCA11 + i as u64, transforms[i % transforms.len()], 5, 5))
+            .collect();
+        let rep = run_pass2_calibration(&tasks);
+        println!(
+            "calibracao: tarefas={} respondidas={} corretas={} abstencoes={} ECE={:.4} grupos={:.2}",
+            rep.tasks, rep.answered, rep.correct, rep.abstained, rep.ece, rep.mean_groups
+        );
+        assert_eq!(rep.answered + rep.abstained, rep.tasks);
+        assert!(rep.correct <= rep.answered);
+        assert!(
+            rep.ece <= ECE_GATE,
+            "ECE={:.4} acima do gate declarado {ECE_GATE}",
+            rep.ece
+        );
+        let artifact = format!(
+            "{{\n  \"schema\":\"aether.arena_calibration/1\",\n  \"tasks\":{},\n  \"answered\":{},\n  \"correct\":{},\n  \"abstained\":{},\n  \"ece\":{:.6},\n  \"ece_gate\":{ECE_GATE},\n  \"mean_groups\":{:.6},\n  \"verdict\":\"GO\"\n}}\n",
+            rep.tasks, rep.answered, rep.correct, rep.abstained, rep.ece, rep.mean_groups
+        );
+        std::fs::create_dir_all("target").expect("target");
+        std::fs::write("target/arena_calibration.json", artifact).expect("artefato");
+    }
+
+    #[test]
+    fn calibracao_conta_tudo_e_e_deterministica() {
+        let sym = g(&[&[1, 2, 1], &[3, 4, 3], &[1, 2, 1]]);
+        let asym = g(&[&[1, 2, 3], &[4, 5, 6]]);
+        let tasks = vec![
+            Task {
+                train: vec![(sym.clone(), sym.hflip())],
+                validation: vec![(sym.clone(), sym.hflip())],
+                test: (asym.clone(), asym.hflip()),
+            },
+            Task {
+                train: vec![(asym.clone(), asym.vflip())],
+                validation: vec![(asym.clone(), asym.vflip())],
+                test: (asym.clone(), asym.hflip()),
+            },
+        ];
+        let rep = run_pass2_calibration(&tasks);
+        assert_eq!(rep.tasks, 2);
+        assert_eq!(rep.answered + rep.abstained, rep.tasks);
+        assert!(rep.correct <= rep.answered);
+        assert!((0.0..=1.0).contains(&rep.ece));
+        assert!(rep.mean_groups >= 1.0);
+        assert_eq!(rep, run_pass2_calibration(&tasks));
     }
 
     #[test]

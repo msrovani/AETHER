@@ -1,0 +1,66 @@
+{
+  "schema": "aether.e3_selective/1",
+  "dataset_sha256": "c422a1a00fc18c9335b437f507f8bf250f8df2a1689f3ef2f2259c7fad0f3397",
+  "protocol_sha256": "",
+  "calibrator": "isotonic",
+  "lambdas_declared": [
+    0.0,
+    0.25,
+    0.5,
+    1.0,
+    2.0,
+    4.0
+  ],
+  "test_aurc": 0.084126,
+  "test_aurc_oracle": 0.032951,
+  "rows": [
+    {
+      "lambda": 0.0,
+      "threshold": 0.0,
+      "train_utility": 0.7746,
+      "train_coverage": 1.0,
+      "test_utility": 0.7606,
+      "test_coverage": 1.0
+    },
+    {
+      "lambda": 0.25,
+      "threshold": 0.01,
+      "train_utility": 0.7218,
+      "train_coverage": 0.9859,
+      "test_utility": 0.7042,
+      "test_coverage": 0.9859
+    },
+    {
+      "lambda": 0.5,
+      "threshold": 0.01,
+      "train_utility": 0.669,
+      "train_coverage": 0.9859,
+      "test_utility": 0.6479,
+      "test_coverage": 0.9859
+    },
+    {
+      "lambda": 1.0,
+      "threshold": 0.01,
+      "train_utility": 0.5634,
+      "train_coverage": 0.9859,
+      "test_utility": 0.5352,
+      "test_coverage": 0.9859
+    },
+    {
+      "lambda": 2.0,
+      "threshold": 0.66,
+      "train_utility": 0.3662,
+      "train_coverage": 0.662,
+      "test_utility": 0.3803,
+      "test_coverage": 0.6338
+    },
+    {
+      "lambda": 4.0,
+      "threshold": 0.76,
+      "train_utility": 0.3239,
+      "train_coverage": 0.3239,
+      "test_utility": 0.3803,
+      "test_coverage": 0.3803
+    }
+  ]
+}

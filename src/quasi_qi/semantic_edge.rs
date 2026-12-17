@@ -351,6 +351,27 @@ fn cosine(a: &[f32], b: &[f32]) -> f32 {
     dot / (na.sqrt() * nb.sqrt()).max(1e-12)
 }
 
+/// Quantil conformal de OOD para um limiar de aceitação.
+///
+/// Dado o escore calibrado de `n` amostras OOD (maior = mais "dentro"),
+/// devolve o `k`-ésimo maior escore com `k = ceil((n + 1) · (1 − alpha))`, de
+/// modo que a taxa de falso-aceite fique limitada por `alpha` a menos de erro
+/// de amostra finita. `None` quando a amostra não permite a garantia
+/// (`k > n`) ou `alpha` está fora de `(0, 1)`.
+pub fn conformal_tau(ood_scores: &[f64], alpha: f64) -> Option<f64> {
+    if ood_scores.is_empty() || !(0.0..1.0).contains(&alpha) {
+        return None;
+    }
+    let n = ood_scores.len();
+    let k = (((n + 1) as f64) * (1.0 - alpha)).ceil() as usize;
+    if k > n {
+        return None;
+    }
+    let mut sorted: Vec<f64> = ood_scores.to_vec();
+    sorted.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+    Some(sorted[k - 1])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -374,5 +395,30 @@ mod tests {
         let platt = Platt::fit(&scores, &labels);
         assert!(platt.prob(0.9) > platt.prob(0.1));
         assert!(platt.a > 0.0);
+    }
+
+    #[test]
+    fn conformal_tau_e_o_k_esimo_maior() {
+        // n = 60, alpha = 0,05 => k = ceil(61 * 0,95) = 58 => 58º maior = 3.
+        let ood: Vec<f64> = (1..=60).map(f64::from).collect();
+        assert_eq!(conformal_tau(&ood, 0.05), Some(3.0));
+        // alpha = 0,5 => k = 31 => 31º maior = 30.
+        assert_eq!(conformal_tau(&ood, 0.5), Some(30.0));
+    }
+
+    #[test]
+    fn conformal_tau_amostra_pequena_nao_garante() {
+        let ood: Vec<f64> = (1..=20).map(f64::from).collect();
+        // k = ceil(21 * 0,99) = 21 > 20.
+        assert_eq!(conformal_tau(&ood, 0.01), None);
+    }
+
+    #[test]
+    fn conformal_tau_alfa_invalido_e_vazio() {
+        assert_eq!(conformal_tau(&[], 0.05), None);
+        let ood = [0.1, 0.2, 0.3];
+        assert_eq!(conformal_tau(&ood, 0.0), None);
+        assert_eq!(conformal_tau(&ood, 1.0), None);
+        assert_eq!(conformal_tau(&ood, -0.1), None);
     }
 }

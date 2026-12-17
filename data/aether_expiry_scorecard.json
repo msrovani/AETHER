@@ -1,0 +1,66 @@
+{
+  "criteria": {
+    "max_ece": 0.1,
+    "min_gain": 0.3,
+    "real_tasks": false
+  },
+  "expired": false,
+  "external": {
+    "E2_external": {
+      "detail": "suporte 0.5: -51.2%, falso-act 0",
+      "lines": [
+        {
+          "false_act": 0,
+          "reduction": 0.0,
+          "state": "NAO EXPIRA",
+          "support": 0.9
+        },
+        {
+          "false_act": 0,
+          "reduction": 0.5124,
+          "state": "EXPIRA",
+          "support": 0.5
+        },
+        {
+          "false_act": 0,
+          "reduction": 0.5473,
+          "state": "EXPIRA",
+          "support": 0.0
+        }
+      ],
+      "sha256": "96da22173015299374462ee827cdd6c53ce60fcd30ed6b64bcaa00756b0cbf9f",
+      "source": "data\\aether_e2_external.json",
+      "state": "EXPIRA"
+    },
+    "E3_external": {
+      "detail": "isotonic: ECE 0.053, arrependimento 16.0 < 17.0?",
+      "sha256": "53af281a59f9d072902d763d219e2cbb0ea2dc3bda4e6967dde5c625550e7e15",
+      "source": "data\\aether_e3_external_v2.json",
+      "state": "EXPIRA"
+    }
+  },
+  "reasons": [
+    "escopo proxy: o criterio exige tarefas reais (use --real-tasks depois que o host declarar)"
+  ],
+  "rows": {
+    "E1_abd": {
+      "detail": "candidatos -48%, acerto 1.000->1.000",
+      "sha256": "426f5c38eeb330f5d96c8c3b485f285e1bcb11584bbfd7354f1cd5a9ad03a97b",
+      "source": "data\\aether_e1_abd.json",
+      "state": "EXPIRA"
+    },
+    "E2_binding": {
+      "detail": "candidatos -49%, falso-act 0",
+      "sha256": "34d3d664e7914a95218982cc53e07de4c74dbe04247553290c08ea855744b1a8",
+      "source": "data\\aether_e2_binding.json",
+      "state": "EXPIRA"
+    },
+    "E3_selfmodel": {
+      "detail": "ECE 0.049, arrependimento 8.40 < 240.00?",
+      "sha256": "f7fae5034d9b684c6603c4aefe8e8194ca8aeb70e776165af588544ba0a98b45",
+      "source": "data\\aether_e3_selfmodel.json",
+      "state": "EXPIRA"
+    }
+  },
+  "schema": "aether.expiry_scorecard/1"
+}

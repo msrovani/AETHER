@@ -1,0 +1,10 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_expiry_scorecard.json",
+  "sha256": "81179744b33d6e6da49bf2e03a0d89d3a74e03a34813994cabc5e2a7050c3be2",
+  "date": "2026-12-17",
+  "host": "ROCKY",
+  "head": "6241a8f",
+  "authority": 120,
+  "note": "scorecard de expiracao; proxy ate --real-tasks"
+}

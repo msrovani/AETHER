@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_giso_episode.json",
+  "sha256": "f33a6a756424fdf015a79a2097212b7dab89a4eb433ea43202e3413f38ec162a",
+  "source": "target/giso_episode_gate.json",
+  "date": "2026-12-17",
+  "host": "ROCKY",
+  "head": "6241a8f",
+  "authority": 120,
+  "note": "N2: episodio DIMACS real certificado; auth 120; abstem sem formula e com invariante nao implicada"
+}
