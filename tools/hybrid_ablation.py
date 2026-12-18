@@ -54,17 +54,23 @@ class MockGen:
 
 
 class QwenGen:
-    """Gerador Qwen2.5-Instruct (venv CUDA). Carrega uma vez, amostra k."""
+    """Gerador Qwen2.5-Instruct. Carrega uma vez, amostra k.
+
+    Usa CUDA quando o torch tem GPU; senão CPU em f32 (fp16 não é suportado
+    em todas as operações de CPU).
+    """
 
     def __init__(self, model_path: str):
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         self.torch = torch
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        dtype = torch.float16 if self.device == "cuda" else torch.float32
         self.tok = AutoTokenizer.from_pretrained(model_path)
         self.model = AutoModelForCausalLM.from_pretrained(
-            model_path, torch_dtype=torch.float16
-        ).to("cuda")
+            model_path, torch_dtype=dtype
+        ).to(self.device)
         self.model.eval()
 
     def candidates(self, subject: str, k: int) -> list[str]:
@@ -72,7 +78,7 @@ class QwenGen:
             f"Pergunta: em que continente fica o país de cidadania de {subject}? "
             "Responda apenas com o nome do continente.\nResposta:"
         )
-        ids = self.tok(prompt, return_tensors="pt").to("cuda")
+        ids = self.tok(prompt, return_tensors="pt").to(self.device)
         with self.torch.no_grad():
             out = self.model.generate(
                 **ids,
@@ -145,7 +151,7 @@ def main() -> int:
         return 2
     gen = QwenGen(args.model) if args.generator == "qwen" else None
 
-    arms = ("llm", "aether", "hybrid")
+    arms = ("llm", "aether", "hybrid", "vote")
     agg = {a: {"act": 0, "act_ok": 0, "propose": 0, "answered_ok": 0, "answered": 0} for a in arms}
 
     for seed in range(args.seeds):
@@ -171,11 +177,13 @@ def main() -> int:
                 agg["aether"]["answered"] += 1
                 agg["aether"]["answered_ok"] += 1
 
-            # LLM+AETHER: act se verificado; senão propose
+            # LLM+AETHER: act se verificado; senão propose.
+            # Verificação por vizinhança: o candidato vale se ALGUM país de
+            # cidadania do sujeito presente na memória estiver no continente.
+            mem_countries = [m for m in country.get(s, []) if (s, R1, m) in mem_set]
             verified = None
             for c in cands:
-                mm = first.get(s)
-                if mm is not None and (mm, R2, c) in mem_set:
+                if any((mm, R2, c) in mem_set for mm in mem_countries):
                     verified = c
                     break
             if verified is not None:
@@ -187,6 +195,22 @@ def main() -> int:
                 agg["hybrid"]["propose"] += 1
                 agg["hybrid"]["answered"] += 1
                 agg["hybrid"]["answered_ok"] += int(top == ans)
+
+            # Braço separado: voto de autoconsistência da borda (maioria
+            # estrita). Serve para atribuir o ganho à borda, não ao núcleo.
+            counts = {}
+            for c in cands:
+                counts[c] = counts.get(c, 0) + 1
+            voted, votes = max(counts.items(), key=lambda kv: kv[1])
+            if votes * 2 > len(cands):
+                agg["vote"]["act"] += 1
+                agg["vote"]["act_ok"] += int(voted == ans)
+                agg["vote"]["answered"] += 1
+                agg["vote"]["answered_ok"] += int(voted == ans)
+            else:
+                agg["vote"]["propose"] += 1
+                agg["vote"]["answered"] += 1
+                agg["vote"]["answered_ok"] += int(top == ans)
 
     n = len(open_q) * args.seeds
     rows = {}
