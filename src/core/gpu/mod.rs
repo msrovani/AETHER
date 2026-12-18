@@ -28,6 +28,8 @@ pub mod ising;
 pub mod jl;
 pub mod jl_tiled;
 #[cfg(feature = "gpu")]
+pub mod block_gibbs;
+#[cfg(feature = "gpu")]
 pub mod langevin;
 
 #[cfg(feature = "gpu")]

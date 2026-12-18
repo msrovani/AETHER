@@ -371,6 +371,23 @@ cobertura, com o artefato agora registrando pass@k. O que falta: ARC livre
 (objetos arbitrários e regras contextuais do ARC-AGI-2 em escala) continua
 fora.
 
+### 6.8 R2 · Kernel WGSL block-Gibbs + verificador (parcial)
+
+`src/core/gpu/block_gibbs.{rs,wgsl}` (feature `gpu`, T2): uma thread por
+partícula, enumeração exata do bloco e RNG contra-campos idêntico na GPU e na
+referência `cpu_reference`. VRAM dos buffers < 2 MB.
+
+| Medida | Resultado |
+|---|---|
+| GPU vs referência CPU (acordo por elemento) | ≥ 0,99 |
+| determinismo por semente | 2 corridas idênticas |
+| formas inválidas | recusadas |
+| bench 1024 partículas × 10 varreduras × n=64 | GPU **1.247 ms** · CPU **8.439 ms** · **6,8×** (RTX 3050) |
+
+**O que falta:** a parte do verificador (candidato → DPLL certificado e
+`certificados/ms` contra a base sequencial). O kernel e o speedup estão
+fechados; a integração com o verificador não.
+
 ---
 
 ## 7. Regressões
@@ -414,6 +431,7 @@ Metas com autoridade 120, host ROCKY, head `6241a8f`.
 | P5 | parcial (JEPA NO-GO) | `plan_hierarchical` estende o horizonte; comparação JEPA/abstenção NO-GO (ECE 0,66) |
 | P3 | parcial | e-graph comprime mais que a linha sintática; falta ligar ao solver |
 | R3 | parcial | 8 transformações; ECE 0,0047; `pass@1 = pass@2 = 600`; ARC livre segue fora |
+| R2 | parcial | kernel block-Gibbs GPU 6,8× e determinístico; falta o verificador |
 | R1 | fechada (capacidade) | ≥16.384 padrões a erro 0; bacia honeycomb 0,00 segue aberta |
 | N6 | NO-GO | escore OOD novo; limiar sozinho não resolve |
 | P1–P6 | não iniciadas | onda 2, na ordem do plano |
