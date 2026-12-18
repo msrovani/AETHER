@@ -60,8 +60,10 @@ Artefatos em `target/probes/<tema>/report.json` (não versionados).
 
 - O item 4.2 se mantém (dGPU ~2,0×; iGPU 1,13×); o 4.1 oscila por corrida e é o
   bloqueio. Estabilização por mediana de repetições **ainda não decidida**.
-- Matriz (`tools/gpu_hw_matrix.py`): `intel_uma` NO-GO, `nvidia_pcie` retry,
-  veredito final **NO-GO**; faltam `amd_pcie`, `amd_uma`, `cpu_only`.
+- Matriz (`tools/gpu_hw_matrix.py`, 2026-12-18): `nvidia_pcie` ok
+  (`GO_LOCAL_HW_PENDENTE`), `cpu_only` ok (`HARDWARE_INCOMPATIBLE` esperado no
+  caminho CPU), `intel_uma` NO-GO; veredito final **NO-GO**; faltam `amd_pcie`
+  e `amd_uma`.
 - Seletor de adaptador opt-in: `AETHER_GPU_ADAPTER=<trecho do nome>` mede iGPU
   e dGPU na mesma máquina.
 - **Causa raiz do 4.1 (medida, não conjectura):** o estimador antigo prevê
