@@ -23,6 +23,7 @@
 //   * core/gpu/mod.rs         — wgpu, feature `gpu` (opcional, fora do T0);
 //   * core/sindy_jit.rs       — JIT Cranelift, feature `jit` (T2);
 //   * transducer_host.rs      — FFI de QPC/GetSystemTimes (plataforma).
+//   * platform/job_object.rs  — FFI Win32 Job Object (KILL_ON_JOB_CLOSE).
 // Nenhum outro módulo contém `unsafe`.
 #![deny(unsafe_code)]
 #![deny(rust_2018_idioms)]

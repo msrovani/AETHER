@@ -80,14 +80,27 @@ fn gate_t0_envelope() {
     const BUDGET: usize = 1_250_000;
     let cfg = OrganismConfig {
         steps: 60,
-        perturb_after: std::time::Duration::from_secs(3600),
+        // Exercita o caminho de perturbação no T0 (não desliga com 3600s).
+        perturb_after: std::time::Duration::ZERO,
         ..Default::default()
     };
     let n = cfg.decision_dim;
     let live_start = LIVE.load(Ordering::Relaxed);
-    let mut organism = ClosedLoopOrganism::new(cfg).expect("organismo");
+    let mut organism = ClosedLoopOrganism::new(cfg.clone()).expect("organismo");
     let mut frame = OrganismFrame::with_capacity(60, n);
-    for _ in 0..32 {
+
+    // Primeiro passo dispara `perturb_oscillatory` (canal bounded): deve ser 0-alloc.
+    let (_, perturb_allocs) = count_allocs(|| organism.step_into(&mut frame).expect("perturb step"));
+    assert!(
+        frame.perturbed,
+        "perturbação física não foi exercitada no passo quente do T0"
+    );
+    assert_eq!(
+        perturb_allocs, 0,
+        "step_into com perturbação alocou {perturb_allocs} vezes"
+    );
+
+    for _ in 0..31 {
         organism.step_into(&mut frame).expect("warmup");
     }
     let live_warm = LIVE.load(Ordering::Relaxed);
@@ -97,7 +110,7 @@ fn gate_t0_envelope() {
         "pegada de heap do organismo {footprint} B > {BUDGET} B"
     );
 
-    // Passo quente: zero alocações.
+    // Passo quente pós-warmup: zero alocações.
     let (_, hot) = count_allocs(|| organism.step_into(&mut frame).expect("step"));
     assert_eq!(hot, 0, "step_into alocou {hot} vezes");
 
@@ -111,6 +124,6 @@ fn gate_t0_envelope() {
     let peak_mb = PEAK.load(Ordering::Relaxed) as f64 / (1024.0 * 1024.0);
     organism.shutdown();
     println!(
-        "envelope: footprint={footprint} B (teto {BUDGET}) · hot_allocs={hot} · peak_processo={peak_mb:.2} MB"
+        "envelope: footprint={footprint} B (teto {BUDGET}) · perturb_allocs={perturb_allocs} · hot_allocs={hot} · peak_processo={peak_mb:.2} MB"
     );
 }

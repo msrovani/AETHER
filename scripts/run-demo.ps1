@@ -13,8 +13,9 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
-$bin = "C:\Users\msrov\Tools\mingw64\mingw64\bin"
-if ($env:PATH -notlike "*$bin*") { $env:PATH = "$bin;$env:PATH" }
+if ($env:AETHER_MINGW_BIN -and (Test-Path $env:AETHER_MINGW_BIN) -and ($env:PATH -notlike "*$($env:AETHER_MINGW_BIN)*")) {
+    $env:PATH = "$($env:AETHER_MINGW_BIN);$env:PATH"
+}
 
 Write-Host "AETHER run-demo — build release (aether-organism)…" -ForegroundColor Cyan
 & "$PSScriptRoot\cargo.ps1" build --release --bin aether-organism --features m4

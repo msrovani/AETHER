@@ -476,7 +476,12 @@ fn g3_abstencao_por_margem_tem_poucos_falsos_confiaveis() {
         store.add_fact(&e, &r, &v).expect("add");
         region.push((e, r));
     }
-    for (e, r) in &region {
+    // Split treino (calibração) / held-out (avaliação) — evita tautologia de
+    // avaliar a cobertura no mesmo conjunto que definiu a mediana.
+    let split = region.len() / 2;
+    let (cal_region, heldout_region) = region.split_at(split);
+
+    for (e, r) in cal_region {
         // regime ruidoso: pista com 0,6 rad de ruído (transplante imperfeito)
         let mut cue = e.clone();
         let noise = gauss_vec(&mut rng, dim, 0.6);
@@ -489,14 +494,33 @@ fn g3_abstencao_por_margem_tem_poucos_falsos_confiaveis() {
     }
     in_domain.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     in_role.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    // limiar de ambiguidade: 50% de cobertura; evidência: percentil 5 do domínio
+    // Limiares calibrados APENAS na partição de treino.
     let cut = in_domain[in_domain.len() / 2];
     let evidence_cut = in_role[in_role.len() / 20];
 
+    // Avaliação in-domain em held-out (fatos nunca vistos na calibração).
+    let mut heldout_accepted = 0usize;
+    for (e, r) in heldout_region {
+        let mut cue = e.clone();
+        let noise = gauss_vec(&mut rng, dim, 0.6);
+        for (a, b) in cue.iter_mut().zip(&noise) {
+            *a = (*a + *b).rem_euclid(std::f32::consts::TAU);
+        }
+        let hit = store.query_match(&cue, r, &mask).expect("q");
+        if hit.role_similarity >= evidence_cut && hit.margin >= cut {
+            heldout_accepted += 1;
+        }
+    }
+    let heldout_coverage = heldout_accepted as f64 / heldout_region.len() as f64;
+    assert!(
+        heldout_coverage >= 0.30,
+        "cobertura in-domain no held-out = {:.1}% (esperado ≥ 30% sem tautologia)",
+        100.0 * heldout_coverage
+    );
+
     let mut ood = 0usize;
     let mut abstained = 0usize;
-    let mut false_confident = 0usize;
-    let mut accepted = 0usize;
+    let mut ood_accepted = 0usize;
     for _ in 0..200 {
         let mut e = vec![0.0f32; dim];
         let mut r = vec![0.0f32; dim];
@@ -509,9 +533,8 @@ fn g3_abstencao_por_margem_tem_poucos_falsos_confiaveis() {
         if hit.role_similarity < evidence_cut || hit.margin < cut {
             abstained += 1;
         } else {
-            accepted += 1;
             // OOD aceito é, por definição, um "confiante e errado".
-            false_confident += 1;
+            ood_accepted += 1;
         }
     }
     let rate = abstained as f64 / ood as f64;
@@ -520,20 +543,15 @@ fn g3_abstencao_por_margem_tem_poucos_falsos_confiaveis() {
         "abstenção fora do domínio = {:.1}% (esperado ≥ 95%)",
         100.0 * rate
     );
-    let false_conf = if accepted > 0 {
-        false_confident as f64 / accepted as f64
+    let total_accepted = heldout_accepted + ood_accepted;
+    let false_conf = if total_accepted > 0 {
+        ood_accepted as f64 / total_accepted as f64
     } else {
         0.0
     };
     assert!(
         false_conf < 0.05,
-        "falsos confiáveis = {:.1}%",
+        "falsos confiáveis (OOD / aceitos totais) = {:.1}% ({ood_accepted}/{total_accepted})",
         100.0 * false_conf
-    );
-    // dentro do domínio, o limiar de margem aceita ~50% (por construção)
-    let inside = in_domain.iter().filter(|m| **m >= cut).count();
-    assert!(
-        inside * 2 >= in_domain.len(),
-        "limiar de cobertura deveria aceitar ≥ 50% do domínio"
     );
 }

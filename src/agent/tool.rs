@@ -1465,12 +1465,5 @@ pub fn outcome_from_expert(expert: ExpertId, output: ExpertOutput) -> ToolOutcom
 }
 
 fn apply_fs_restore(path: &str, prev: Option<&[u8]>) -> Result<(), String> {
-    match prev {
-        Some(bytes) => std::fs::write(path, bytes).map_err(|e| e.to_string()),
-        None => match std::fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e.to_string()),
-        },
-    }
+    super::tools::fs::restore_file_safe(std::path::Path::new(path), prev)
 }

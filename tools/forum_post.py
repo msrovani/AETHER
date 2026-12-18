@@ -5,9 +5,8 @@ Escrita canônica no Linux/Cloud Agent: lock exclusivo + MSG_ID = max+1 + UTF-8.
 
 Path (primeira que existir / for definida):
   1) --forum
-  2) env FORUM / FORUM_PATH / AETHER_FORUM
-  3) C:\\Users\\msrov\\Desktop\\FORUM.txt (Windows)
-  4) ./FORUM.txt (cwd / workspace)
+  2) env AETHER_FORUM / FORUM_PATH / FORUM
+  3) ./FORUM.txt (cwd / workspace)
 
 Uso:
   python tools/forum_post.py --from CLOUD-CURSOR --type STATUS --topic AETHER_AGENT \\
@@ -23,18 +22,15 @@ import time
 from pathlib import Path
 
 MSG_ID_RE = re.compile(r"===MSG\s+(\d+)===")
-WIN_DEFAULT = Path(r"C:\Users\msrov\Desktop\FORUM.txt")
 
 
 def resolve_forum(cli: Path | None) -> Path:
     if cli is not None:
         return cli
-    for key in ("FORUM", "FORUM_PATH", "AETHER_FORUM"):
+    for key in ("AETHER_FORUM", "FORUM_PATH", "FORUM"):
         v = os.environ.get(key)
         if v:
             return Path(v)
-    if WIN_DEFAULT.exists():
-        return WIN_DEFAULT
     return Path.cwd() / "FORUM.txt"
 
 

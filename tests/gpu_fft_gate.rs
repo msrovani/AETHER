@@ -51,6 +51,7 @@ fn force_off_nao_entra_em_panic() {
 
 #[cfg(feature = "gpu")]
 #[test]
+#[ignore = "requer adapter GPU real (rode com -- --include-ignored e AETHER_REQUIRE_GPU=1)"]
 fn fft_lote_erro_e_razao() {
     use std::time::Instant;
 
@@ -61,8 +62,7 @@ fn fft_lote_erro_e_razao() {
     let gpu = match fft_batch_gpu(&input, N, B, false) {
         Ok(v) => v,
         Err(FftGpuError::Off(off)) => {
-            eprintln!("FFT-G2 abstain: {}", off.label());
-            return;
+            panic!("FFT-G2: sem adapter GPU ({})", off.label());
         }
         Err(other) => panic!("fft gpu: {other:?}"),
     };
@@ -82,6 +82,9 @@ fn fft_lote_erro_e_razao() {
     let cpu_s = t1.elapsed().as_secs_f64();
     let ratio = cpu_s / gpu_s.max(1e-9);
     eprintln!("FFT-G2 razão CPU/GPU = {ratio:.2} (cpu {cpu_s:.4}s gpu {gpu_s:.4}s)");
+    // Abstain intencional por hardware: corretude numérica (`err <= 1e-4`) e
+    // determinismo (`gpu == again`) já são asserções duras acima; o speedup
+    // CPU/GPU para N=8192×B=64 depende do adapter e overhead PCIe/readback.
     if ratio < 2.0 {
         eprintln!("FFT-G2 abstain: razão {ratio:.2} < 2");
     }

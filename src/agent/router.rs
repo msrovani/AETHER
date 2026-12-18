@@ -201,7 +201,7 @@ impl MoERouter {
             ("gamma", Json::num(self.gamma)),
             ("weights", Json::Obj(weights)),
         ]);
-        let _ = std::fs::write(path, doc.to_text());
+        let _ = super::tools::fs::write_atomic(path, doc.to_text().as_bytes());
     }
 
     /// Carrega a política, se o arquivo existir.

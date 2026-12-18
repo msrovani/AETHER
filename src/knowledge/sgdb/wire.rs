@@ -417,12 +417,12 @@ pub fn parse_hit(json: &Json) -> Option<MemoryHit> {
         .or_else(|| json.get("relevance").and_then(|v| v.as_f64()))
         .or_else(|| json.get("similarity").and_then(|v| v.as_f64()))
         .unwrap_or(1.0) as f32;
-    // O campo do hit é metadado do servidor (fonte de autoridade); o texto do
-    // documento já vem capado por `from_json`. Sem o campo, usa o doc.
+    // Fail-closed: autoridade vinda do JSON de recall é untrusted e passa pelo
+    // mesmo teto (`<= 120`) de `PhaseDoc::from_json`; 255 só por canal HITL.
     let authority = json
         .get("authority")
         .and_then(|v| v.as_u64())
-        .map(|v| v.min(255) as u8)
+        .map(|v| Authority::from_untrusted_text(v.min(255) as u8).raw())
         .unwrap_or(doc.authority);
     Some(MemoryHit {
         doc,
@@ -524,5 +524,21 @@ mod tests {
         let parsed = parse_hit(&hits[0]).expect("hit");
         assert_eq!(parsed.doc, d);
         assert!((parsed.score - 0.75).abs() < 1e-6);
+    }
+
+    #[test]
+    fn parse_hit_capa_authority_untrusted() {
+        let d = doc();
+        let hit = Json::obj([
+            ("text", Json::str(d.to_text())),
+            ("score", Json::num(0.9)),
+            ("authority", Json::num(255.0)),
+        ]);
+        let parsed = parse_hit(&hit).expect("hit");
+        assert_eq!(
+            parsed.authority,
+            Authority::from_untrusted_text(255).raw()
+        );
+        assert!(parsed.authority <= 120);
     }
 }

@@ -5,16 +5,22 @@
 
   Uso:
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\cycle.ps1
-    powershell -NoProfile -ExecutionPolicy Bypass -File tools\cycle.ps1 -PrMerge -Push
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\cycle.ps1 -Full
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\cycle.ps1 -Commit
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\cycle.ps1 -Commit -Push
+
+  Regras de segurança (Onda 3):
+    - Commit e push são DESLIGADOS por padrão (só sob pedido explícito com
+      `-Commit` / `-Push`); `AETHER_PUSH=1` foi removido.
+    - Gate vermelho NUNCA commita (sem commit WIP) e NUNCA faz `git add -A`.
 
   Variaveis de ambiente:
     GITHUB_TOKEN   token com escopo repo (habilita -PrMerge)
-    AETHER_PUSH=1  liga push sem passar -Push
     AETHER_REMOTE  URL do origin, usada se o repo ainda nao tiver remote
 #>
 [CmdletBinding()]
 param(
+    [switch]$Commit,
     [switch]$Push,
     [switch]$PrMerge,
     [switch]$Full,
@@ -239,9 +245,10 @@ try {
     $currentVersion = '0.0.0'
     if ($cargoText -match '(?m)^version\s*=\s*"([^"]+)"') { $currentVersion = $Matches[1] }
 
+    $allowCommit = $Commit.IsPresent -and (-not $NoCommit.IsPresent)
     $newVersion = $currentVersion
     $sourceChanged = @($changed | Where-Object { ($_ -replace '\\', '/') -match '^(src|tests)/' }).Count
-    $isRelease = ($changedCount -gt 0) -and ($gate -like 'ok*') -and ($sourceChanged -gt 0)
+    $isRelease = $allowCommit -and ($changedCount -gt 0) -and ($gate -like 'ok*') -and ($sourceChanged -gt 0)
     if ($isRelease) {
         if ($currentVersion -match '^0\.0\.(\d+)$') {
             $newVersion = "0.0.$([int]$Matches[1] + 1)"
@@ -273,7 +280,7 @@ try {
     $areaSummary = (($areas.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Key):$($_.Value)" }) -join ', ')
 
     # ---------- changelog + log do ciclo ----------
-    if ($changedCount -gt 0) {
+    if ($allowCommit -and $changedCount -gt 0 -and ($gate -like 'ok*')) {
         $stamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
         if ($isRelease) {
             $bulletFiles = ($changed | Select-Object -First 12 | ForEach-Object { "- ``$_``" }) -join "`n"
@@ -296,54 +303,62 @@ try {
         if (-not (Test-Path $cycleLog)) {
             Set-Content -Path $cycleLog -Value "# CYCLE_LOG - historico do ciclo automatico`n`n| UTC | versao | arquivos | areas | gate | PRs | push |`n|---|---|---|---|---|---|---|" -Encoding utf8
         }
-        $pushCell = if ($Push -or $env:AETHER_PUSH -eq '1') { 'sim' } else { 'nao' }
+        $pushCell = if ($Push.IsPresent) { 'sim' } else { 'nao' }
         $prCell = if ($mergedPrs.Count -gt 0) { $mergedPrs -join ' ' } else { '-' }
-        $versionCell = if ($isRelease) { $newVersion } else { 'wip' }
+        $versionCell = if ($isRelease) { $newVersion } else { 'green' }
         Add-Content -Path $cycleLog -Value "| $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')) | $versionCell | $changedCount | $areaSummary | $gate | $prCell | $pushCell |" -Encoding utf8
     }
 
-    # ---------- commit + tag ----------
+    # ---------- commit + tag (opt-in explícito, nunca em gate vermelho, sem git add -A) ----------
     $commitHash = ''
-    if ($changedCount -gt 0 -and -not $NoCommit) {
-        Invoke-Git add -A | Out-Null
-        if ($isRelease) {
-            $title = "chore(cycle): $newVersion"
+    if ($changedCount -gt 0 -and $allowCommit) {
+        if ($gate -notlike 'ok*') {
+            Write-Log "commit bloqueado: gate nao passou ($gate); sem commit WIP em gate vermelho"
         } else {
-            $title = "wip(cycle): snapshot $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
-        }
-        $body = "ciclo automatico $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))`narquivos: $changedCount ($areaSummary)`ngate: $gate"
-        $commit = Invoke-Git commit -m $title -m $body
-        if ($commit.Code -eq 0) {
-            $commitHash = (Invoke-Git rev-parse --short HEAD).Output
-            # Guard doutrina V01 (MSG 0720): tag automatica SOMENTE enquanto
-            # a versao < 0.1.0; a partir do freeze, tag exige pedido humano.
-            $autoTagAllowed = $false
+            # Apenas arquivos já rastreados pelo git (nunca `git add -A`).
+            Invoke-Git add -u | Out-Null
             if ($isRelease) {
-                $vTmp = [version]::new()
-                if ([version]::TryParse($newVersion, [ref]$vTmp)) {
-                    $autoTagAllowed = ($vTmp -lt [version]'0.1.0')
-                } else {
-                    $autoTagAllowed = $true  # formato legacy inesperado: mantem comportamento antigo
-                }
-            }
-            if ($isRelease -and $autoTagAllowed) {
-                Invoke-Git tag -a "v$newVersion" -m "AETHER $newVersion - ciclo automatico ($gate)" | Out-Null
-                Write-Log "commit $commitHash versao $newVersion"
-            } elseif ($isRelease) {
-                Write-Log "commit $commitHash versao $newVersion (SEM tag: >= 0.1.0 exige pedido humano)"
+                $title = "chore(cycle): $newVersion"
             } else {
-                Write-Log "commit wip $commitHash (gate: $gate)"
+                $title = "chore(cycle): snapshot $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
             }
-        } else {
-            Write-Log "commit falhou: $($commit.Output)"
+            $body = "ciclo $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))`narquivos: $changedCount ($areaSummary)`ngate: $gate"
+            $commit = Invoke-Git commit -m $title -m $body
+            if ($commit.Code -eq 0) {
+                $commitHash = (Invoke-Git rev-parse --short HEAD).Output
+                # Guard doutrina V01 (MSG 0720): tag automatica SOMENTE enquanto
+                # a versao < 0.1.0; a partir do freeze, tag exige pedido humano.
+                $autoTagAllowed = $false
+                if ($isRelease) {
+                    $vTmp = [version]::new()
+                    if ([version]::TryParse($newVersion, [ref]$vTmp)) {
+                        $autoTagAllowed = ($vTmp -lt [version]'0.1.0')
+                    }
+                }
+                if ($isRelease -and $autoTagAllowed) {
+                    Invoke-Git tag -a "v$newVersion" -m "AETHER $newVersion - ciclo automatico ($gate)" | Out-Null
+                    Write-Log "commit $commitHash versao $newVersion"
+                } elseif ($isRelease) {
+                    Write-Log "commit $commitHash versao $newVersion (SEM tag: >= 0.1.0 exige pedido humano)"
+                } else {
+                    Write-Log "commit $commitHash (gate: $gate)"
+                }
+            } else {
+                Write-Log "commit falhou: $($commit.Output)"
+            }
         }
+    } elseif ($changedCount -gt 0) {
+        Write-Log "modo read-only (sem -Commit): $changedCount arquivo(s) alterado(s), gate=$gate"
     } elseif ($changedCount -eq 0) {
         Write-Log 'sem mudancas; nada a versionar'
     }
 
-    # ---------- push ----------
+    # ---------- push (somente com -Push explícito; AETHER_PUSH=1 removido) ----------
     $pushed = $false
-    $shouldPush = $Push -or ($env:AETHER_PUSH -eq '1')
+    if ($env:AETHER_PUSH -eq '1' -and -not $Push.IsPresent) {
+        Write-Log 'aviso: AETHER_PUSH=1 ignorado (push exige flag explicita -Push)'
+    }
+    $shouldPush = $Push.IsPresent -and (($changedCount -eq 0) -or ($gate -like 'ok*'))
     if ($shouldPush -and $hasRemote) {
         $pushMain = Invoke-Git push origin main
         if ($pushMain.Code -ne 0) {

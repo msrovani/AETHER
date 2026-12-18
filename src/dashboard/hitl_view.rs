@@ -279,11 +279,16 @@ impl HitlView {
         let _ = append_decision(&decision);
         let _ = rewrite_queue_without(req.request_id);
 
+        let mut promote_err: Option<String> = None;
         if decision.approved && matches!(req.kind, HitlKind::Promote) && decision.authority == 255 {
             if let Some(key) = &req.subject {
                 if key.starts_with("md/") {
-                    if let Err(e) = promote_key_255(self.sgdb_spec.as_deref(), key) {
-                        self.last_error = Some(format!("promote n-sgdb: {e}"));
+                    if let Err(e) =
+                        promote_key_255(self.sgdb_spec.as_deref(), key, &self.token_input)
+                    {
+                        let msg = format!("promote n-sgdb: {e}");
+                        self.last_error = Some(msg.clone());
+                        promote_err = Some(msg);
                     }
                 }
             }
@@ -335,7 +340,7 @@ impl HitlView {
             "{:?} approved={} auth={}",
             kind, decision.approved, decision.authority
         ));
-        self.last_error = None;
+        self.last_error = promote_err;
         if idx < self.queue.len() {
             self.queue.remove(idx);
         }

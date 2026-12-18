@@ -14,7 +14,7 @@ app (llama/agent) ──HTTP/JSON──► aether-api ──► ScopeLedger (F1,
 ## 1. Subir
 
 ```powershell
-cargo run --release --features api --bin aether-api -- 127.0.0.1:8787 `
+cargo run --profile release-unwind --features api --bin aether-api -- 127.0.0.1:8787 `
   --ledger target/aether_ledger.jsonl `
   --token s3cr3t --organism 1 --threads 4
 ```

@@ -122,10 +122,7 @@ pub fn ensure_scribe_fields_on_active_lock() -> Result<(), String> {
     ));
     let out = crate::json::Json::Obj(pairs);
     let p = std::path::Path::new(ACTIVE_LOCK);
-    if let Some(parent) = p.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    std::fs::write(p, out.to_string()).map_err(|e| e.to_string())
+    super::tools::fs::write_atomic(p, out.to_string().as_bytes()).map_err(|e| e.to_string())
 }
 
 /// Porta escriba: generate ancorado em claims; parse delega ao ParserPort.

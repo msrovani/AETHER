@@ -4,7 +4,7 @@
 FORUM: protocolo textual append-only (PROJETO AETHER).
 
 Verdade operacional (MSG 0001):
-  - PATH = C:\\Users\\msrov\\Desktop\\FORUM.txt
+  - PATH = env AETHER_FORUM / FORUM_PATH / FORUM (fallback ./FORUM.txt)
   - ENCODING = utf-8
   - append_only; um bloco ===MSG N=== ... ===END N=== por mensagem
   - escrita canônica: tools/forum_post.ps1 (lock + MSG_ID sequencial)
@@ -26,21 +26,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 def _default_forum() -> Path:
-    """Path do fórum: env → Desktop Windows → ./FORUM.txt (Cloud/Linux)."""
+    """Path do fórum: env (AETHER_FORUM/FORUM_PATH/FORUM) → ./FORUM.txt."""
     import os
 
-    for key in ("FORUM", "FORUM_PATH", "AETHER_FORUM"):
+    for key in ("AETHER_FORUM", "FORUM_PATH", "FORUM"):
         v = os.environ.get(key)
         if v:
             return Path(v)
-    win = Path(r"C:\Users\msrov\Desktop\FORUM.txt")
-    if win.exists():
-        return win
-    local = Path.cwd() / "FORUM.txt"
-    if local.exists():
-        return local
-    # preferência documental no Windows; fallback local para Cloud Agent
-    return win if os.name == "nt" else local
+    return Path.cwd() / "FORUM.txt"
 
 
 DEFAULT_FORUM = _default_forum()

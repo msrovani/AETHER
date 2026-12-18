@@ -48,20 +48,20 @@ fn request_malformado_nao_derruba_a_borda() {
     // 2) header truncado no meio (cliente fecha a conexão).
     let mut s2 = TcpStream::connect(addr).expect("connect 2");
     s2.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    let _ = s2.write_all(b"GET /health HTTP/1.1\r\nhost: x");
+    let _ = s2.write_all(b"GET /health HTTP/1.1\r\nhost: localhost");
     drop(s2);
 
     // 3) corpo menor que o content-length declarado → read_exact curto → Err.
     let mut s3 = TcpStream::connect(addr).expect("connect 3");
     s3.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
     let _ =
-        s3.write_all(b"POST /v1/aether/cue HTTP/1.1\r\nhost: x\r\ncontent-length: 100\r\n\r\n{}");
+        s3.write_all(b"POST /v1/aether/cue HTTP/1.1\r\nhost: localhost\r\ncontent-length: 100\r\n\r\n{}");
     drop(s3);
 
     // O servidor segue vivo e responde saúde normal.
     let mut s4 = TcpStream::connect(addr).expect("connect 4");
     s4.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    s4.write_all(b"GET /health HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n")
+    s4.write_all(b"GET /health HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n")
         .expect("write health");
     let mut resp = String::new();
     s4.read_to_string(&mut resp).expect("health após ataques");

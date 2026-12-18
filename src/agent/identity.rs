@@ -15,8 +15,6 @@ use crate::core::canonical::CanonicalHasher;
 use crate::core::knowledge_bridge_f1::ScopeId;
 
 use super::Claim;
-#[cfg(test)]
-use super::ExpertId;
 
 /// Raiz epistêmica ausente: observação direta, sem origem única.
 ///

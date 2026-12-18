@@ -43,7 +43,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crossbeam_channel::{unbounded, Receiver, RecvTimeoutError, Sender};
+use crossbeam_channel::{bounded, Receiver, RecvTimeoutError, Sender, TrySendError};
 use socket2::{Domain, Protocol, Socket, Type};
 
 use crate::error::{AetherError, Result};
@@ -387,7 +387,8 @@ impl KuramotoPhaseNode {
     /// Move o nó para uma thread de SO dedicada e devolve o handle de controle.
     pub fn spawn(self) -> NodeHandle {
         let node_id = self.cfg.node_id;
-        let (cmd_tx, cmd_rx) = unbounded::<Cmd>();
+        // Canal bounded pré-alocado: `perturb_oscillatory` no T0 não aloca no heap.
+        let (cmd_tx, cmd_rx) = bounded::<Cmd>(16);
         let state = Arc::new(Mutex::new(None::<Frame>));
         let state_thread = Arc::clone(&state);
 
@@ -491,6 +492,7 @@ impl KuramotoPhaseNode {
                                 }
                                 // topologia aprendida no fio: peer novo entra
                                 // como slot próprio (limite físico de segurança)
+                                // e já recebe a 1ª fase no bloco logo abaixo.
                                 None if can_learn => {
                                     self.peer_slots.push(PeerSlot {
                                         addr,
@@ -498,7 +500,7 @@ impl KuramotoPhaseNode {
                                         phase: [0.0; CHANNELS],
                                         heard: true,
                                     });
-                                    None
+                                    self.peer_slots.last_mut()
                                 }
                                 None => None,
                             }
@@ -804,9 +806,15 @@ impl NodeHandle {
     }
 
     fn send(&self, cmd: Cmd) -> Result<()> {
-        self.cmd_tx.send(cmd).map_err(|_| {
-            AetherError::Degenerate("no Kuramoto ja encerrado: comando descartado".to_string())
-        })
+        match self.cmd_tx.try_send(cmd) {
+            Ok(()) => Ok(()),
+            Err(TrySendError::Full(_)) => Err(AetherError::Degenerate(
+                "fila de comandos do no Kuramoto cheia: comando descartado".to_string(),
+            )),
+            Err(TrySendError::Disconnected(_)) => Err(AetherError::Degenerate(
+                "no Kuramoto ja encerrado: comando descartado".to_string(),
+            )),
+        }
     }
 
     /// Sinaliza parada e faz `join` da thread do nó.

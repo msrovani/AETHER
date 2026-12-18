@@ -22,6 +22,12 @@ pub fn fmt_compact(n: f64) -> String {
         x /= 1000.0;
         scale += 1;
     }
+    // Promoção antes do arredondamento: ex. 999.96 arredondaria para "1000,0"
+    // em vez de "1k".
+    if x >= 999.95 && scale + 1 < SUFFIXES.len() {
+        x = 1.0;
+        scale += 1;
+    }
     let suffix = SUFFIXES[scale];
 
     if x < 1.0 {
@@ -32,9 +38,9 @@ pub fn fmt_compact(n: f64) -> String {
 }
 
 fn four_digits_ge1(x: f64) -> String {
-    let raw = if x < 10.0 {
+    let raw = if x < 9.9995 {
         format!("{x:.3}")
-    } else if x < 100.0 {
+    } else if x < 99.995 {
         format!("{x:.2}")
     } else {
         format!("{x:.1}")
@@ -73,5 +79,9 @@ mod tests {
         assert_eq!(fmt_compact(87_000.0), "87k");
         assert_eq!(fmt_compact(235_000_000.0), "235kk");
         assert_eq!(fmt_compact(0.0), "0");
+        assert_eq!(fmt_compact(999.96), "1k");
+        assert_eq!(fmt_compact(9.9996), "10");
+        assert_eq!(fmt_compact(99.996), "100");
+        assert_eq!(fmt_compact(f64::NAN), "—");
     }
 }

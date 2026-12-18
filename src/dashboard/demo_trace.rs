@@ -93,7 +93,7 @@ impl PanelSink for TraceSink {
 
 /// Parse de uma linha de telemetria do `aether-daemon`.
 pub fn parse_daemon_line(line: &str) -> Option<DemoSample> {
-    // ciclo N | R(LAN)=0.123 peers=… | F=0.456 S=0.789 | …
+    // ciclo N | R(LAN)=0.123 peers=… | F=0.456 S=0.789 | … | 123µs | drops=0
     let r = find_f32(line, "R(LAN)=")?;
     let f = find_f32(line, "F=")?;
     let s = find_f32(line, "S=").unwrap_or(0.0);
@@ -101,25 +101,35 @@ pub fn parse_daemon_line(line: &str) -> Option<DemoSample> {
         .split_whitespace()
         .nth(1)
         .and_then(|t| t.parse::<f32>().ok())
+        .filter(|v| v.is_finite())
         .unwrap_or(0.0);
+    let cost_us = parse_cost_us(line).unwrap_or(0.0);
     Some(DemoSample {
         t: ciclo / 60.0, // aprox. segundos a 60 Hz
         r,
         energy: f,
         entropy: s,
         chatter: 0.0,
-        cost_us: find_f32(line, "µs")
-            .or_else(|| {
-                line.rsplit('|').nth(1).and_then(|p| {
-                    p.trim()
-                        .trim_end_matches('µ')
-                        .trim_end_matches('s')
-                        .parse()
-                        .ok()
-                })
-            })
-            .unwrap_or(0.0),
+        cost_us,
     })
+}
+
+fn parse_cost_us(line: &str) -> Option<f32> {
+    for part in line.rsplit('|') {
+        let trimmed = part.trim();
+        let num = trimmed
+            .strip_suffix("µs")
+            .or_else(|| trimmed.strip_suffix("us"))
+            .map(str::trim);
+        if let Some(n) = num {
+            if let Ok(v) = n.parse::<f32>() {
+                if v.is_finite() {
+                    return Some(v);
+                }
+            }
+        }
+    }
+    None
 }
 
 fn find_f32(line: &str, key: &str) -> Option<f32> {
@@ -130,5 +140,24 @@ fn find_f32(line: &str, key: &str) -> Option<f32> {
         .next()?
         .trim()
         .trim_end_matches(',');
-    tok.parse().ok()
+    tok.parse::<f32>().ok().filter(|v| v.is_finite())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_daemon_line_cost_us_e_filtra_nan_inf() {
+        let line = "ciclo 60 | R(LAN)=0.850 peers=2 | F=0.123 S=0.456 | E_mem=-0.500 | U=0.100 | topologia=99.0% | ok | 42µs | drops=0";
+        let s = parse_daemon_line(line).expect("sample");
+        assert!((s.r - 0.850).abs() < 1e-4);
+        assert!((s.energy - 0.123).abs() < 1e-4);
+        assert!((s.cost_us - 42.0).abs() < 1e-4);
+
+        let nan_line = "ciclo 1 | R(LAN)=NaN peers=0 | F=0.1 S=0.2 | 10µs | drops=0";
+        assert!(parse_daemon_line(nan_line).is_none());
+        let inf_line = "ciclo 1 | R(LAN)=0.5 peers=0 | F=inf S=0.2 | 10µs | drops=0";
+        assert!(parse_daemon_line(inf_line).is_none());
+    }
 }

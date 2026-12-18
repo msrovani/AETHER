@@ -12,8 +12,9 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
-$bin = "C:\Users\msrov\Tools\mingw64\mingw64\bin"
-if ($env:PATH -notlike "*$bin*") { $env:PATH = "$bin;$env:PATH" }
+if ($env:AETHER_MINGW_BIN -and (Test-Path $env:AETHER_MINGW_BIN) -and ($env:PATH -notlike "*$($env:AETHER_MINGW_BIN)*")) {
+    $env:PATH = "$($env:AETHER_MINGW_BIN);$env:PATH"
+}
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Root "target") | Out-Null
 $ledger = Join-Path $Root "target\v01_smoke_ledger.jsonl"
@@ -53,11 +54,11 @@ function Get-PhasesJson([string]$Text) {
     return $raw.Trim()
 }
 
-Write-Host "v01_smoke: build aether-api (features api)…" -ForegroundColor Cyan
-& "$PSScriptRoot\cargo.ps1" build --release --bin aether-api --features api
+Write-Host "v01_smoke: build aether-api (profile release-unwind, features api)…" -ForegroundColor Cyan
+& "$PSScriptRoot\cargo.ps1" build --profile release-unwind --bin aether-api --features api
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$exe = Join-Path $Root "target\release\aether-api.exe"
+$exe = Join-Path $Root "target\release-unwind\aether-api.exe"
 $proc = Start-Process -FilePath $exe -ArgumentList @($Bind, "--ledger", $ledger) `
     -PassThru -WindowStyle Hidden `
     -RedirectStandardOutput (Join-Path $Root "target\v01_smoke_api.out.log") `

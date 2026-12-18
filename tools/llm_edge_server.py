@@ -11,7 +11,7 @@ Modelo: Qwen2.5-1.5B-Instruct (Apache-2.0), caminho em `AETHER_LLM_MODEL`.
 Uso:
   $env:AETHER_LLM=1
   $env:AETHER_LLM_CMD="python tools/llm_edge_server.py"
-  $env:AETHER_LLM_MODEL="C:/Users/msrov/.cache/aether-donor/qwen2.5-1.5b-instruct"
+  $env:AETHER_LLM_MODEL="<caminho-do-modelo>/qwen2.5-1.5b-instruct"
 """
 from __future__ import annotations
 

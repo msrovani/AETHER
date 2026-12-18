@@ -265,6 +265,38 @@ fn create_tmp(path: &Path) -> std::io::Result<fs::File> {
     }
 }
 
+/// Detecta erro transitório de compartilhamento no Windows (`ERROR_SHARING_VIOLATION` = 32
+/// ou `ERROR_ACCESS_DENIED` = 5 durante leitura concorrente).
+pub fn is_transient_sharing_error(err: &std::io::Error) -> bool {
+    #[cfg(windows)]
+    {
+        matches!(err.raw_os_error(), Some(32) | Some(5))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = err;
+        false
+    }
+}
+
+/// `fs::rename` com retry curto no Windows para `ERROR_SHARING_VIOLATION` (leitor concorrente).
+fn rename_with_retry(from: &Path, to: &Path) -> std::io::Result<()> {
+    const MAX_ATTEMPTS: u32 = 6;
+    for attempt in 0..MAX_ATTEMPTS {
+        match fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(e) if is_transient_sharing_error(&e) && attempt + 1 < MAX_ATTEMPTS => {
+                std::thread::sleep(Duration::from_millis(1 << attempt.min(3)));
+            }
+            Err(e) => {
+                let _ = fs::remove_file(from);
+                return Err(e);
+            }
+        }
+    }
+    unreachable!()
+}
+
 /// Lê e valida o frame de um caminho.
 pub fn read_state_file(path: &Path) -> Result<GovernorState> {
     let raw = read_shared(path).map_err(AetherError::Io)?;
@@ -343,7 +375,7 @@ impl StateBridge {
         f.sync_all().map_err(AetherError::Io)?;
         drop(f);
         // `rename` substitui o destino de forma atômica (MoveFileEx no Windows).
-        fs::rename(&self.tmp, &self.dest).map_err(AetherError::Io)?;
+        rename_with_retry(&self.tmp, &self.dest).map_err(AetherError::Io)?;
         self.last_write = Some(Instant::now());
         self.writes += 1;
         Ok(())
@@ -446,7 +478,7 @@ impl S0Bridge {
         f.write_all(&self.buf).map_err(AetherError::Io)?;
         f.sync_all().map_err(AetherError::Io)?;
         drop(f);
-        fs::rename(&self.tmp, &self.dest).map_err(AetherError::Io)?;
+        rename_with_retry(&self.tmp, &self.dest).map_err(AetherError::Io)?;
         self.last_write = Some(Instant::now());
         self.writes += 1;
         Ok(())
@@ -611,7 +643,7 @@ impl FrameV2Bridge {
             handle.sync_all().map_err(AetherError::Io)?;
         }
         drop(handle);
-        fs::rename(&self.tmp, &self.dest).map_err(AetherError::Io)?;
+        rename_with_retry(&self.tmp, &self.dest).map_err(AetherError::Io)?;
         Ok(())
     }
 

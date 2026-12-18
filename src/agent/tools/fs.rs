@@ -10,7 +10,11 @@ use std::path::{Component, Path, PathBuf};
 pub const MAX_FS_READ_BYTES: usize = 1 << 20;
 
 /// Abre `path` sem seguir symlink no componente final (V-11).
-fn open_nofollow(path: &Path, write: bool, create_new: bool) -> std::io::Result<std::fs::File> {
+pub(crate) fn open_nofollow(
+    path: &Path,
+    write: bool,
+    create_new: bool,
+) -> std::io::Result<std::fs::File> {
     let mut opts = std::fs::OpenOptions::new();
     opts.read(true);
     if write {
@@ -74,7 +78,11 @@ fn unix_nofollow_flag() -> std::os::raw::c_int {
 }
 
 /// Metadados do handle j? aberto: arquivo regular, fora de symlink, dentro da raiz.
-fn validate_open_file(file: &std::fs::File, path: &Path, root: &Path) -> Result<(), ToolError> {
+pub(crate) fn validate_open_file(
+    file: &std::fs::File,
+    path: &Path,
+    root: &Path,
+) -> Result<(), ToolError> {
     let meta = file
         .metadata()
         .map_err(|e| ToolError::Failed(e.to_string()))?;
@@ -106,6 +114,99 @@ fn validate_open_file(file: &std::fs::File, path: &Path, root: &Path) -> Result<
         }
     }
     Ok(())
+}
+
+/// Escrita atômica (tmp único + `sync_all` + `rename`) com crash-consistency.
+/// Não deixa arquivo truncado se houver queda no meio da escrita.
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("aether");
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_file_name(format!(".{name}.{}.{seq}.tmp", std::process::id()));
+    let write_res = (|| -> std::io::Result<()> {
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = write_res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    #[cfg(unix)]
+    if let Some(parent) = path.parent() {
+        let dir = if parent.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            parent
+        };
+        if let Ok(d) = std::fs::File::open(dir) {
+            let _ = d.sync_all();
+        }
+    }
+    Ok(())
+}
+
+/// Restaura ou remove um arquivo de forma segura (V-11: sem seguir symlink,
+/// validando handle aberto contra o diretório pai).
+pub(crate) fn restore_file_safe(path: &Path, prev: Option<&[u8]>) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    match prev {
+        Some(bytes) => {
+            let mut file = match open_nofollow(path, true, false) {
+                Ok(f) => f,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    open_nofollow(path, true, true).map_err(|e| e.to_string())?
+                }
+                Err(e) => return Err(e.to_string()),
+            };
+            validate_open_file(&file, path, parent).map_err(|e| e.to_string())?;
+            file.set_len(0).map_err(|e| e.to_string())?;
+            file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+            file.write_all(bytes).map_err(|e| e.to_string())?;
+            file.sync_all().map_err(|e| e.to_string())?;
+            Ok(())
+        }
+        None => {
+            match std::fs::symlink_metadata(path) {
+                Ok(meta) => {
+                    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                        return Err(
+                            "fs_restore: caminho nao e arquivo regular (symlink/dir recusado)"
+                                .into(),
+                        );
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+                Err(e) => return Err(e.to_string()),
+            }
+            match std::fs::remove_file(path) {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(e.to_string()),
+            }
+        }
+    }
 }
 
 fn read_capped<R: Read>(reader: R, max: usize) -> Result<Vec<u8>, ToolError> {

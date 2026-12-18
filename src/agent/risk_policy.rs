@@ -263,8 +263,5 @@ pub fn matrix_json() -> Json {
 
 /// Grava artefato da matriz (gate D-G style).
 pub fn write_matrix_artifact(path: impl AsRef<std::path::Path>) -> std::io::Result<()> {
-    if let Some(parent) = path.as_ref().parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(path, matrix_json().to_text())
+    super::tools::fs::write_atomic(path.as_ref(), matrix_json().to_text().as_bytes())
 }

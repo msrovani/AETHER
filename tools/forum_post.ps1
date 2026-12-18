@@ -15,10 +15,17 @@ param(
     [string[]]$Body = @(),
     [int]$WaitQuorum = 0,
     [int]$TimeoutSeconds = 180,
-    [string]$Forum = "C:\Users\msrov\Desktop\FORUM.txt"
+    [string]$Forum = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+if (-not $Forum) {
+    $Forum = if ($env:AETHER_FORUM) { $env:AETHER_FORUM }
+        elseif ($env:FORUM_PATH) { $env:FORUM_PATH }
+        elseif ($env:FORUM) { $env:FORUM }
+        else { Join-Path (Get-Location) "FORUM.txt" }
+}
 
 # `powershell -File` nao converte `a,b,c` em array: aceitamos tambem um unico
 # argumento com clausulas separadas por `|`.

@@ -1856,10 +1856,14 @@ mod aether_dashboard_win {
                 let btn = |ui: &mut egui::Ui, label: &str| {
                     ui.add_enabled(!busy, egui::Button::new(RichText::new(label).small()))
                 };
-                if btn(ui, "Up primário (0.8B→4B NF4)")
-                    .on_hover_text("Allowlist qwen3.5-4b-attach · HITL download + HW")
-                    .clicked()
-                {
+                let r_up_pri = btn(ui, "Up primário (0.8B→4B NF4)");
+                if r_up_pri.hovered() {
+                    self.note_hover(
+                        "Up primário (0.8B→4B NF4)",
+                        "Allowlist qwen3.5-4b-attach · HITL download + HW",
+                    );
+                }
+                if r_up_pri.clicked() {
                     match request_upgrade(DecSlot::Primary, "qwen3.5-4b-attach") {
                         Ok(st) => {
                             self.dec = load_dec_view();
@@ -1872,10 +1876,14 @@ mod aether_dashboard_win {
                         Err(e) => self.note_hover("T-DEC upgrade erro", e),
                     }
                 }
-                if btn(ui, "Up sentinela (gemma 4B)")
-                    .on_hover_text("Allowlist gemma-3-4b-it · HITL + re-probe T2")
-                    .clicked()
-                {
+                let r_up_sen = btn(ui, "Up sentinela (gemma 4B)");
+                if r_up_sen.hovered() {
+                    self.note_hover(
+                        "Up sentinela (gemma 4B)",
+                        "Allowlist gemma-3-4b-it · HITL + re-probe T2",
+                    );
+                }
+                if r_up_sen.clicked() {
                     match request_upgrade(DecSlot::Sentinel, "gemma-3-4b-it") {
                         Ok(st) => {
                             self.dec = load_dec_view();
@@ -1888,27 +1896,40 @@ mod aether_dashboard_win {
                         Err(e) => self.note_hover("T-DEC upgrade erro", e),
                     }
                 }
-                if btn(ui, "Catálogo HF (opt-in)")
-                    .on_hover_text("Recarrega data/dec_reader_catalog.json (rede off por default)")
-                    .clicked()
-                {
+                let r_cat = btn(ui, "Catálogo HF (opt-in)");
+                if r_cat.hovered() {
+                    self.note_hover(
+                        "Catálogo HF (opt-in)",
+                        "Recarrega data/dec_reader_catalog.json (rede off por default)",
+                    );
+                }
+                if r_cat.clicked() {
                     self.dec = load_dec_view();
                     self.note_hover(
                         "T-DEC catálogo",
                         format!("{} entradas\n{}", self.dec.catalog_lines.len(), detail),
                     );
                 }
-                if upgrade_job_pending(&self.dec)
-                    && btn(ui, "Rodar pipeline candidate")
-                        .on_hover_text("Job DecUpgrade: fetch→attach→fit→smoke (active intacto)")
-                        .clicked()
-                {
-                    self.start_job(JobKind::DecUpgrade);
+                if upgrade_job_pending(&self.dec) {
+                    let r_pipe = btn(ui, "Rodar pipeline candidate");
+                    if r_pipe.hovered() {
+                        self.note_hover(
+                            "Rodar pipeline candidate",
+                            "Job DecUpgrade: fetch→attach→fit→smoke (active intacto)",
+                        );
+                    }
+                    if r_pipe.clicked() {
+                        self.start_job(JobKind::DecUpgrade);
+                    }
                 }
-                if btn(ui, "Reverter previous")
-                    .on_hover_text("previous/ → active (fallback 1-click)")
-                    .clicked()
-                {
+                let r_rev = btn(ui, "Reverter previous");
+                if r_rev.hovered() {
+                    self.note_hover(
+                        "Reverter previous",
+                        "previous/ → active (fallback 1-click)",
+                    );
+                }
+                if r_rev.clicked() {
                     match request_revert() {
                         Ok(_) => {
                             self.dec = load_dec_view();

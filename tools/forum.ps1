@@ -11,7 +11,7 @@
 #>
 param(
     [Parameter(Position = 0)][string]$Cmd = "dump",
-    [string]$Forum = "C:\Users\msrov\Desktop\FORUM.txt",
+    [string]$Forum = "",
     [int]$Src = 1,
     [string]$Type = "",
     [string[]]$Payload = @(),
@@ -23,6 +23,13 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+if (-not $Forum) {
+    $Forum = if ($env:AETHER_FORUM) { $env:AETHER_FORUM }
+        elseif ($env:FORUM_PATH) { $env:FORUM_PATH }
+        elseif ($env:FORUM) { $env:FORUM }
+        else { Join-Path (Get-Location) "FORUM.txt" }
+}
 
 # --- vocabulário compartilhado (ORDEM IMUTÁVEL; id = índice + 1) -----------
 $script:Lexicon = @(

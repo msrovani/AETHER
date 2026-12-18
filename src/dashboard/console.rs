@@ -57,7 +57,7 @@ impl Default for ConsolePane {
                 role: ChatRole::System,
                 text: "Coprocessador (não chatbot): cite/act com evidência, senão abstain.\n\
 Ex. que funciona: «qual a capital do Brasil?»\n\
-«oi» / prosa livre → abstain (OOV). API: cargo run --release --bin aether-api --features api\n\
+«oi» / prosa livre → abstain (OOV). API: cargo run --profile release-unwind --bin aether-api --features api\n\
 SGDB: defina AETHER_SGDB_STDIO/.env para citar memória em OOV."
                     .into(),
                 verdict: String::new(),
@@ -339,13 +339,25 @@ fn parse_chat_reply(raw: &str) -> ChatMsg {
     }
 }
 
+/// Limite de leitura da resposta HTTP da aba Console (1 MiB).
+const MAX_CONSOLE_HTTP_BYTES: usize = 1 << 20;
+
+/// Timeout de conexão TCP da aba Console.
+const CONSOLE_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// POST JSON mínimo (localhost) sem dependência HTTP.
 fn http_post_json(url: &str, body: &str) -> Result<String, String> {
+    use std::net::ToSocketAddrs;
     let (host, port, path) = parse_http_url(url)?;
-    let mut stream = TcpStream::connect(format!("{host}:{port}")).map_err(|e| {
+    let addr = format!("{host}:{port}")
+        .to_socket_addrs()
+        .map_err(|e| format!("DNS/endereço inválido {host}:{port} ({e})"))?
+        .next()
+        .ok_or_else(|| format!("endereço não resolvido: {host}:{port}"))?;
+    let mut stream = TcpStream::connect_timeout(&addr, CONSOLE_CONNECT_TIMEOUT).map_err(|e| {
         format!(
             "API inacessível em {host}:{port} ({e}). \
-Suba: cargo run --release --bin aether-api --features api"
+Suba: cargo run --profile release-unwind --bin aether-api --features api"
         )
     })?;
     stream.set_read_timeout(Some(Duration::from_secs(20))).ok();
@@ -359,8 +371,14 @@ Suba: cargo run --release --bin aether-api --features api"
         .map_err(|e| format!("write: {e}"))?;
     let mut buf = Vec::new();
     stream
+        .take((MAX_CONSOLE_HTTP_BYTES as u64).saturating_add(1))
         .read_to_end(&mut buf)
         .map_err(|e| format!("read: {e}"))?;
+    if buf.len() > MAX_CONSOLE_HTTP_BYTES {
+        return Err(format!(
+            "resposta HTTP excede o limite de {MAX_CONSOLE_HTTP_BYTES} bytes"
+        ));
+    }
     let text = String::from_utf8_lossy(&buf);
     let Some(idx) = text.find("\r\n\r\n") else {
         return Err("resposta HTTP sem corpo".into());
@@ -376,8 +394,15 @@ Suba: cargo run --release --bin aether-api --features api"
     Ok(body.to_string())
 }
 
+fn has_header_ctl(s: &str) -> bool {
+    s.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0)
+}
+
 fn parse_http_url(url: &str) -> Result<(String, u16, String), String> {
     let u = url.trim();
+    if has_header_ctl(u) {
+        return Err("URL contém caractere de controle (CR/LF/NUL)".into());
+    }
     let rest = u
         .strip_prefix("http://")
         .or_else(|| u.strip_prefix("https://"))
@@ -386,6 +411,12 @@ fn parse_http_url(url: &str) -> Result<(String, u16, String), String> {
         Some((h, p)) => (h, format!("/{p}")),
         None => (rest, "/".into()),
     };
+    if hostport.is_empty() || hostport.chars().any(char::is_whitespace) {
+        return Err("host inválido na URL".into());
+    }
+    if path.chars().any(char::is_whitespace) {
+        return Err("caminho inválido na URL (contém espaço)".into());
+    }
     let (host, port) = if let Some((h, p)) = hostport.split_once(':') {
         (
             h.to_string(),
@@ -394,6 +425,9 @@ fn parse_http_url(url: &str) -> Result<(String, u16, String), String> {
     } else {
         (hostport.to_string(), 80)
     };
+    if host.is_empty() {
+        return Err("host vazio na URL".into());
+    }
     Ok((host, port, path))
 }
 
@@ -407,6 +441,12 @@ mod tests {
         assert_eq!(h, "127.0.0.1");
         assert_eq!(p, 8787);
         assert_eq!(path, "/v1/chat/completions");
+    }
+
+    #[test]
+    fn parse_url_rejeita_crlf() {
+        assert!(parse_http_url("http://127.0.0.1:8787/v1\r\nX-Inject: 1").is_err());
+        assert!(parse_http_url("http://127.0.0.1:8787/a b").is_err());
     }
 
     #[test]

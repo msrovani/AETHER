@@ -33,6 +33,7 @@
 //! Gates: `tests/f1_knowledge_bridge_gate.rs` (4) e
 //! `tests/alloc_invariants.rs` (zero alocação em `record`).
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -354,6 +355,11 @@ impl BridgeMetrics {
         self.t0_ledger_calls.load(Ordering::Relaxed)
     }
 
+    /// Registra uma violação de R7 (chamada ao ledger a partir do `T0`).
+    pub fn record_t0_ledger_call(&self) {
+        self.t0_ledger_calls.fetch_add(1, Ordering::Relaxed);
+    }
+
     /// Eventos aceitos.
     pub fn recorded(&self) -> u64 {
         self.recorded_events.load(Ordering::Relaxed)
@@ -373,6 +379,43 @@ impl BridgeMetrics {
     pub fn ledger_calls(&self) -> u64 {
         self.ledger_calls.load(Ordering::Relaxed)
     }
+}
+
+thread_local! {
+    static T0_ACTIVE_METRICS: RefCell<Option<Arc<BridgeMetrics>>> = const { RefCell::new(None) };
+}
+
+/// Guarda RAII que marca a thread corrente como estando em `T0`.
+///
+/// Qualquer chamada ao [`ScopeLedger`] enquanto este guarda estiver ativo
+/// incrementa `BridgeMetrics::t0_ledger_calls` (controle positivo real de R7,
+/// impedindo que `t0_ledger_calls == 0` seja vacuidade).
+#[derive(Debug)]
+pub struct T0ScopeGuard {
+    prev: Option<Arc<BridgeMetrics>>,
+}
+
+impl Drop for T0ScopeGuard {
+    fn drop(&mut self) {
+        T0_ACTIVE_METRICS.with(|slot| {
+            *slot.borrow_mut() = self.prev.take();
+        });
+    }
+}
+
+/// Marca a thread atual como `T0` para telemetria ativa de `t0_ledger_calls`.
+pub fn enter_t0_guard(metrics: &Arc<BridgeMetrics>) -> T0ScopeGuard {
+    let prev = T0_ACTIVE_METRICS.with(|slot| slot.borrow_mut().replace(Arc::clone(metrics)));
+    T0ScopeGuard { prev }
+}
+
+#[inline]
+fn note_ledger_call_if_in_t0() {
+    T0_ACTIVE_METRICS.with(|slot| {
+        if let Some(m) = slot.borrow().as_ref() {
+            m.record_t0_ledger_call();
+        }
+    });
 }
 
 /// Ponte `T0 → T1` sobre o anel SPSC.
@@ -635,6 +678,7 @@ impl ScopeLedger {
 
     /// Persiste um envelope drenado.
     pub fn append(&mut self, record: DraftRecord) {
+        note_ledger_call_if_in_t0();
         let scope = record.scope;
         self.entries.push(record);
         self.by_scope
@@ -727,6 +771,7 @@ impl ScopeLedger {
         query: &[f32],
         out: &mut [f32],
     ) -> Result<(CueHit, f32), BridgeError> {
+        note_ledger_call_if_in_t0();
         self.queries += 1;
         if self.entries.is_empty() {
             return Err(BridgeError::EmptyScope);

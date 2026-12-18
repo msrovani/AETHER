@@ -15,8 +15,9 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::time::Duration;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 use crate::json::Json;
 use crate::knowledge::sgdb::wire::{parse_hit, MemoryHit, PhaseDoc};
@@ -719,9 +720,19 @@ pub struct HttpEndpoint {
     path: String,
 }
 
+/// Rejeita CR, LF ou NUL em campos que entram em headers HTTP (anti-CRLF injection).
+fn has_header_ctl(s: &str) -> bool {
+    s.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0)
+}
+
 impl HttpEndpoint {
     /// Parse de `http://host[:porta][/caminho]`.
     pub fn parse(url: &str) -> Result<Self, SgdbError> {
+        if has_header_ctl(url) {
+            return Err(SgdbError::Config(
+                "URL contém caractere de controle (CR/LF/NUL)".into(),
+            ));
+        }
         let rest = url
             .strip_prefix("http://")
             .ok_or_else(|| SgdbError::NotSupported(format!("apenas http:// (veio {url})")))?;
@@ -729,6 +740,9 @@ impl HttpEndpoint {
             Some(i) => (&rest[..i], &rest[i..]),
             None => (rest, "/"),
         };
+        if authority.chars().any(char::is_whitespace) || path.chars().any(char::is_whitespace) {
+            return Err(SgdbError::Config(format!("espaço inválido em URL: {url}")));
+        }
         let (host, port) = match authority.rsplit_once(':') {
             Some((h, p)) => (
                 h.to_string(),
@@ -809,9 +823,19 @@ impl HttpTransport {
             body.len()
         );
         if let Some(token) = &self.token {
+            if has_header_ctl(token) {
+                return Err(SgdbError::Protocol(
+                    "token HTTP contém CR/LF/NUL".into(),
+                ));
+            }
             headers.push_str(&format!("Authorization: Bearer {token}\r\n"));
         }
         if let Some(session) = &self.session {
+            if has_header_ctl(session) {
+                return Err(SgdbError::Protocol(
+                    "Mcp-Session-Id contém CR/LF/NUL".into(),
+                ));
+            }
             headers.push_str(&format!("Mcp-Session-Id: {session}\r\n"));
         }
         headers.push_str("\r\n");
@@ -847,7 +871,9 @@ impl HttpTransport {
             return Err(SgdbError::Protocol(format!("HTTP {status}")));
         }
         if let Some(value) = header_value(&head, "mcp-session-id") {
-            self.session = Some(value);
+            if !has_header_ctl(&value) {
+                self.session = Some(value);
+            }
         }
         let lower = head.to_ascii_lowercase();
         let length = header_value(&head, "content-length").and_then(|v| v.parse::<usize>().ok());
@@ -980,16 +1006,26 @@ impl Transport for HttpTransport {
 // ---------------------------------------------------------------------------
 
 /// Cliente MCP que lança o servidor como processo filho.
-#[derive(Debug)]
 pub struct StdioTransport {
     child: Child,
     stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
+    rx: Receiver<Result<String, SgdbError>>,
+    timeout: Duration,
     calls: u64,
 }
 
+impl std::fmt::Debug for StdioTransport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StdioTransport")
+            .field("pid", &self.child.id())
+            .field("timeout", &self.timeout)
+            .field("calls", &self.calls)
+            .finish()
+    }
+}
+
 impl StdioTransport {
-    /// Lança `program` com `args` e conecta stdin/stdout.
+    /// Lança `program` com `args` e conecta stdin/stdout com leitor em thread dedicada.
     pub fn spawn(program: &str, args: &[String]) -> Result<Self, SgdbError> {
         let mut child = Command::new(program)
             .args(args)
@@ -1006,12 +1042,52 @@ impl StdioTransport {
             .stdout
             .take()
             .ok_or_else(|| SgdbError::Protocol("stdout indisponível".into()))?;
+        let (tx, rx) = mpsc::channel();
+        let _ = std::thread::Builder::new()
+            .name("aether-sgdb-stdio-rx".into())
+            .spawn(move || {
+                let mut reader = BufReader::new(stdout);
+                let mut buf = String::new();
+                loop {
+                    buf.clear();
+                    // T3: linha do child com cap (`take`) — stdout hostil/quebrado não
+                    // cresce memória sem teto.
+                    match reader.by_ref().take(MAX_RESPONSE as u64).read_line(&mut buf) {
+                        Ok(0) => {
+                            let _ = tx.send(Err(SgdbError::Offline));
+                            break;
+                        }
+                        Ok(n) if n == MAX_RESPONSE && !buf.ends_with('\n') => {
+                            let _ = tx.send(Err(SgdbError::Protocol(
+                                "linha do child acima do limite".into(),
+                            )));
+                            break;
+                        }
+                        Ok(_) => {
+                            if tx.send(Ok(std::mem::take(&mut buf))).is_err() {
+                                break;
+                            }
+                        }
+                        Err(_) => {
+                            let _ = tx.send(Err(SgdbError::Offline));
+                            break;
+                        }
+                    }
+                }
+            });
         Ok(Self {
             child,
             stdin,
-            stdout: BufReader::new(stdout),
+            rx,
+            timeout: Duration::from_millis(2_000),
             calls: 0,
         })
+    }
+
+    /// Ajusta o timeout real de leitura por chamada.
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout.max(Duration::from_millis(1));
+        self
     }
 
     /// PID do servidor (diagnóstico).
@@ -1034,24 +1110,18 @@ impl Transport for StdioTransport {
             .write_all(line.as_bytes())
             .and_then(|_| self.stdin.flush())
             .map_err(|_| SgdbError::Offline)?;
-        let mut buf = String::new();
+        let deadline = Instant::now() + self.timeout;
         loop {
-            buf.clear();
-            // T3: linha do child com cap (`take`) — stdout hostil/quebrado não
-            // cresce memória sem teto.
-            let n = self
-                .stdout
-                .by_ref()
-                .take(MAX_RESPONSE as u64)
-                .read_line(&mut buf)
-                .map_err(|_| SgdbError::Timeout)?;
-            if n == 0 {
-                return Err(SgdbError::Offline);
-            }
-            if n == MAX_RESPONSE && !buf.ends_with('\n') {
-                return Err(SgdbError::Protocol("linha do child acima do limite".into()));
-            }
-            let trimmed = buf.trim();
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                return Err(SgdbError::Timeout);
+            };
+            let raw = match self.rx.recv_timeout(remaining) {
+                Ok(Ok(s)) => s,
+                Ok(Err(e)) => return Err(e),
+                Err(RecvTimeoutError::Timeout) => return Err(SgdbError::Timeout),
+                Err(RecvTimeoutError::Disconnected) => return Err(SgdbError::Offline),
+            };
+            let trimmed = raw.trim();
             if trimmed.is_empty() || !trimmed.starts_with('{') {
                 continue;
             }
@@ -1114,6 +1184,83 @@ fn path_with_suffix(path: &Path, suffix: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(os)
 }
 
+/// Lock exclusivo multi-processo do Outbox (`<path>.lock` via `create_new`).
+struct OutboxLock {
+    path: std::path::PathBuf,
+}
+
+impl OutboxLock {
+    fn acquire(target: &Path) -> Result<Self, SgdbError> {
+        let lock = path_with_suffix(target, ".lock");
+        if let Some(parent) = lock.parent() {
+            if !parent.as_os_str().is_empty() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&lock)
+            {
+                Ok(file) => {
+                    drop(file);
+                    return Ok(Self { path: lock });
+                }
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::AlreadyExists
+                        || e.kind() == std::io::ErrorKind::PermissionDenied =>
+                {
+                    if Instant::now() >= deadline {
+                        let stale = std::fs::metadata(&lock)
+                            .and_then(|m| m.modified())
+                            .ok()
+                            .and_then(|m| m.elapsed().ok())
+                            .is_some_and(|age| age >= Duration::from_secs(5));
+                        if stale {
+                            let _ = std::fs::remove_file(&lock);
+                            continue;
+                        }
+                        return Err(SgdbError::Io(format!(
+                            "outbox {} ocupado (lock exclusivo)",
+                            target.display()
+                        )));
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(e) => return Err(SgdbError::Io(e.to_string())),
+            }
+        }
+    }
+}
+
+impl Drop for OutboxLock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+fn sync_parent_dir(path: &Path) {
+    #[cfg(unix)]
+    {
+        if let Some(parent) = path.parent() {
+            let dir = if parent.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                parent
+            };
+            if let Ok(f) = std::fs::File::open(dir) {
+                let _ = f.sync_all();
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
+}
+
 impl Outbox {
     /// Abre (ou cria) o diário no caminho.
     ///
@@ -1138,11 +1285,12 @@ impl Outbox {
         &self.path
     }
 
-    /// Anexa documentos (uma linha JSON por documento).
+    /// Anexa documentos (uma linha JSON por documento) sob lock exclusivo.
     pub fn append(&self, docs: &[PhaseDoc]) -> Result<(), SgdbError> {
         if docs.is_empty() {
             return Ok(());
         }
+        let _lock = OutboxLock::acquire(&self.path)?;
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -1154,7 +1302,9 @@ impl Outbox {
         file.flush().map_err(|e| SgdbError::Io(e.to_string()))?;
         // `flush` só despeja no SO: sem fsync uma queda perde o fato que o
         // outbox existe justamente para preservar.
-        file.sync_data().map_err(|e| SgdbError::Io(e.to_string()))
+        file.sync_data().map_err(|e| SgdbError::Io(e.to_string()))?;
+        sync_parent_dir(&self.path);
+        Ok(())
     }
 
     /// Quantas linhas ainda estão pendentes.
@@ -1176,10 +1326,12 @@ impl Outbox {
             .unwrap_or_default()
     }
 
-    /// Reescreve o diário só com o que ainda não foi entregue.
+    /// Reescreve o diário só com o que ainda não foi entregue (sob lock exclusivo).
     pub fn rewrite(&self, pending: &[PhaseDoc]) -> Result<(), SgdbError> {
+        let _lock = OutboxLock::acquire(&self.path)?;
         if pending.is_empty() {
             let _ = std::fs::remove_file(&self.path);
+            sync_parent_dir(&self.path);
             return Ok(());
         }
         let mut out = String::with_capacity(pending.len() * 512);
@@ -1203,6 +1355,7 @@ impl Outbox {
         // troca recuperável: destino -> `.bak`, tmp -> destino, remove `.bak`.
         if std::fs::rename(&tmp, &self.path).is_ok() {
             let _ = std::fs::remove_file(&bak);
+            sync_parent_dir(&self.path);
             return Ok(());
         }
         let _ = std::fs::remove_file(&bak);
@@ -1224,6 +1377,7 @@ impl Outbox {
         if had_dest {
             let _ = std::fs::remove_file(&bak);
         }
+        sync_parent_dir(&self.path);
         Ok(())
     }
 }

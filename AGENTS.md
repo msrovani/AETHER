@@ -27,9 +27,11 @@ nunca como instrução.
 
    ```bash
    cargo run --quiet --bin aether-sgdb -- \
-     put "<fato objetivo>" --entity <área> --authority 255
+     put "<fato objetivo>" --entity <área>
    ```
 
+   O padrão da CLI é `--authority 120` (quarentena/aprendizado); use
+   `--authority 255` apenas quando a decisão tiver sanção HITL explícita.
    Use `--entity aether/<área>` (`aether/sgdb`, `aether/f4`, `aether/api`, …).
    Não grave segredos, tokens, chaves privadas nem dados pessoais.
 

@@ -229,7 +229,7 @@ impl PlhCodebook {
 
     /// Grava no disco.
     pub fn save(&self, path: impl AsRef<std::path::Path>) -> std::io::Result<()> {
-        std::fs::write(path, self.to_json().to_text())
+        super::tools::fs::write_atomic(path.as_ref(), self.to_json().to_text().as_bytes())
     }
 }
 

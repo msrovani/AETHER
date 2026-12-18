@@ -58,6 +58,8 @@ pub struct TrioOpts {
     pub system: Option<String>,
     /// Turnos anteriores `(role, content)` para a borda de linguagem.
     pub history: Vec<(String, String)>,
+    /// Escopo `(organism, run, app)` para recall/learn (None = default `(1, 0, 1)`).
+    pub scope: Option<ScopeId>,
 }
 
 /// Executa o fio: parse → (OOV cite | solve) → certify → learn ≤120 → HITL se High.
@@ -143,10 +145,11 @@ fn trio_oov(text: &str, conf: f32, fields: &mut Vec<(String, Json)>, opts: &Trio
     fields.push(("reason".into(), Json::str("oov_or_empty")));
     fields.push(("parse_oov".into(), Json::Bool(conf <= ABSTAIN_CEILING)));
 
+    let scope = opts.scope.unwrap_or_else(|| ScopeId::new(1, 0, 1));
     let mut citations_json = Vec::new();
     let mut claims: Vec<Claim> = Vec::new();
     if let Some(spec) = opts.sgdb.as_deref() {
-        if let Ok(mut mem) = MemoryCitations::new(spec) {
+        if let Ok(mut mem) = MemoryCitations::new_with_scope(spec, scope) {
             if let Ok(hits) = mem.recall(text, 8) {
                 for (i, h) in hits.iter().take(3).enumerate() {
                     let auth = h.authority.min(LEARN_AUTH_CAP);
@@ -177,6 +180,7 @@ fn trio_oov(text: &str, conf: f32, fields: &mut Vec<(String, Json)>, opts: &Trio
             if opts.learn {
                 let _ = learn_text(
                     opts.sgdb.as_deref(),
+                    scope,
                     &format!("learn/oov_cite: {}", utt.text),
                     LEARN_AUTH_CAP.min(96),
                 );
@@ -329,9 +333,11 @@ fn trio_goal(
     match certify_with_scribe_or_template(&outcome.claims, outcome.action, fields, opts, question) {
         Some(utt) => {
             if opts.learn {
+                let scope = opts.scope.unwrap_or_else(|| ScopeId::new(1, 0, 1));
                 let auth = utt.auth.clamp(AUTHORITY_QUARANTINE, LEARN_AUTH_CAP);
                 if let Some(key) = learn_text(
                     opts.sgdb.as_deref(),
+                    scope,
                     &format!("learn/{verdict}: {}", utt.text),
                     auth.min(LEARN_AUTH_CAP),
                 ) {
@@ -445,11 +451,10 @@ fn set_field(fields: &mut Vec<(String, Json)>, key: &str, value: Json) {
     }
 }
 
-fn learn_text(sgdb: Option<&str>, text: &str, auth: u8) -> Option<String> {
+fn learn_text(sgdb: Option<&str>, scope: ScopeId, text: &str, auth: u8) -> Option<String> {
     let spec = sgdb?;
     let cfg = SgdbConfig::from_env();
     let mut client = open(spec, cfg).ok()?;
-    let scope = ScopeId::new(1, 0, 1);
     let auth = auth.min(LEARN_AUTH_CAP);
     client
         .remember_text(
@@ -464,8 +469,20 @@ fn learn_text(sgdb: Option<&str>, text: &str, auth: u8) -> Option<String> {
         .flatten()
 }
 
-/// Promote auth 255 no n-sgdb após HITL (curate set_authority).
-pub fn promote_key_255(sgdb: Option<&str>, key: &str) -> Result<(), String> {
+/// Promote auth 255 no n-sgdb após HITL real (`curate set_authority`).
+///
+/// Exige `hitl_token` casando em tempo constante com `AETHER_HITL_TOKEN` do
+/// host/servidor. Sem segredo configurado ou token inválido, recusa (0 auto-255).
+pub fn promote_key_255(sgdb: Option<&str>, key: &str, hitl_token: &str) -> Result<(), String> {
+    let expected = std::env::var("AETHER_HITL_TOKEN")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "promote_key_255: AETHER_HITL_TOKEN ausente no host".to_string())?;
+    let presented = hitl_token.trim();
+    if presented.is_empty() || !crate::core::ct::token_eq(presented, &expected) {
+        return Err("promote_key_255: hitl_token inválido".into());
+    }
     let spec = sgdb.ok_or_else(|| "sgdb ausente".to_string())?;
     let cfg = SgdbConfig::from_env();
     let mut client: SgdbClient<Box<dyn Transport>> = open(spec, cfg).map_err(|e| e.to_string())?;
@@ -543,5 +560,14 @@ mod tests {
         } else {
             assert!(!turn.content.is_empty());
         }
+    }
+
+    #[test]
+    fn promote_key_255_exige_hitl_token() {
+        let err = promote_key_255(Some("mock"), "md/L3/k", "").unwrap_err();
+        assert!(
+            err.contains("AETHER_HITL_TOKEN") || err.contains("hitl_token"),
+            "{err}"
+        );
     }
 }

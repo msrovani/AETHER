@@ -779,14 +779,16 @@ pub struct RecallCitation {
 }
 
 impl MemoryCitations {
-    /// Abre a memória durável uma vez (o chat reusa em todo turno OOV).
+    /// Abre a memória durável uma vez no escopo padrão `(1, 0, 1)`.
     pub fn new(spec: &str) -> Result<Self, String> {
+        Self::new_with_scope(spec, ScopeId::new(1, 0, 1))
+    }
+
+    /// Abre a memória durável amarrada a um `ScopeId` explícito (R8).
+    pub fn new_with_scope(spec: &str, scope: ScopeId) -> Result<Self, String> {
         let cfg = SgdbConfig::from_env();
         let client = open(spec, cfg).map_err(|e| e.to_string())?;
-        Ok(Self {
-            client,
-            scope: ScopeId::new(1, 0, 1),
-        })
+        Ok(Self { client, scope })
     }
 
     /// Recall textual cru — citações, não afirmações.

@@ -274,15 +274,42 @@ fn http_get_plain(url: &str, host: &str) -> Result<String, ToolError> {
             "http.get: path com CR/LF/espaço/controle (anti-smuggling)".into(),
         ));
     }
-    // R4: connect_timeout — antes `TcpStream::connect` sem teto (SYN retries
-    // no Windows podem bloquear 20 s+), anulando o read_timeout de 5 s.
-    let addr = (host, 80u16)
+    // R4 + SSRF: resolve todos os endereços e valida `ip_allowed` em TODOS antes
+    // de abrir qualquer socket (fail-closed contra DNS rebinding / dual-stack).
+    let addrs: Vec<std::net::SocketAddr> = (host, 80u16)
         .to_socket_addrs()
         .map_err(|e| ToolError::Failed(format!("resolve: {e}")))?
-        .next()
-        .ok_or_else(|| ToolError::Failed("host sem endereço".into()))?;
-    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
-        .map_err(|e| ToolError::Failed(format!("connect: {e}")))?;
+        .collect();
+    if addrs.is_empty() {
+        return Err(ToolError::Failed("host sem endereço".into()));
+    }
+    for addr in &addrs {
+        if !ip_allowed(addr.ip()) {
+            return Err(ToolError::Precondition(format!(
+                "http.get: endereço bloqueado por política SSRF ({})",
+                addr.ip()
+            )));
+        }
+    }
+    let mut last_err = None;
+    let mut stream_opt = None;
+    for addr in &addrs {
+        match TcpStream::connect_timeout(addr, Duration::from_secs(5)) {
+            Ok(s) => {
+                stream_opt = Some(s);
+                break;
+            }
+            Err(e) => last_err = Some(e),
+        }
+    }
+    let mut stream = stream_opt.ok_or_else(|| {
+        ToolError::Failed(format!(
+            "connect: {}",
+            last_err
+                .map(|e| e.to_string())
+                .unwrap_or_else(|| "nenhum endereço acessível".into())
+        ))
+    })?;
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
     stream.set_write_timeout(Some(Duration::from_secs(5))).ok();
     let req = format!("GET {path} HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n");
@@ -300,4 +327,19 @@ fn http_get_plain(url: &str, host: &str) -> Result<String, ToolError> {
         .map(|(_, b)| b.to_string())
         .unwrap_or_else(|| text.into_owned());
     Ok(body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn http_get_plain_bloqueia_ssrf_loopback() {
+        let err = http_get_plain("http://127.0.0.1/", "127.0.0.1")
+            .expect_err("loopback deve ser recusado por ip_allowed");
+        assert!(
+            matches!(err, ToolError::Precondition(_)),
+            "esperado Precondition SSRF, veio: {err:?}"
+        );
+    }
 }

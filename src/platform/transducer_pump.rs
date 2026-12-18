@@ -144,6 +144,9 @@ fn producer(mut tx: SpscProducer<SensorFrame, PUMP_CAPACITY>, stop: Arc<AtomicBo
             match tx.try_push(frame) {
                 Ok(()) => break,
                 Err(_) => {
+                    if stop.load(Ordering::Acquire) {
+                        return;
+                    }
                     spin = spin.wrapping_add(1);
                     if spin < 64 {
                         std::hint::spin_loop();
@@ -157,5 +160,20 @@ fn producer(mut tx: SpscProducer<SensorFrame, PUMP_CAPACITY>, stop: Arc<AtomicBo
         // 200 µs é o passo nominal; no Windows o sleep pode esticar. O anel
         // absorve o jitter e o consumidor nunca bloqueia.
         std::thread::sleep(Duration::from_micros(200));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stop_nao_trava_com_anel_cheio() {
+        let (mut pump, _sink) = TransducerPump::start(42).expect("start pump");
+        // Espera o producer encher o anel sem ninguém consumir.
+        std::thread::sleep(Duration::from_millis(40));
+        let t0 = Instant::now();
+        pump.stop();
+        assert!(t0.elapsed() < Duration::from_secs(2));
     }
 }

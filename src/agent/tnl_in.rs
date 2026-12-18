@@ -4,7 +4,6 @@
 //! Bordas externas só emitem texto/struct → este funil; o core não muda
 //! o contrato sem versionar o artefato.
 
-use std::fs;
 use std::path::Path;
 
 use crate::json::Json;
@@ -71,11 +70,8 @@ fn example(text: &str, kind: &str, subject: &str, relation: &str) -> Json {
 
 /// Grava o artefato (cria `target/` se preciso).
 pub fn write_tnl_in_contract(path: impl AsRef<Path>) -> Result<(), String> {
-    let path = path.as_ref();
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    fs::write(path, tnl_in_contract_json().to_string()).map_err(|e| e.to_string())
+    super::tools::fs::write_atomic(path.as_ref(), tnl_in_contract_json().to_string().as_bytes())
+        .map_err(|e| e.to_string())
 }
 
 /// Gate de fixtures: fact/sat/memory/act-path + OOV abstain (0 Goal inventado).

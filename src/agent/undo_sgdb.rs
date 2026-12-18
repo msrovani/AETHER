@@ -677,10 +677,10 @@ impl UndoBackend for SgdbUndoBackend {
     }
 }
 
-/// Token configurado confere com o informado?
+/// Token configurado confere com o informado? (comparação em tempo constante).
 fn token_ok(state: &State, token: Option<&str>) -> bool {
     match (state.token.as_deref(), token) {
-        (Some(want), Some(got)) => !want.is_empty() && want == got.trim(),
+        (Some(want), Some(got)) => !want.is_empty() && crate::core::ct::token_eq(want, got.trim()),
         _ => false,
     }
 }

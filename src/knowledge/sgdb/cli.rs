@@ -71,7 +71,7 @@ ESCOPO E ESCRITA
   --scope-app NOME       scope_app do banco (padrão AETHER)
   --scope-agent NOME     scope_agent (padrão aether-engine)
   --layer L3|L4|...      camada do fato textual (padrão L3)
-  --authority N          autoridade 0..255 (padrão 255 = HITL)
+  --authority N          autoridade 0..255 (padrão 120; 255 só com HITL)
   --entity NOME          entidade extra (repetível; `--entities a,b` também)
   --ttl-ms N             TTL em ms
   --reason TEXTO         motivo do forget (padrão: operador)
@@ -150,7 +150,7 @@ impl Default for Invocation {
             quiet: false,
             k: 8,
             layer: "L3".to_string(),
-            authority: 255,
+            authority: 120,
             ttl_ms: None,
             retries: None,
             timeout_ms: None,
@@ -226,6 +226,8 @@ impl Invocation {
 }
 
 /// Carrega `.env` da raiz do repo (não sobrescreve variáveis já definidas).
+/// `AETHER_SGDB_STDIO` via `.env` exige opt-in explícito no ambiente real
+/// (`AETHER_SGDB_ALLOW_DOTENV_STDIO=1`) para impedir execução arbitrária por `.env`.
 fn load_dotenv() {
     let Some(root) = discover_aether_root() else {
         return;
@@ -234,6 +236,10 @@ fn load_dotenv() {
     let Ok(text) = std::fs::read_to_string(&path) else {
         return;
     };
+    let allow_stdio = std::env::var("AETHER_SGDB_ALLOW_DOTENV_STDIO")
+        .ok()
+        .as_deref()
+        == Some("1");
     for raw in text.lines() {
         let line = raw.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -246,9 +252,13 @@ fn load_dotenv() {
         if key.is_empty() || std::env::var_os(key).is_some() {
             continue;
         }
+        if key == "AETHER_SGDB_STDIO" && !allow_stdio {
+            continue;
+        }
         let mut val = value.trim().to_string();
-        if (val.starts_with('"') && val.ends_with('"'))
-            || (val.starts_with('\'') && val.ends_with('\''))
+        if val.len() >= 2
+            && ((val.starts_with('"') && val.ends_with('"'))
+                || (val.starts_with('\'') && val.ends_with('\'')))
         {
             val = val[1..val.len() - 1].to_string();
         }

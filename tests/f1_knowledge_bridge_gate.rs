@@ -17,8 +17,8 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use aether_engine::core::knowledge_bridge_f1::{
-    BridgeError, Certificate, DraftRecord, KnowledgeEvent, KnowledgeSink, KnowledgeSource, Layer,
-    ScopeId, ScopeLedger, SpscKnowledgePhaseBridge, MAX_PHASE_BYTES,
+    enter_t0_guard, BridgeError, Certificate, DraftRecord, KnowledgeEvent, KnowledgeSink,
+    KnowledgeSource, Layer, ScopeId, ScopeLedger, SpscKnowledgePhaseBridge, MAX_PHASE_BYTES,
 };
 
 // ---------------------------------------------------------------------------
@@ -166,7 +166,10 @@ fn gate2_zero_chamadas_ao_ledger_no_t0() {
         })
         .with_authority(255)
         .with_payload(&payload);
-        let _ = tx.record(&ev);
+        {
+            let _t0 = enter_t0_guard(tx.metrics());
+            let _ = tx.record(&ev);
+        }
 
         if cycle % 16 == 0 {
             rx.drain_batch(&mut drained, RING);
@@ -185,6 +188,21 @@ fn gate2_zero_chamadas_ao_ledger_no_t0() {
         "o T1 deveria registrar chamadas"
     );
     assert_eq!(rx.metrics().drained(), drained.len() as u64);
+
+    // Controle positivo (anti-vacuidade R9): chamar ScopeLedger dentro do guarda
+    // T0 DEVE incrementar `t0_ledger_calls`, provando que o contador é ativo.
+    let mut ledger = ScopeLedger::new();
+    {
+        let _t0 = enter_t0_guard(tx.metrics());
+        ledger.append(drained[0].clone());
+        let mut out = vec![0.0f32; 320];
+        let _ = ledger.cue_into(ScopeId::new(3, 1, 1), &[0.0f32; 320], &mut out);
+    }
+    assert_eq!(
+        tx.metrics().t0_ledger_calls(),
+        2,
+        "controle positivo R7 falhou: t0_ledger_calls não incrementou ao chamar o ledger em T0"
+    );
 }
 
 // ---------------------------------------------------------------------------

@@ -615,12 +615,7 @@ pub fn facts_jsonl(claims: &[Claim]) -> String {
 
 /// Grava `facts.jsonl` e devolve o número de triplas.
 pub fn write_facts(path: &Path, claims: &[Claim]) -> std::io::Result<usize> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)?;
-        }
-    }
-    std::fs::write(path, facts_jsonl(claims))?;
+    super::tools::fs::write_atomic(path, facts_jsonl(claims).as_bytes())?;
     Ok(claims.len())
 }
 

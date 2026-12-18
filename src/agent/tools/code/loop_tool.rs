@@ -24,7 +24,8 @@ pub(crate) fn apply_proposal(
     let src = String::from_utf8(prev_bytes.clone())
         .map_err(|_| ToolError::Failed("arquivo não utf-8".into()))?;
     let next = prop.apply(&src)?;
-    std::fs::write(&path, next.as_bytes()).map_err(|e| ToolError::Failed(e.to_string()))?;
+    crate::agent::tools::fs::write_atomic(&path, next.as_bytes())
+        .map_err(|e| ToolError::Failed(e.to_string()))?;
     ctx.push_effect(Effect::FsWrite {
         path: path.display().to_string(),
         prev: Some(prev_bytes),

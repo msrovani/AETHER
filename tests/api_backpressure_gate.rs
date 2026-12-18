@@ -27,7 +27,7 @@ fn start_cfg(cfg: ApiConfig) -> SocketAddr {
 fn health_ok(addr: SocketAddr) -> bool {
     let mut s = TcpStream::connect(addr).expect("connect health");
     s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    s.write_all(b"GET /health HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n")
+    s.write_all(b"GET /health HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n")
         .expect("write health");
     let mut resp = String::new();
     s.read_to_string(&mut resp).expect("read health");
@@ -72,7 +72,7 @@ fn t6_respostas_sem_cors_wildcard() {
     let addr = start_cfg(ApiConfig::default());
     let mut s = TcpStream::connect(addr).expect("connect");
     s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    s.write_all(b"GET /health HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n")
+    s.write_all(b"GET /health HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n")
         .expect("write");
     let mut resp = String::new();
     s.read_to_string(&mut resp).expect("read");
@@ -100,13 +100,13 @@ fn overload_responde_503_e_o_servidor_fica_vivo() {
     let mut a = TcpStream::connect(addr).expect("connect A");
     a.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
     a.write_all(
-        b"POST /v1/aether/cue HTTP/1.1\r\nhost: x\r\ncontent-length: 999999\r\n\r\n{\"x\":",
+        b"POST /v1/aether/cue HTTP/1.1\r\nhost: localhost\r\ncontent-length: 999999\r\n\r\n{\"x\":",
     )
     .expect("write A");
     // B: header incompleto → enfileirado (worker ocupado com A).
     let mut b = TcpStream::connect(addr).expect("connect B");
     b.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    b.write_all(b"GET /health HTTP/1.1\r\nhost: x")
+    b.write_all(b"GET /health HTTP/1.1\r\nhost: localhost")
         .expect("write B");
     // A e B já foram aceitos (contador = max_conns).
     std::thread::sleep(Duration::from_millis(120));
@@ -114,7 +114,7 @@ fn overload_responde_503_e_o_servidor_fica_vivo() {
     // C: acima do teto → 503 explícito (antes: crescia a fila para sempre).
     let mut c = TcpStream::connect(addr).expect("connect C");
     c.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    c.write_all(b"GET /health HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n")
+    c.write_all(b"GET /health HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n")
         .expect("write C");
     let mut resp = String::new();
     c.read_to_string(&mut resp).expect("read C");

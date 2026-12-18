@@ -10,6 +10,7 @@
 //! * [`lan`] — configuração de multicast para o nó Kuramoto (rede local).
 
 pub mod cadence;
+pub mod job_object;
 pub mod mitosis;
 pub mod priority;
 pub mod s0_mmap;

@@ -168,12 +168,10 @@ fn bundles(j64: &[f64], k: usize, n: usize, seed: u64) -> Bundles {
 }
 
 #[test]
+#[ignore = "requer adapter GPU real (rode com -- --include-ignored e AETHER_REQUIRE_GPU=1)"]
 fn sweep_gpu_pareia_com_o_solver() {
     let st = gpu::status();
-    if !st.available {
-        eprintln!("skip (sem GPU): {}", st.summary());
-        return;
-    }
+    assert!(st.available, "sem adapter GPU: {}", st.summary());
     let _gpu = gpu_guard();
     println!("adapter em uso: {}", st.summary());
 
@@ -316,12 +314,10 @@ fn sweep_gpu_pareia_com_o_solver() {
 }
 
 #[test]
+#[ignore = "requer adapter GPU real (rode com -- --include-ignored e AETHER_REQUIRE_GPU=1)"]
 fn sweep_gpu_razao_minima_2x() {
     let st = gpu::status();
-    if !st.available {
-        eprintln!("skip (sem GPU): {}", st.summary());
-        return;
-    }
+    assert!(st.available, "sem adapter GPU: {}", st.summary());
     let _gpu = gpu_guard();
     let j64 = landscape(K_BATCH, N, SEED);
     let b = bundles(&j64, K_BATCH, N, SEED);
@@ -443,12 +439,10 @@ fn e2c_glass(n: usize, k: usize, delta: f64, seed: u64) -> (Vec<f64>, Vec<f64>) 
 /// externo (que entra na energia, no `descend` e na fuga) é exercitado nas
 /// mesmas instâncias que o E2c-2 usa, e a razão é medida no lote.
 #[test]
+#[ignore = "requer adapter GPU real (rode com -- --include-ignored e AETHER_REQUIRE_GPU=1)"]
 fn e2c_glass_com_vies_na_gpu() {
     let st = gpu::status();
-    if !st.available {
-        eprintln!("skip (sem GPU): {}", st.summary());
-        return;
-    }
+    assert!(st.available, "sem adapter GPU: {}", st.summary());
     let _gpu = gpu_guard();
 
     let k_inst = 1_000usize;

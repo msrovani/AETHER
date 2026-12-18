@@ -308,6 +308,7 @@ impl Parser<'_> {
             Some(b'{') => {
                 self.i += 1;
                 let mut v: Vec<(String, Json)> = Vec::new();
+                let mut seen: Option<std::collections::BTreeSet<String>> = None;
                 self.ws();
                 if self.peek() == Some(b'}') {
                     self.i += 1;
@@ -326,7 +327,18 @@ impl Parser<'_> {
                     self.i += 1;
                     self.ws();
                     let val = self.value(depth + 1)?;
-                    if v.iter().any(|(existing, _)| existing == &k) {
+                    if let Some(set) = seen.as_mut() {
+                        if !set.insert(k.clone()) {
+                            return Err(self.err(JsonErrorKind::DuplicateKey));
+                        }
+                    } else if v.len() > 16 {
+                        let mut set: std::collections::BTreeSet<String> =
+                            v.iter().map(|(existing, _)| existing.clone()).collect();
+                        if !set.insert(k.clone()) {
+                            return Err(self.err(JsonErrorKind::DuplicateKey));
+                        }
+                        seen = Some(set);
+                    } else if v.iter().any(|(existing, _)| existing == &k) {
                         return Err(self.err(JsonErrorKind::DuplicateKey));
                     }
                     v.push((k, val));
@@ -537,6 +549,22 @@ mod tests {
         );
         // Aninhados em arrays tamb?m s?o objetos e seguem a regra.
         assert!(Json::parse(r#"[{"a":1,"b":2},{"c":3}]"#).is_ok());
+
+        // Objeto grande (> 16 chaves) usa BTreeSet e rejeita duplicata.
+        let mut big = String::from("{");
+        for i in 0..32 {
+            if i > 0 {
+                big.push(',');
+            }
+            big.push_str(&format!(r#""k{i}":{i}"#));
+        }
+        let ok_big = format!("{big}}}");
+        assert!(Json::parse(&ok_big).is_ok());
+        let dup_big = format!(r#"{big},"k0":999}}"#);
+        assert_eq!(
+            Json::parse(&dup_big).unwrap_err().kind,
+            JsonErrorKind::DuplicateKey
+        );
     }
 
     #[test]

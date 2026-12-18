@@ -46,11 +46,12 @@ const BANK: &str = "data/rounds/20261117_b1/hv/bank.bin";
 const IDX: &str = "data/rounds/20261117_b1/hv/bank.idx";
 
 #[test]
+#[ignore = "requer artefato data/rounds/20261117_b1/hv/bank.bin (rode com -- --ignored)"]
 fn b1_recall_p99_rss() {
-    if !Path::new(BANK).exists() {
-        eprintln!("B1: bank de 10k ausente, sem número sintético");
-        return;
-    }
+    assert!(
+        Path::new(BANK).exists(),
+        "B1: bank de 10k ausente em {BANK} (sem artefato o gate falha em vez de dar verde falso)"
+    );
     let mut bank = HvBank::load(Path::new(BANK), Path::new(IDX)).expect("bank");
     assert!(bank.count() >= 10_000, "count {}", bank.count());
     // MSG 0440 ACHADO_1: em n≥10k o caminho tem de ser LSH, não varredura exata.

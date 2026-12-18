@@ -11,7 +11,7 @@
 //! intocado para não regredir o planner; a versão calibrada vive em
 //! [`SelfModel::calibrated_success`].
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 
 use crate::json::Json;
@@ -157,7 +157,7 @@ impl Beta {
 /// Modelo de competência.
 #[derive(Debug)]
 pub struct SelfModel {
-    stats: HashMap<(String, u64), Beta>,
+    stats: BTreeMap<(String, u64), Beta>,
     episodes: u64,
     samples: VecDeque<CalibrationSample>,
     temperature: f64,
@@ -174,7 +174,7 @@ impl SelfModel {
     /// Cria com política opcional.
     pub fn new(path: Option<PathBuf>) -> Self {
         Self {
-            stats: HashMap::new(),
+            stats: BTreeMap::new(),
             episodes: 0,
             samples: VecDeque::new(),
             temperature: 1.0,
@@ -449,7 +449,7 @@ impl SelfModel {
             ("stats", Json::Arr(entries)),
             ("calibration", Json::Arr(samples)),
         ]);
-        let _ = std::fs::write(path, doc.to_text());
+        let _ = super::tools::fs::write_atomic(path, doc.to_text().as_bytes());
     }
 
     /// Carrega a política, se existir.

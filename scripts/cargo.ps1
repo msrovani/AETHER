@@ -2,10 +2,9 @@
 # shim em ~/.cargo/bin (máquinas onde só os toolchains do rustup existem).
 $ErrorActionPreference = "Stop"
 
-# MinGW: prefere o caminho clássico; senão usa o que já estiver no PATH.
-$bin = "C:\Users\msrov\Tools\mingw64\mingw64\bin"
-if ((Test-Path $bin) -and ($env:PATH -notlike "*$bin*")) {
-    $env:PATH = "$bin;$env:PATH"
+# MinGW: opcional via AETHER_MINGW_BIN; senão usa o que já estiver no PATH.
+if ($env:AETHER_MINGW_BIN -and (Test-Path $env:AETHER_MINGW_BIN) -and ($env:PATH -notlike "*$($env:AETHER_MINGW_BIN)*")) {
+    $env:PATH = "$($env:AETHER_MINGW_BIN);$env:PATH"
 }
 
 function Find-Cargo {

@@ -145,10 +145,7 @@ impl CoderT3Report {
 
     /// Grava JSON.
     pub fn write_to(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(path, self.to_json().to_string())
+        crate::agent::tools::fs::write_atomic(path, self.to_json().to_string().as_bytes())
     }
 }
 

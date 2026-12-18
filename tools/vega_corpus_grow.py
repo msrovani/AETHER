@@ -30,9 +30,10 @@ ROOT = Path(__file__).resolve().parents[1]
 STARTER = ROOT / "data" / "vega_calibration_starter.json"
 DEFAULT_OUT = ROOT / "data" / "vega_flywheel_v1.json"
 DEFAULT_FORUM = Path(
-    os.environ.get("FORUM")
+    os.environ.get("AETHER_FORUM")
+    or os.environ.get("FORUM")
     or os.environ.get("FORUM_PATH")
-    or r"C:\Users\msrov\Desktop\FORUM.txt"
+    or (ROOT / "FORUM.txt")
 )
 
 # Alvo do plano F3 (por cabeça de decisão)

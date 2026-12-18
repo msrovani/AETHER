@@ -60,7 +60,7 @@ Tema: slate + teal (lab). Host report é relido do JSON após o job (sem re-sond
 |---|---|
 | Enviar | Thread HTTP `POST {base}/v1/chat/completions` com `messages` + escopo org/run/app; parse `x_aether` → bolha com verdict |
 | Limpar | Zera histórico (mantém aviso de sistema) |
-| Pré-req | `aether-api` no ar (`cargo run --release --bin aether-api --features api`) |
+| Pré-req | `aether-api` no ar (`cargo run --profile release-unwind --bin aether-api --features api`) |
 
 ## Contrato usabilidade (MSG 0449)
 

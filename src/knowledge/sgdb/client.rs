@@ -209,13 +209,9 @@ pub fn open_transport(spec: &str, cfg: &SgdbConfig) -> Result<Box<dyn Transport>
         return Ok(Box::new(transport));
     }
     if let Some(command) = spec.strip_prefix("stdio:") {
-        let mut parts = command.split_whitespace();
-        let program = parts
-            .next()
-            .ok_or_else(|| SgdbError::Config("stdio: exige um programa".into()))?;
-        let args: Vec<String> = parts.map(str::to_string).collect();
-        guard_stdio_spawn(program, &args)?;
-        let transport = StdioTransport::spawn(program, &args)?;
+        let (program, args) = parse_stdio_command(command)?;
+        guard_stdio_spawn(&program, &args)?;
+        let transport = StdioTransport::spawn(&program, &args)?.with_timeout(cfg.timeout());
         return Ok(Box::new(transport));
     }
     Err(SgdbError::Config(format!(
@@ -223,18 +219,87 @@ pub fn open_transport(spec: &str, cfg: &SgdbConfig) -> Result<Box<dyn Transport>
     )))
 }
 
-/// Guarda de spawn stdio (T2). O env é config confiável, mas a invariante
-/// "sem shell" (W1/W8) vale aqui também:
-/// * shells duros (`sh`/`bash`/`dash`/`zsh`/`ksh`/`pwsh`/`cmd`) **nunca**;
+/// Divide a parte `stdio:<comando>` respeitando aspas simples e duplas para
+/// suportar caminhos com espaços (ex.: `"C:\Program Files\nsgdb\mcp_server.exe"`).
+///
+/// Preserva backslashes literais (caminhos Windows); dentro de aspas duplas,
+/// `\"` escapa aspas literais.
+fn parse_stdio_command(command: &str) -> Result<(String, Vec<String>), SgdbError> {
+    let mut tokens: Vec<String> = Vec::new();
+    let mut current = String::new();
+    let mut in_token = false;
+    let mut quote: Option<char> = None;
+    let mut chars = command.chars().peekable();
+
+    while let Some(c) = chars.next() {
+        match quote {
+            Some(q) => {
+                if q == '"' && c == '\\' && chars.peek() == Some(&'"') {
+                    chars.next();
+                    current.push('"');
+                } else if c == q {
+                    quote = None;
+                } else {
+                    current.push(c);
+                }
+            }
+            None => {
+                if c == '"' || c == '\'' {
+                    quote = Some(c);
+                    in_token = true;
+                } else if c.is_whitespace() {
+                    if in_token {
+                        tokens.push(std::mem::take(&mut current));
+                        in_token = false;
+                    }
+                } else {
+                    current.push(c);
+                    in_token = true;
+                }
+            }
+        }
+    }
+
+    if quote.is_some() {
+        return Err(SgdbError::Config("stdio: aspas não fechadas".into()));
+    }
+    if in_token {
+        tokens.push(current);
+    }
+
+    let mut iter = tokens.into_iter();
+    let program = iter
+        .next()
+        .filter(|p| !p.is_empty())
+        .ok_or_else(|| SgdbError::Config("stdio: exige um programa".into()))?;
+    Ok((program, iter.collect()))
+}
+
+/// Guarda de spawn stdio (T2). Normaliza `Path::file_name()` para bloquear
+/// caminhos completos de shells (`/bin/sh`, `C:\Windows\System32\cmd.exe`):
+/// * shells duros (`sh`/`bash`/`dash`/`zsh`/`ksh`/`pwsh`/`cmd`/`wsl`/...) **nunca**;
 /// * `powershell` **só** no shape do launcher documentado:
 ///   `-NoProfile -File <caminho.ps1>` (sem `-Command`/`-EncodedCommand`/
 ///   `-ExecutionPolicy` — nada de string de comando).
 fn guard_stdio_spawn(program: &str, args: &[String]) -> Result<(), SgdbError> {
-    let lower = program.to_ascii_lowercase();
+    let file_name = std::path::Path::new(program)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| SgdbError::Config(format!("stdio: programa inválido: {program}")))?;
+    let lower = file_name.to_ascii_lowercase();
     let stem = lower.strip_suffix(".exe").unwrap_or(&lower);
     if matches!(
         stem,
-        "sh" | "bash" | "dash" | "zsh" | "ksh" | "pwsh" | "cmd"
+        "sh" | "bash"
+            | "dash"
+            | "zsh"
+            | "ksh"
+            | "pwsh"
+            | "cmd"
+            | "wsl"
+            | "mshta"
+            | "wscript"
+            | "cscript"
     ) {
         return Err(SgdbError::Config(format!(
             "stdio: shell não permitido: {program} (use binário concreto)"
@@ -945,5 +1010,39 @@ mod tests {
         assert_eq!(hits[0].authority, Authority::from_untrusted_text(255).raw());
         assert_eq!(hits[0].authority, 120);
         assert!(!hits[0].is_phase);
+    }
+
+    #[test]
+    fn parse_stdio_command_suporta_espacos_e_aspas() {
+        // Invocação simples sem espaços (retrocompatível).
+        let (prog, args) = parse_stdio_command("mcp_server --db target/a.db").unwrap();
+        assert_eq!(prog, "mcp_server");
+        assert_eq!(args, vec!["--db", "target/a.db"]);
+
+        // Caminho Windows com espaços e backslashes preservados.
+        let (prog, args) = parse_stdio_command(
+            r#""C:\Program Files\neural sgdb\mcp_server.exe" --db "C:\My Data\sgdb.db""#,
+        )
+        .unwrap();
+        assert_eq!(prog, r"C:\Program Files\neural sgdb\mcp_server.exe");
+        assert_eq!(args, vec!["--db", r"C:\My Data\sgdb.db"]);
+
+        // Aspas simples.
+        let (prog, args) = parse_stdio_command("'/opt/my app/mcp_server' --port 8090").unwrap();
+        assert_eq!(prog, "/opt/my app/mcp_server");
+        assert_eq!(args, vec!["--port", "8090"]);
+
+        // Aspas não fechadas e vazio falham com SgdbError::Config.
+        assert!(parse_stdio_command(r#""C:\Program Files\mcp_server.exe"#).is_err());
+        assert!(parse_stdio_command("   ").is_err());
+
+        // Guarda de shell continua ativa mesmo com caminho entre aspas.
+        let Err(err) = open_transport(
+            r#"stdio:"C:\Windows\System32\cmd.exe" /c echo"#,
+            &SgdbConfig::default(),
+        ) else {
+            panic!("cmd.exe deve ser bloqueado");
+        };
+        assert!(err.to_string().contains("shell não permitido"), "{err}");
     }
 }

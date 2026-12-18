@@ -76,7 +76,7 @@ Artefatos: `target/aether_transplant_uso.json`, `target/aether_api_eval.json`, `
 
 Na aba **Console IA**: digite uma pergunta e **Enviar**. O hub chama a API local (`POST /v1/chat/completions`) e mostra o verdict **cite / act / abstain** com evidência — não é chatbot LLM.
 
-Pré-requisito: `cargo run --release --bin aether-api --features api` (URL default `http://127.0.0.1:8787`, ou `AETHER_API_URL`).
+Pré-requisito: `cargo run --profile release-unwind --bin aether-api --features api` (URL default `http://127.0.0.1:8787`, ou `AETHER_API_URL`).
 
 ## 7c) T-DEC — o AETHER **não** fica preso a um único modelo
 

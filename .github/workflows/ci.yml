@@ -42,7 +42,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  RUSTFLAGS: "-C target-cpu=x86-64-v2"
+  RUSTFLAGS: '-C target-cpu=x86-64-v2 --cfg curve25519_dalek_backend="serial"'
 
 jobs:
   # Matriz 1 — build padrão. É o contrato do crate distribuído:
@@ -70,11 +70,11 @@ jobs:
       - name: fmt
         run: cargo fmt --all --check
 
-      - name: clippy (default)
-        run: cargo clippy --all-targets -- -D warnings
+      - name: clippy (default, workspace)
+        run: cargo clippy --workspace --locked --all-targets -- -D warnings
 
-      - name: test (release, default)
-        run: cargo test --release
+      - name: test (release, default, workspace)
+        run: cargo test --workspace --locked --release
 
   # Matriz 2 — todos os opt-in ligados. Impede que `jit` e `affinity`
   # regridam silenciosamente para os fallbacks (os testes com
@@ -99,11 +99,14 @@ jobs:
         with:
           key: all-features-${{ matrix.os }}
 
-      - name: clippy (all-features)
-        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: clippy (all-features, crate raiz)
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
-      - name: test (release, all-features)
-        run: cargo test --release --all-features
+      - name: test (release, all-features, crate raiz)
+        run: cargo test --locked --release --all-features
+
+      - name: check aether-decision (sem pyo3)
+        run: cargo test --locked --release -p aether_decision
 
   features:
     name: feature isolada (${{ matrix.feature }})
@@ -125,11 +128,11 @@ jobs:
 
       - name: check (sem nenhuma feature)
         if: matrix.feature == 'none'
-        run: cargo check --release --no-default-features
+        run: cargo check --locked --release --no-default-features
 
       - name: check (feature isolada)
         if: matrix.feature != 'none'
-        run: cargo check --release --no-default-features --features ${{ matrix.feature }}
+        run: cargo check --locked --release --no-default-features --features ${{ matrix.feature }}
 
   organismo:
     name: organismo (Definição de Pronto §8)
@@ -148,14 +151,16 @@ jobs:
       - name: definição de pronto (headless)
         run: bash scripts/check_organism.sh 10s
 
-  # Gate de allowlist + supply chain: dependências diretas por bucket,
-  # Cargo.lock transitivo (origem/checksum) e advisories conhecidos.
+  # Gate de allowlist + supply chain: dependências diretas/dev de todo o workspace,
+  # cargo metadata --locked, Cargo.lock transitivo (origem/SHA-256) e advisories.
   deps-gate:
     name: deps-gate (allowlist + lock)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: toolchain (stable)
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - name: python deps gate
         run: python3 tools/deps_gate.py
 
@@ -190,7 +195,7 @@ jobs:
         with:
           key: release-checks
       - name: test (perfil release-checks)
-        run: cargo test --profile release-checks --no-fail-fast
+        run: cargo test --workspace --locked --profile release-checks --no-fail-fast
 
   # Onda 3: suíte de propriedades/fuzz determinística (sem crates novas) roda
   # na agenda semanal; os mesmos testes também rodam nos jobs de teste regulares.
@@ -207,11 +212,11 @@ jobs:
         with:
           key: properties-fuzz
       - name: property/fuzz gate
-        run: cargo test --release --features "api crypto" --test properties_gate -- --nocapture
+        run: cargo test --locked --release --features "api crypto" --test properties_gate -- --nocapture
 
-  # Lógica pura do seqlock sob Miri (sem FFI Windows): data race/UB e limites.
+  # Lógica pura do seqlock e do anel SPSC sob Miri (sem FFI Windows): data race/UB e limites.
   miri-seqlock:
-    name: miri (seq_lock)
+    name: miri (seq_lock + spsc_ring)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -228,7 +233,9 @@ jobs:
         with:
           key: miri-seq-lock
       - name: miri (platform::seq_lock)
-        run: cargo miri test --lib platform::seq_lock
+        run: cargo miri test --locked --lib platform::seq_lock
+      - name: miri (core::spsc_ring)
+        run: cargo miri test --locked --lib core::spsc_ring
 
   # ASan na mesma lógica de seqlock (threads + atomics) em Linux.
   asan-seqlock:
@@ -237,7 +244,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      RUSTFLAGS: "-Zsanitizer=address -C target-cpu=x86-64-v2"
+      RUSTFLAGS: '-Zsanitizer=address -C target-cpu=x86-64-v2 --cfg curve25519_dalek_backend="serial"'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: toolchain (nightly + rust-src)
@@ -258,6 +265,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.gpu
     runs-on: [self-hosted, gpu]
     timeout-minutes: 60
+    env:
+      AETHER_REQUIRE_GPU: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -265,16 +274,16 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
 
       - name: JL
-        run: cargo test --release --features gpu --test gpu_jl_gate -- --nocapture
+        run: cargo test --locked --release --features gpu --test gpu_jl_gate -- --include-ignored --nocapture
 
       - name: JL tiled
-        run: cargo test --release --features gpu --test gpu_jl_tiled_gate -- --nocapture
+        run: cargo test --locked --release --features gpu --test gpu_jl_tiled_gate -- --include-ignored --nocapture
 
       - name: Ising sweep
-        run: cargo test --release --features gpu --test gpu_ising_sweep_gate -- --nocapture
+        run: cargo test --locked --release --features gpu --test gpu_ising_sweep_gate -- --include-ignored --nocapture
 
       - name: fronteira
-        run: cargo test --release --features gpu --test gpu_boundary_gate -- --nocapture
+        run: cargo test --locked --release --features gpu --test gpu_boundary_gate -- --nocapture
 
       - name: FFT G2
-        run: cargo test --release --features gpu --test gpu_fft_gate -- --nocapture
+        run: cargo test --locked --release --features gpu --test gpu_fft_gate -- --include-ignored --nocapture

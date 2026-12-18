@@ -27,8 +27,6 @@ use crate::core::certificate::Provenance;
 use crate::core::knowledge_bridge_f1::ScopeId;
 
 use super::identity::chain_digest;
-#[cfg(test)]
-use super::identity::NO_ROOT;
 
 /// Cadeias independentes mínimas para promover a `128`.
 pub const MIN_INDEPENDENT_CHAINS: usize = 2;

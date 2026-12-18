@@ -158,16 +158,17 @@ fn mean(v: &[usize]) -> f64 {
     v.iter().sum::<usize>() as f64 / v.len() as f64
 }
 
-const SERVER: &str =
-    r"C:\Users\msrov\Documents\neural-sgdb\target\mcp-release\release\examples\mcp_server.exe";
-
 #[test]
+#[ignore = "requer AETHER_SGDB_SERVER_BIN apontando para mcp_server"]
 fn replay_de_episodio_no_sgdb() {
     let _env_lock = aether_engine::test_env::env_test_lock();
-    if !Path::new(SERVER).exists() {
-        eprintln!("replay: mcp_server ausente");
-        return;
-    }
+    let server = match std::env::var("AETHER_SGDB_SERVER_BIN") {
+        Ok(p) if !p.trim().is_empty() && Path::new(&p).exists() => p,
+        _ => {
+            eprintln!("replay: defina AETHER_SGDB_SERVER_BIN com caminho válido para mcp_server");
+            return;
+        }
+    };
     let db = Path::new("target").join("sgdb-learn-replay.db");
     let _ = std::fs::create_dir_all("target");
     std::env::set_var("NEURAL_SGDB_DB", &db);
@@ -176,7 +177,7 @@ fn replay_de_episodio_no_sgdb() {
         retries: 0,
         ..SgdbConfig::default()
     };
-    let mut client = open(&format!("stdio:{SERVER}"), cfg).expect("stdio");
+    let mut client = open(&format!("stdio:{server}"), cfg).expect("stdio");
     let scope = ScopeId::new(1, 0, 1);
     let text = "aether episodio linucb braco=0 recompensa=1";
     client

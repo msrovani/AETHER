@@ -58,12 +58,10 @@ fn transposed_matrix(proj: &mut JlProjector) -> Vec<f32> {
 }
 
 #[test]
+#[ignore = "requer adapter GPU real (rode com -- --include-ignored e AETHER_REQUIRE_GPU=1)"]
 fn jl_gpu_igual_ao_cpu_bit_a_bit() {
     let st = gpu::status();
-    if !st.available {
-        eprintln!("skip (sem GPU): {}", st.summary());
-        return;
-    }
+    assert!(st.available, "sem adapter GPU: {}", st.summary());
     println!("adapter: {}", st.summary());
 
     let n = 200usize;
@@ -97,12 +95,10 @@ fn jl_gpu_igual_ao_cpu_bit_a_bit() {
 }
 
 #[test]
+#[ignore = "requer adapter GPU real (rode com -- --include-ignored e AETHER_REQUIRE_GPU=1)"]
 fn gpu_razao_minima_1_5x() {
     let st = gpu::status();
-    if !st.available {
-        eprintln!("skip (sem GPU): {}", st.summary());
-        return;
-    }
+    assert!(st.available, "sem adapter GPU: {}", st.summary());
     println!("adapter em uso: {}", st.summary());
     let n = 2000usize;
     let words = BITS / 64;
@@ -143,13 +139,11 @@ fn gpu_razao_minima_1_5x() {
 }
 
 #[test]
+#[ignore = "requer adapter GPU real (rode com -- --include-ignored e AETHER_REQUIRE_GPU=1)"]
 fn jl_gpu_v1_vs_v2() {
     // MSG 0334: V1 row-major × V2 transposta; transpose/fill fora do timer.
     let st = gpu::status();
-    if !st.available {
-        eprintln!("skip v1÷v2: sem adapter ({})", st.summary());
-        return;
-    }
+    assert!(st.available, "sem adapter GPU: {}", st.summary());
     println!("adapter em uso: {}", st.summary());
     let n = 2000usize;
     let words = BITS / 64;

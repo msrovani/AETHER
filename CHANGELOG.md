@@ -5,6 +5,19 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.9.13] - 2026-12-18
+
+### Corrigido e Endurecido (auditoria adversarial Ondas 1–3 + pacote pré-commit 1–7)
+
+- **Decisões HITL registradas** em `docs/AUDITORIA_ADVERSARIAL_2026-12-18.md`:
+  `255` HITL em ambos os canais (API + MCP, `put` default `120`), CVE via `cfg`
+  serial (sem upgrade `dalek`), cap `remember <= 120` sem HITL, multicast LAN e
+  Searx `search.lumy.live` mantidos.
+- **Pacote pré-commit 1–7:** `deps_gate.py` + `dependency_allowlist.json` + CI
+  serial, Job Object no Windows (`src/platform/job_object.rs`), hardening de
+  `fs.rs`/`http.rs`/`api`/`sgdb` e migração de `tests/agent_learn_gate.rs` para
+  `AETHER_SGDB_SERVER_BIN` (`#[ignore]`).
+
 ### Corrigido (auditoria 2026-12-16 - Ondas 1-3)
 
 - **Autoridade server-side** em `verdict`/`decision`: o corpo só declara; `Act`,

@@ -56,12 +56,10 @@ fn transposed_matrix(proj: &mut JlProjector) -> Vec<f32> {
 }
 
 #[test]
+#[ignore = "requer adapter GPU real (rode com -- --include-ignored e AETHER_REQUIRE_GPU=1)"]
 fn tiled_igual_ao_cpu_bit_a_bit() {
     let st = gpu::status();
-    if !st.available {
-        eprintln!("skip (sem GPU): {}", st.summary());
-        return;
-    }
+    assert!(st.available, "sem adapter GPU: {}", st.summary());
     let _gpu = gpu_guard();
     println!("adapter: {}", st.summary());
 
@@ -99,12 +97,10 @@ fn tiled_igual_ao_cpu_bit_a_bit() {
 }
 
 #[test]
+#[ignore = "requer adapter GPU real (rode com -- --include-ignored e AETHER_REQUIRE_GPU=1)"]
 fn tiled_razao_minima_10x() {
     let st = gpu::status();
-    if !st.available {
-        eprintln!("skip (sem GPU): {}", st.summary());
-        return;
-    }
+    assert!(st.available, "sem adapter GPU: {}", st.summary());
     let _gpu = gpu_guard();
     println!("adapter em uso: {}", st.summary());
 
@@ -214,6 +210,12 @@ fn tiled_fallback_e_shape_nao_panicam() {
 
     let st = gpu::status();
     if !st.available {
+        assert_ne!(
+            std::env::var("AETHER_REQUIRE_GPU").as_deref(),
+            Ok("1"),
+            "AETHER_REQUIRE_GPU=1 mas sem adapter GPU: {}",
+            st.summary()
+        );
         return;
     }
     let _gpu = gpu_guard();

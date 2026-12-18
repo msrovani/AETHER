@@ -611,6 +611,10 @@ fn drain_and_close(mut s: TcpStream) {
 
 /// Atende um `TcpListener` já ligado.
 pub fn serve_listener(listener: TcpListener, cfg: ApiConfig) -> std::io::Result<()> {
+    #[cfg(panic = "abort")]
+    eprintln!(
+        "aviso: aether-api compilado com panic=abort — catch_unwind inativo; use --profile release-unwind"
+    );
     let state = Arc::new(Mutex::new(ApiState::load(&cfg)?));
     // R9 (sharding): o SGDB tem o próprio lock — rede nunca sob o lock global.
     let sgdb = Arc::new(Mutex::new(SgdbEdge::load(&cfg)));
@@ -784,6 +788,9 @@ struct Request {
     token: Option<String>,
     /// Cabeçalho `x-aether-hitl` (segredo HITL; nunca vem do corpo).
     hitl: Option<String>,
+    host: Option<String>,
+    origin: Option<String>,
+    content_type: Option<String>,
     too_large: bool,
 }
 
@@ -859,6 +866,9 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
     let mut content_length = 0usize;
     let mut token: Option<String> = None;
     let mut hitl: Option<String> = None;
+    let mut host: Option<String> = None;
+    let mut origin: Option<String> = None;
+    let mut content_type: Option<String> = None;
     for h in parsed.headers.iter() {
         if h.name.is_empty() {
             break;
@@ -878,6 +888,12 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
             token = Some(v.to_string());
         } else if h.name.eq_ignore_ascii_case("x-aether-hitl") {
             hitl = Some(v.to_string());
+        } else if h.name.eq_ignore_ascii_case("host") {
+            host = Some(v.to_string());
+        } else if h.name.eq_ignore_ascii_case("origin") {
+            origin = Some(v.to_string());
+        } else if h.name.eq_ignore_ascii_case("content-type") {
+            content_type = Some(v.to_string());
         }
     }
 
@@ -931,6 +947,9 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
         body,
         token,
         hitl,
+        host,
+        origin,
+        content_type,
         too_large,
     }))
 }
@@ -969,6 +988,7 @@ fn reason_phrase(status: u16) -> &'static str {
         404 => "Not Found",
         409 => "Conflict",
         413 => "Payload Too Large",
+        415 => "Unsupported Media Type",
         500 => "Internal Server Error",
         503 => "Service Unavailable",
         _ => "OK",
@@ -1030,6 +1050,53 @@ fn lock_edge(sgdb: &Mutex<SgdbEdge>) -> std::sync::MutexGuard<'_, SgdbEdge> {
     }
 }
 
+fn host_is_loopback(raw: &str) -> bool {
+    let h = raw.trim();
+    if h.is_empty() {
+        return false;
+    }
+    let host_only = if let Some(rest) = h.strip_prefix('[') {
+        match rest.split_once(']') {
+            Some((inner, after)) => {
+                if !after.is_empty() && !after.starts_with(':') {
+                    return false;
+                }
+                inner
+            }
+            None => return false,
+        }
+    } else {
+        h.split(':').next().unwrap_or("")
+    };
+    host_only.eq_ignore_ascii_case("localhost")
+        || host_only == "127.0.0.1"
+        || host_only == "::1"
+}
+
+fn origin_is_local(raw: &str) -> bool {
+    let o = raw.trim();
+    let rest = o
+        .strip_prefix("http://")
+        .or_else(|| o.strip_prefix("https://"));
+    let Some(authority) = rest else {
+        return false;
+    };
+    if authority.contains('/') || authority.contains('@') {
+        return false;
+    }
+    host_is_loopback(authority)
+}
+
+fn content_type_is_json(raw: Option<&str>) -> bool {
+    let Some(ct) = raw else {
+        return false;
+    };
+    ct.split(';')
+        .next()
+        .map(|m| m.trim().eq_ignore_ascii_case("application/json"))
+        .unwrap_or(false)
+}
+
 fn route(
     state: &Mutex<ApiState>,
     sgdb: &Mutex<SgdbEdge>,
@@ -1038,6 +1105,53 @@ fn route(
 ) -> Reply {
     if req.too_large {
         return Reply::Json(413, error_json("payload_too_large", "corpo acima de 1 MiB"));
+    }
+
+    // Anti-DNS-rebinding: quando a borda escuta em loopback, rejeita Host não-local.
+    let loopback = lock_state(state).loopback;
+    if loopback {
+        if let Some(h) = req.host.as_deref() {
+            if !host_is_loopback(h) {
+                return Reply::Json(
+                    403,
+                    error_json("forbidden_host", "cabeçalho Host não-loopback recusado"),
+                );
+            }
+        }
+    }
+    // Anti-CSRF cross-origin: se Origin estiver presente, só aceita origens locais.
+    if let Some(o) = req.origin.as_deref() {
+        if !origin_is_local(o) {
+            return Reply::Json(
+                403,
+                error_json("forbidden_origin", "cabeçalho Origin não-local recusado"),
+            );
+        }
+    }
+    // POSTs mutantes exigem Content-Type: application/json (evita simple-request CSRF).
+    let is_mutating_post = matches!(
+        (req.method.as_str(), req.path.as_str()),
+        (
+            "POST",
+            "/v1/aether/remember"
+                | "/v1/aether/memory/remember"
+                | "/v1/aether/forget"
+                | "/v1/aether/memory/forget"
+                | "/v1/aether/agent"
+                | "/v1/aether/decision"
+                | "/v1/aether/verdict"
+                | "/v1/chat/completions"
+                | "/completion"
+        )
+    );
+    if is_mutating_post && !content_type_is_json(req.content_type.as_deref()) {
+        return Reply::Json(
+            415,
+            error_json(
+                "unsupported_media_type",
+                "POST mutante exige Content-Type: application/json",
+            ),
+        );
     }
 
     // Saúde e catálogo são públicos (probe); o resto exige token quando há auth.
@@ -1715,10 +1829,15 @@ fn remember(
             );
         }
         // Rota de memória: o cliente não promove abaixo de 200; em 200+ só o
-        // segredo HITL do servidor promove. Rota de ledger: autoridade abaixo
-        // de 200 é preservada; 200+ já passou pelo gate HITL acima.
-        authority = if !memory || (requested >= AUTHORITY_HITL && hitl_ok) {
+        // segredo HITL do servidor promove. Rota de ledger (`/v1/aether/remember`):
+        // sem `x-aether-hitl` (e sem `local_trust` em loopback), cap em `<= 120`
+        // (remove aceite de 128..=199 sem HITL).
+        const REMEMBER_NO_HITL_CAP: u8 = 120;
+        let ledger_trusted = !memory && (hitl_ok || (st.local_trust && st.loopback));
+        authority = if ledger_trusted || (requested >= AUTHORITY_HITL && hitl_ok) {
             requested
+        } else if !memory {
+            requested.min(REMEMBER_NO_HITL_CAP)
         } else {
             AUTHORITY_QUARANTINE
         };
@@ -3957,6 +4076,7 @@ fn evidence_for(
         learn: true,
         system: ctx.0.clone(),
         history: ctx.1.clone(),
+        scope: Some(scope),
     };
     let turn = run_trio_turn(text, &opts);
     // Anexa escopo + content espelhado para a bolha / Console.

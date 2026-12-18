@@ -1,8 +1,9 @@
 //! Onda M — remember, recall, audit_checkpoint e contradicts no neural-sgdb real.
 //!
-//! O transporte é stdio para o `mcp_server` já compilado. O banco fica em
-//! `target/sgdb-stdio-probe.db` (não mexe em `.env`). Sem o binário, o teste
-//! retorna: não há mock no caminho.
+//! O transporte é stdio para o `mcp_server` já compilado (via env
+//! `AETHER_SGDB_SERVER_BIN`). O banco fica em `target/sgdb-stdio-probe.db`
+//! (não mexe em `.env`). Sem o binário, o teste fica `#[ignore]` e falha
+//! honestamente se invocado com `-- --include-ignored` sem a env.
 
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -10,15 +11,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use aether_engine::core::knowledge_bridge_f1::ScopeId;
 use aether_engine::knowledge::sgdb::{open, SgdbConfig};
 
-const SERVER: &str =
-    r"C:\Users\msrov\Documents\neural-sgdb\target\mcp-release\release\examples\mcp_server.exe";
-
 #[test]
+#[ignore = "requer binário mcp_server em AETHER_SGDB_SERVER_BIN (rode com -- --include-ignored)"]
 fn stdio_remember_recall_audit_contradicts() {
-    if !Path::new(SERVER).exists() {
-        eprintln!("stdio gate: mcp_server ausente, sem mock");
-        return;
-    }
+    let server = std::env::var("AETHER_SGDB_SERVER_BIN")
+        .expect("stdio gate: defina AETHER_SGDB_SERVER_BIN apontando para o binário mcp_server");
+    assert!(
+        Path::new(&server).is_file(),
+        "stdio gate: binário mcp_server ausente em AETHER_SGDB_SERVER_BIN={server}"
+    );
     let db = Path::new("target").join("sgdb-stdio-probe.db");
     if let Some(parent) = db.parent() {
         let _ = std::fs::create_dir_all(parent);
@@ -38,7 +39,7 @@ fn stdio_remember_recall_audit_contradicts() {
         retry_backoff_ms: 0,
         ..SgdbConfig::default()
     };
-    let mut client = open(&format!("stdio:{SERVER}"), cfg).expect("stdio");
+    let mut client = open(&format!("stdio:\"{server}\""), cfg).expect("stdio");
     let scope = ScopeId::new(1, 0, 1);
 
     let key_a = client

@@ -189,13 +189,9 @@ impl EvalReport {
         ])
     }
 
-    /// Grava JSON no path (cria dirs).
+    /// Grava JSON atomicamente no path (cria dirs).
     pub fn write_to(&self, path: &Path) -> io::Result<()> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(path, self.to_json().to_string())?;
-        Ok(())
+        super::tools::fs::write_atomic(path, self.to_json().to_string().as_bytes())
     }
 }
 

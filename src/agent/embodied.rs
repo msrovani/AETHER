@@ -117,6 +117,7 @@ pub struct EmbodiedReport {
 }
 
 /// Laço percepção → estimativa → plano → CBF → ação.
+#[derive(Debug)]
 pub struct EmbodiedLoop {
     model: LatentWorld,
     plant: LatentWorld,

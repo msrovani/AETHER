@@ -367,7 +367,9 @@ fn run_daemon_traced(shared: &Shared, trace: &Arc<Mutex<DemoTrace>>) -> Result<S
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("falha ao spawn daemon: {e}"))?;
+    let mut job = crate::platform::job_object::ChildJob::assign(&child);
     let stdout = child.stdout.take();
+    let stderr_drain = drain_pipe(child.stderr.take());
     let start = Instant::now();
     let timeout = Duration::from_secs(90);
 
@@ -389,14 +391,15 @@ fn run_daemon_traced(shared: &Shared, trace: &Arc<Mutex<DemoTrace>>) -> Result<S
 
     loop {
         if shared.cancel.load(Ordering::SeqCst) {
-            let _ = child.kill();
-            let _ = child.wait();
+            kill_process_tree(&mut child, &mut job);
             let _ = reader.join();
+            let _ = stderr_drain.join();
             return Err("daemon cancelado".into());
         }
         match child.try_wait() {
             Ok(Some(status)) => {
                 let samples = reader.join().unwrap_or(0);
+                let _ = stderr_drain.join();
                 if status.success() {
                     return Ok(format!("daemon ok — {samples} amostras no gráfico"));
                 }
@@ -407,9 +410,9 @@ fn run_daemon_traced(shared: &Shared, trace: &Arc<Mutex<DemoTrace>>) -> Result<S
             }
             Ok(None) => {
                 if start.elapsed() > timeout {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    kill_process_tree(&mut child, &mut job);
                     let _ = reader.join();
+                    let _ = stderr_drain.join();
                     return Err("daemon timeout".into());
                 }
                 if let Ok(g) = trace.lock() {
@@ -429,6 +432,7 @@ fn run_daemon_traced(shared: &Shared, trace: &Arc<Mutex<DemoTrace>>) -> Result<S
             }
             Err(e) => {
                 let _ = reader.join();
+                let _ = stderr_drain.join();
                 return Err(format!("daemon wait: {e}"));
             }
         }
@@ -438,23 +442,18 @@ fn run_daemon_traced(shared: &Shared, trace: &Arc<Mutex<DemoTrace>>) -> Result<S
 fn run_uso_regen(shared: &Shared) -> Result<String, String> {
     let root = workspace_root();
     set_log(shared, "transplant_uso U1–U6…");
-    let status = Command::new("python")
-        .args([
-            "tools/transplant_uso.py",
-            "--data",
-            "data",
-            "--out",
-            "target/aether_transplant_uso.json",
-        ])
-        .current_dir(&root)
-        .status()
-        .map_err(|e| format!("python uso: {e}"))?;
-    if !status.success() {
-        return Err(format!(
-            "transplant_uso exit {}",
-            status.code().unwrap_or(-1)
-        ));
-    }
+    let mut cmd = Command::new("python");
+    cmd.args([
+        "tools/transplant_uso.py",
+        "--data",
+        "data",
+        "--out",
+        "target/aether_transplant_uso.json",
+    ])
+    .current_dir(&root)
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
+    let _ = wait_cmd_full(cmd, Duration::from_secs(600), shared, "transplant_uso")?;
     Ok("USO regenerado → target/aether_transplant_uso.json".into())
 }
 
@@ -630,7 +629,7 @@ fn run_dec_upgrade(shared: &Shared) -> Result<String, String> {
     .current_dir(&root)
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
-    let out = wait_cmd(cmd, Duration::from_secs(3600), shared, "dec_upgrade")?;
+    let res = wait_cmd(cmd, Duration::from_secs(3600), shared, "dec_upgrade");
     if shared.cancel.load(Ordering::SeqCst) {
         let _ = Command::new("python")
             .args([
@@ -643,6 +642,7 @@ fn run_dec_upgrade(shared: &Shared) -> Result<String, String> {
             .status();
         return Err("T-DEC upgrade cancelado — active intacto".into());
     }
+    let out = res?;
     // Aplica smoke no estado Rust (enfileira HITL cutover se verde).
     let smoke_path = root.join("target/aether_dec_upgrade_smoke.json");
     let smoke_text =
@@ -733,6 +733,31 @@ fn drain_pipe<R: std::io::Read + Send + 'static>(
     })
 }
 
+/// Encerra a árvore de processos do filho.
+///
+/// No Windows, usa primeiro o Win32 Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`,
+/// que também garante cleanup automático pelo kernel se o hub morrer); se o Job
+/// Object não estiver disponível ou falhar, cai no fallback `taskkill /T /F /PID`.
+fn kill_process_tree(
+    child: &mut std::process::Child,
+    job: &mut Option<crate::platform::job_object::ChildJob>,
+) {
+    let terminated_by_job = job.as_mut().map(|j| j.terminate()).unwrap_or(false);
+    #[cfg(windows)]
+    if !terminated_by_job {
+        let pid = child.id().to_string();
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &pid])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    #[cfg(not(windows))]
+    let _ = terminated_by_job;
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 fn wait_cmd_full(
     mut cmd: Command,
     timeout: Duration,
@@ -742,13 +767,19 @@ fn wait_cmd_full(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("falha ao spawn {label}: {e}"))?;
+    let mut job = crate::platform::job_object::ChildJob::assign(&child);
     let mut hout = Some(drain_pipe(child.stdout.take()));
     let mut herr = Some(drain_pipe(child.stderr.take()));
     let start = Instant::now();
     loop {
         if shared.cancel.load(Ordering::SeqCst) {
-            let _ = child.kill();
-            let _ = child.wait();
+            kill_process_tree(&mut child, &mut job);
+            if let Some(h) = hout.take() {
+                let _ = h.join();
+            }
+            if let Some(h) = herr.take() {
+                let _ = h.join();
+            }
             return Err(format!("{label} cancelado"));
         }
         match child.try_wait() {
@@ -771,8 +802,13 @@ fn wait_cmd_full(
             }
             Ok(None) => {
                 if start.elapsed() > timeout {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    kill_process_tree(&mut child, &mut job);
+                    if let Some(h) = hout.take() {
+                        let _ = h.join();
+                    }
+                    if let Some(h) = herr.take() {
+                        let _ = h.join();
+                    }
                     return Err(format!("{label} timeout ({timeout:?})"));
                 }
                 thread::sleep(Duration::from_millis(200));
@@ -787,22 +823,20 @@ fn run_transplant_probe(shared: &Shared) -> Result<String, String> {
     let bank = root.join("data/hv/bank.bin");
     if !bank.exists() {
         set_log(shared, "ETL dry-run (harvest_transplant)…");
-        let status = Command::new("python")
-            .args([
-                "tools/harvest_transplant.py",
-                "--limit",
-                "200",
-                "--dry-run",
-                "--out",
-                "data",
-                "--no-whiten",
-            ])
-            .current_dir(&root)
-            .status()
-            .map_err(|e| format!("python harvest: {e}"))?;
-        if !status.success() {
-            return Err(format!("harvest exit {}", status.code().unwrap_or(-1)));
-        }
+        let mut cmd = Command::new("python");
+        cmd.args([
+            "tools/harvest_transplant.py",
+            "--limit",
+            "200",
+            "--dry-run",
+            "--out",
+            "data",
+            "--no-whiten",
+        ])
+        .current_dir(&root)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+        let _ = wait_cmd_full(cmd, Duration::from_secs(600), shared, "harvest_transplant")?;
     }
     set_log(shared, "transplant_hv_probe…");
     let _probe = run_cargo(
@@ -824,7 +858,8 @@ fn run_transplant_probe(shared: &Shared) -> Result<String, String> {
         shared,
     )?;
     set_log(shared, "transplant_uso U1–U6…");
-    let uso_status = Command::new("python")
+    let mut uso_cmd = Command::new("python");
+    uso_cmd
         .args([
             "tools/transplant_uso.py",
             "--data",
@@ -833,14 +868,9 @@ fn run_transplant_probe(shared: &Shared) -> Result<String, String> {
             "target/aether_transplant_uso.json",
         ])
         .current_dir(&root)
-        .status()
-        .map_err(|e| format!("python uso: {e}"))?;
-    if !uso_status.success() {
-        return Err(format!(
-            "transplant_uso exit {}",
-            uso_status.code().unwrap_or(-1)
-        ));
-    }
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let _ = wait_cmd_full(uso_cmd, Duration::from_secs(600), shared, "transplant_uso")?;
     let round = archive_transplant_round(&root)?;
     Ok(format!("doação OK · probe · gate · uso · round={round}"))
 }
@@ -906,61 +936,16 @@ fn run_cargo(args: &[&str], timeout: Duration, shared: &Shared) -> Result<String
 }
 
 fn wait_cmd(
-    mut cmd: Command,
+    cmd: Command,
     timeout: Duration,
     shared: &Shared,
     label: &str,
 ) -> Result<String, String> {
-    use std::io::Read;
-
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("falha ao spawn {label}: {e}"))?;
-    let start = Instant::now();
-    loop {
-        if shared.cancel.load(Ordering::SeqCst) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(format!("{label} cancelado"));
-        }
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                let mut out = String::new();
-                let mut err = String::new();
-                if let Some(ref mut s) = child.stdout {
-                    let _ = s.read_to_string(&mut out);
-                }
-                if let Some(ref mut s) = child.stderr {
-                    let _ = s.read_to_string(&mut err);
-                }
-                let combined = if out.is_empty() { err } else { out };
-                if status.success() {
-                    let tail = combined
-                        .lines()
-                        .rev()
-                        .find(|l| !l.trim().is_empty())
-                        .unwrap_or("ok");
-                    return Ok(format!("{label} ok — {tail}"));
-                }
-                let tail = combined
-                    .lines()
-                    .rev()
-                    .find(|l| !l.trim().is_empty())
-                    .unwrap_or("erro");
-                return Err(format!(
-                    "{label} exit {} — {tail}",
-                    status.code().unwrap_or(-1)
-                ));
-            }
-            Ok(None) => {
-                if start.elapsed() > timeout {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(format!("{label} timeout ({timeout:?})"));
-                }
-                thread::sleep(Duration::from_millis(200));
-            }
-            Err(e) => return Err(format!("{label} wait: {e}")),
-        }
-    }
+    let combined = wait_cmd_full(cmd, timeout, shared, label)?;
+    let tail = combined
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("ok");
+    Ok(format!("{label} ok — {tail}"))
 }

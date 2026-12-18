@@ -397,10 +397,7 @@ fn now_ms() -> u64 {
 
 fn save_json(path: &str, value: &Json) -> Result<(), String> {
     let p = PathBuf::from(path);
-    if let Some(parent) = p.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    fs::write(&p, value.to_string()).map_err(|e| e.to_string())
+    super::tools::fs::write_atomic(&p, value.to_string().as_bytes()).map_err(|e| e.to_string())
 }
 
 fn load_json(path: &str) -> Option<Json> {
@@ -654,6 +651,16 @@ pub fn apply_smoke_result(state: &mut DecUpgradeState, smoke: &Json) -> Result<(
         clear_candidate_marker();
         state.save()?;
         return Ok(());
+    }
+
+    if smoke.get("mode").and_then(|v| v.as_str()) == Some("dry_run") {
+        state.phase = DecUpgradePhase::Quarantine;
+        state.lamps.quarantine = LampColor::Yellow;
+        state.lamps.ok_geral = LampColor::Off;
+        state.hitl_cutover_id = None;
+        state.reason =
+            "smoke dry_run verde — não enfileira HITL 255 (execute smoke --live)".into();
+        return state.save();
     }
 
     state.phase = DecUpgradePhase::Quarantine;

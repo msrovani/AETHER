@@ -96,8 +96,9 @@ impl VegaPort {
                 None => vegaml.call_method0("load")?,
             };
             if let Some(cal) = &cfg.calibration {
-                install_feature_cache(py, &primary, cal, "primary", tools_dir.as_deref())?;
-                install_engine_cache(py, &primary, cal, "primary", tools_dir.as_deref())?;
+                let fp = engine_fingerprint(cfg);
+                install_feature_cache(py, &primary, cal, "primary", &fp, tools_dir.as_deref())?;
+                install_engine_cache(py, &primary, cal, "primary", &fp, tools_dir.as_deref())?;
                 fit_from_file(py, &primary, cal)?;
                 flush_feature_cache(py, tools_dir.as_deref());
             }
@@ -105,8 +106,9 @@ impl VegaPort {
                 Some(m) => {
                     let s = vegaml.call_method1("load", (m,))?;
                     if let Some(cal) = &cfg.calibration {
-                        install_feature_cache(py, &s, cal, "sentinel", tools_dir.as_deref())?;
-                        install_engine_cache(py, &s, cal, "sentinel", tools_dir.as_deref())?;
+                        let fp = engine_fingerprint(cfg);
+                        install_feature_cache(py, &s, cal, "sentinel", &fp, tools_dir.as_deref())?;
+                        install_engine_cache(py, &s, cal, "sentinel", &fp, tools_dir.as_deref())?;
                         fit_from_file(py, &s, cal)?;
                         flush_feature_cache(py, tools_dir.as_deref());
                     }
@@ -354,11 +356,12 @@ fn install_feature_cache(
     reader: &Bound<'_, PyAny>,
     calibration: &str,
     tag: &str,
+    fp: &str,
     tools_dir: Option<&std::path::Path>,
 ) -> PyResult<()> {
     match tools_dir {
         Some(t) if t.join("vega_disk_cache.py").exists() => {
-            eprintln!("[aether-decision] G1: instalando cache de features tag={tag} tools={t:?}");
+            eprintln!("[aether-decision] G1: instalando cache de features tag={tag} fp={fp} tools={t:?}");
         }
         Some(t) => {
             eprintln!("[aether-decision] G1: modulo vega_disk_cache ausente em {t:?} — sem cache");
@@ -384,12 +387,13 @@ fn install_feature_cache(
     let script = format!(
         "import sys as _s; _s.path.insert(0, r'{t}'); \
 import vega_disk_cache as _c; \
-_c.install(_vega_reader, r'{cd}{sp}feat_{tg}.pkl'); \
+_c.install(_vega_reader, r'{cd}{sp}feat_{tg}_{fp}.pkl'); \
 import sys; print('[G1] cache instalado:', _c.stats(), flush=True)",
         t = tools_str,
         cd = cache_dir,
         sp = sep,
         tg = tag,
+        fp = fp,
     );
     // Publica o reader como global temporário e roda o install.
     let globals = pyo3::types::PyDict::new(py);
@@ -408,9 +412,8 @@ import sys; print('[G1] cache instalado:', _c.stats(), flush=True)",
     })
 }
 
-/// Fingerprint do motor para o cache de respostas (G1, camada 2): muda o
-/// checkpoint ou o corpus → cache invalidado. Barato: sizes+mtimes.
-#[allow(dead_code)]
+/// Fingerprint do motor para os caches G1 (features e respostas): muda o
+/// checkpoint, label ou corpus → digest muda e o nome do `.pkl` isola o cache.
 fn engine_fingerprint(cfg: &EngineConfig) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -432,6 +435,11 @@ fn engine_fingerprint(cfg: &EngineConfig) -> String {
         }
         0u8.hash(&mut h);
     }
+    if let Some(cal) = cfg.calibration.as_deref() {
+        if let Ok(bytes) = std::fs::read(cal) {
+            h.write(&bytes);
+        }
+    }
     format!("{:016x}", h.finish())
 }
 
@@ -441,6 +449,7 @@ fn install_engine_cache(
     reader: &Bound<'_, PyAny>,
     calibration: &str,
     tag: &str,
+    fp: &str,
     tools_dir: Option<&std::path::Path>,
 ) -> PyResult<()> {
     let Some(tools) = tools_dir else {
@@ -456,13 +465,10 @@ fn install_engine_cache(
         .ok()
         .filter(|v| !v.trim().is_empty())
         .unwrap_or_else(|| format!("{cal_dir}{}feature_cache", std::path::MAIN_SEPARATOR));
-    // O fingerprint usa a cfg do PRÓPRIO reader via closure do Python? Não:
-    // o fingerprint é computado aqui (paths já são os deste reader).
-    let fp = engine_fingerprint_of_reader(reader, calibration);
     let script = format!(
         "import sys as _s; _s.path.insert(0, r'{t}'); \
 import vega_disk_cache as _c; \
-_c.install_engine(_vega_reader, r'{cd}{sp}eng_{tg}.pkl', r'{fp}'); \
+_c.install_engine(_vega_reader, r'{cd}{sp}eng_{tg}_{fp}.pkl', r'{fp}'); \
 print('[G1] engine cache ok:', _c.stats(), flush=True)",
         t = tools_str,
         cd = cache_dir,
@@ -490,19 +496,6 @@ print('[G1] engine cache ok:', _c.stats(), flush=True)",
         eprintln!("[aether-decision] aviso: engine cache nao instalado ({e})");
     }
     Ok(())
-}
-
-/// Fingerprint por reader: hash dos paths reais que o vegaml usou (o reader
-/// sabe o próprio diretorio via config do vegaml; do lado Rust usamos os
-/// caminhos conhecidos do cfg + o caminho do corpus).
-fn engine_fingerprint_of_reader(_reader: &Bound<'_, PyAny>, calibration: &str) -> String {
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    std::hash::Hash::hash(&calibration, &mut h);
-    if let Ok(text) = std::fs::read_to_string(calibration) {
-        use std::hash::Hasher;
-        h.write(text.as_bytes());
-    }
-    format!("{:016x}", std::hash::Hasher::finish(&h))
 }
 
 /// Persiste o cache de features (G1) — o atexit do Python NÃO roda quando o

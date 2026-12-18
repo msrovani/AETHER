@@ -110,6 +110,7 @@ fn b2_e1b_shard_plan_100k() {
 }
 
 #[test]
+#[ignore = "requer bank B2 100k ou shard E1B gerado (rode com -- --include-ignored)"]
 fn b2_lsh_recall_p99_rss() {
     if let Some((bank_p, idx_p)) = find_existing(FULL_CANDIDATES) {
         let mut bank = HvBank::load(&bank_p, &idx_p).expect("bank");
@@ -197,7 +198,9 @@ fn b2_lsh_recall_p99_rss() {
         return;
     }
 
-    eprintln!("B2: bank 100k e shards ausentes — skip (embed A1/A2 + fatia ≤4k antes)");
+    panic!(
+        "B2: bank 100k e shards ausentes — gere o bank (tools/build_b2_corpus.py + donor_map_embed + harvest) antes de rodar o gate"
+    );
 }
 
 #[cfg(windows)]

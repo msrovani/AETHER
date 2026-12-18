@@ -2,7 +2,6 @@
 //!
 //! Default permanece `false` até checklist + flag `AETHER_A8_V1=1` + fato HITL.
 
-use std::fs;
 use std::path::Path;
 
 use crate::json::Json;
@@ -117,11 +116,8 @@ pub fn criteria_json() -> Json {
 
 /// Grava artefato.
 pub fn write_criteria_artifact(path: impl AsRef<Path>) -> Result<(), String> {
-    let path = path.as_ref();
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    fs::write(path, criteria_json().to_string()).map_err(|e| e.to_string())
+    super::tools::fs::write_atomic(path.as_ref(), criteria_json().to_string().as_bytes())
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

@@ -90,7 +90,7 @@ pub fn rewrite_queue_without(request_id: u64) -> Result<(), String> {
         body.push_str(&req.to_json().to_string());
         body.push('\n');
     }
-    fs::write(&p, body).map_err(|e| e.to_string())
+    super::tools::fs::write_atomic(&p, body.as_bytes()).map_err(|e| e.to_string())
 }
 
 /// Append decisão (audit).

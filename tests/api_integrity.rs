@@ -124,7 +124,7 @@ fn requisicao_sem_content_length_nao_pendura() {
     let mut s = TcpStream::connect(addr).expect("connect");
     s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     s.write_all(
-        b"POST /v1/aether/remember HTTP/1.1\r\nhost: l\r\nconnection: close\r\n\r\n{\"key\":\"1\"}",
+        b"POST /v1/aether/remember HTTP/1.1\r\nhost: localhost\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"key\":\"1\"}",
     )
     .unwrap();
     let mut resp = String::new();
@@ -364,4 +364,59 @@ fn concorrencia_mista_sem_erro() {
     for h in handles {
         assert_eq!(h.join().unwrap(), 3, "as três chamadas deveriam dar 200");
     }
+}
+
+#[test]
+fn onda1_host_origin_content_type_e_cap_remember() {
+    // Sem local_trust: valida Host loopback, Origin local, Content-Type JSON e cap <= 120.
+    let addr = start_cfg(ApiConfig {
+        threads: 2,
+        ..ApiConfig::default()
+    });
+
+    // 1) Host não-loopback → 403
+    let mut s = TcpStream::connect(addr).expect("connect");
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    s.write_all(b"GET /health HTTP/1.1\r\nhost: evil.example\r\nconnection: close\r\n\r\n")
+        .unwrap();
+    let mut resp = String::new();
+    let _ = s.read_to_string(&mut resp);
+    let (st, payload) = split(resp);
+    assert_eq!(st, 403, "{payload}");
+    assert!(payload.contains("forbidden_host"), "{payload}");
+
+    // 2) Origin não-local → 403
+    let (st, payload) = request_h(addr, "GET", "/health", "", &[("origin", "https://evil.example")]);
+    assert_eq!(st, 403, "{payload}");
+    assert!(payload.contains("forbidden_origin"), "{payload}");
+
+    // 3) POST mutante sem Content-Type: application/json → 415
+    let mut s = TcpStream::connect(addr).expect("connect");
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let body = format!(
+        r#"{{"key":"901","phases":{},"scope":{{"organism":1,"run":1,"app":1}},"authority":100}}"#,
+        phases_text(160)
+    );
+    let raw = format!(
+        "POST /v1/aether/remember HTTP/1.1\r\nhost: localhost\r\ncontent-type: text/plain\r\n\
+         content-length: {}\r\nconnection: close\r\n\r\n{}",
+        body.len(),
+        body
+    );
+    s.write_all(raw.as_bytes()).unwrap();
+    let mut resp = String::new();
+    let _ = s.read_to_string(&mut resp);
+    let (st, payload) = split(resp);
+    assert_eq!(st, 415, "{payload}");
+    assert!(payload.contains("unsupported_media_type"), "{payload}");
+
+    // 4) POST /v1/aether/remember com authority=180 sem x-aether-hitl → cap <= 120
+    let body_180 = format!(
+        r#"{{"key":"902","phases":{},"scope":{{"organism":1,"run":1,"app":1}},"authority":180}}"#,
+        phases_text(160)
+    );
+    let (st, payload) = request(addr, "POST", "/v1/aether/remember", &body_180);
+    assert_eq!(st, 200, "{payload}");
+    assert!(payload.contains("\"authority\":120"), "{payload}");
+    assert!(payload.contains("\"authority_requested\":180"), "{payload}");
 }

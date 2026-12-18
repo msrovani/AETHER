@@ -32,6 +32,8 @@
     "cranelift-native"
   ],
   "crypto": ["ed25519-dalek"],
+  "ffi": ["pyo3"],
+  "dev": ["criterion"],
   "embed": [],
   "mmap": [],
   "sandbox": []

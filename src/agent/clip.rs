@@ -411,10 +411,8 @@ pub fn classify(text: &str) -> ClipKind {
 /// Grava o diff como `code.patch` — caminho resolvido por `resolve_sandbox_path`.
 pub fn write_patch(root: &Path, rel: &str, text: &str) -> Result<PathBuf, ClipError> {
     let path = resolve_sandbox_path(root, rel).map_err(|e| ClipError::Sandbox(e.to_string()))?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| ClipError::Io(e.to_string()))?;
-    }
-    std::fs::write(&path, text).map_err(|e| ClipError::Io(e.to_string()))?;
+    super::tools::fs::write_atomic(&path, text.as_bytes())
+        .map_err(|e| ClipError::Io(e.to_string()))?;
     Ok(path)
 }
 

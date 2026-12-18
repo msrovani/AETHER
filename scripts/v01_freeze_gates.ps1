@@ -7,9 +7,8 @@ $ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
-$bin = "C:\Users\msrov\Tools\mingw64\mingw64\bin"
-if (Test-Path $bin) {
-    if ($env:PATH -notlike "*$bin*") { $env:PATH = "$bin;$env:PATH" }
+if ($env:AETHER_MINGW_BIN -and (Test-Path $env:AETHER_MINGW_BIN)) {
+    if ($env:PATH -notlike "*$($env:AETHER_MINGW_BIN)*") { $env:PATH = "$($env:AETHER_MINGW_BIN);$env:PATH" }
 }
 
 $OutDir = Join-Path $Root "target\v01_freeze"
