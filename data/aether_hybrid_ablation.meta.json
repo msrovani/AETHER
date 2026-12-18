@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_hybrid_ablation.json",
+  "sha256": "d28daa340998de3f168ad8cfe8257c9ddffca23578f42680227cfb58f9f3fde1",
+  "source": "target/aether_hybrid_ablation.json",
+  "date": "2026-12-18",
+  "host": "ROCKY",
+  "head": "d6fe0c0",
+  "authority": 120,
+  "note": "ablacao reduzida 2026-12-18: 200x1 seed Qwen CPU; hibrido prec 0,500 vs LLM 0,160; voto 0,975 cov sem ganho de precisao"
+}

@@ -1,0 +1,37 @@
+{
+  "open_questions": 200,
+  "seeds": 1,
+  "k": 5,
+  "generator": "qwen",
+  "mock_acc": null,
+  "arms": {
+    "llm": {
+      "act_coverage": 1.0,
+      "act_precision": 0.16,
+      "answer_coverage": 1.0,
+      "answer_precision": 0.16,
+      "false_act": 168
+    },
+    "aether": {
+      "act_coverage": 0.025,
+      "act_precision": 1.0,
+      "answer_coverage": 0.025,
+      "answer_precision": 1.0,
+      "false_act": 0
+    },
+    "hybrid": {
+      "act_coverage": 0.03,
+      "act_precision": 0.5,
+      "answer_coverage": 1.0,
+      "answer_precision": 0.165,
+      "false_act": 3
+    },
+    "vote": {
+      "act_coverage": 0.975,
+      "act_precision": 0.1692,
+      "answer_coverage": 1.0,
+      "answer_precision": 0.165,
+      "false_act": 162
+    }
+  }
+}

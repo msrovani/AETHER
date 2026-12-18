@@ -1,6 +1,7 @@
 # Ablação da borda LLM × núcleo AETHER
 
-> **Status:** plano + harness (2026-12-08). O modelo da borda ainda não foi baixado.
+> **Status:** harness medido (2026-12-08 completo na 3050; 2026-12-18 reduzido
+> em CPU). Ver §5 e §5.2.
 > Objetivo: decidir se o núcleo **contribui para inteligência** ou só para
 > **segurança**, e quando a dependência do LLM pode expirar.
 
@@ -77,7 +78,6 @@ nunca cobre (2,5%). O Qwen de 1,5B é fraco no domínio (15%): modelo maior ou
 prompt melhor mudaria o braço da borda, não a conclusão estrutural.
 
 ## 5.1 O instrumento de expiração (2026-12-08)
-
 `tools/expiry_report.py` lê três artefatos e aplica E1 ∧ E2 ∧ E3.
 
 | Linha | Artefato | Número | Evidência |
@@ -107,6 +107,28 @@ tamanho de biblioteca, conhecimento irrelevante):
 - MDL sensível ao suporte: treino 5 → `held_out_err` 0,044 (rejeitado);
   treino 10 → 18 leis, 0,033 (**aceito**), mesma redução de nós;
 - 0 inversões de resposta; `run_id`/host/seed no artefato.
+
+## 5.2 Reexecução 2026-12-18 (reduzida: 200 × 1 seed, Qwen em CPU)
+
+A corrida completa (200 × 5 seeds) não cabe nesta máquina (torch CPU; estourou 1 h).
+Com 1 seed, Qwen2.5-1.5B em CPU e o braço novo de voto:
+
+| Braço | cobertura `act` | precisão `act` | precisão da resposta | falsos `act` |
+|---|---:|---:|---:|---:|
+| LLM-only | 1,000 | 0,160 | 0,160 | 168 |
+| AETHER-only | 0,025 | **1,000** | 1,000 | **0** |
+| LLM+AETHER | 0,030 | **0,500** | 0,165 | **3** |
+| Voto (borda) | 0,975 | 0,169 | 0,165 | 162 |
+
+Leitura: repete a conclusão estrutural de 2026-12-08. O núcleo **não** aumenta a
+cobertura (3%, idêntico ao registrado) e sim a precisão de `act` (0,500 vs
+0,160), cortando falsos `act` de 168 para 3. A verificação por vizinhança na
+memória melhorou a precisão do híbrido (0,367 → 0,500) e reduziu os falsos
+(19 → 3). O braço de voto "racha" a cobertura (97,5%), mas **não** a precisão:
+os erros do modelo são correlacionados e a maioria não os filtra. Nenhum
+mecanismo medido elevou a cobertura verificada pelo núcleo.
+
+Artefato: `data/aether_hybrid_ablation.json`.
 
 ## 6. Riscos
 
