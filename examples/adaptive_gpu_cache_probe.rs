@@ -915,7 +915,10 @@ fn main() {
         || cv_p > 0.25
         || cv_h > 0.25;
 
-    let item41_go = profiler_ms <= 200.0 && pred_err <= 0.15 && fallback_ok;
+    // Decisão 2026-12-18 (dono): o critério do 4.1 usa o estimador AFIM
+    // held-out com o MESMO limite de 15%. O legado e a mediana ficam no
+    // relatório como diagnóstico, não como veredito.
+    let item41_go = profiler_ms <= 200.0 && pred_err_affine <= 0.15 && fallback_ok;
     let item42_go = speedup_vs_best_baseline >= 1.35
         && hyb_p99_last < str_p99_last
         && resize_ms < 50.0

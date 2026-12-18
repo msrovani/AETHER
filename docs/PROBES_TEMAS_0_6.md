@@ -77,7 +77,10 @@ Artefatos em `target/probes/<tema>/report.json` (não versionados).
   streaming `[3,91 3,11 3,17 4,20 3,94]` ms. Com a mediana de 5 rodadas:
   híbrido **3,06** < streaming **3,91** ⇒ 4.2 verdadeiro de forma estável; o
   speedup (mediana de 5) é **1,98×**, acima do limiar real de `1,35×`.
-- Recomendação: adotar o estimador afim held-out no 4.1 (mesmo limite de 15%).
+- **Adotado em 2026-12-18 pelo dono** (autoridade HITL 255): o item 4.1 usa o
+  estimador afim held-out, com o mesmo limite de 15%. Com isso `nvidia_pcie`
+  deu `GO_LOCAL_HW_PENDENTE` (4.1 = 5,6%; 4.2 = 2,06×); a matriz final segue
+  NO-GO por `intel_uma` NO-GO e pelas classes não medidas.
 
 Como rodar em cada máquina:
 
