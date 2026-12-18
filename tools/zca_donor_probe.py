@@ -180,6 +180,20 @@ def main() -> int:
     z_auc = auc(zs, eval_labels)
     z_lo, z_hi = bootstrap_ci(zs, eval_labels)
 
+    # Braço supervisionado (RCA): métrica aprendida SÓ no treino a partir dos
+    # pares "mesmo". Se o problema fosse só o branqueamento cego, isto sobe.
+    d_train = a[:half] - b[:half]
+    same = np.array(labels[:half]) == 1
+    ds = d_train[same]
+    if len(ds) > 10:
+        cov = ds.T @ ds / len(ds) + 1e-2 * np.eye(ds.shape[1])
+        m = np.linalg.inv(cov)
+        rca = [-float(d @ m @ d) for d in (a[half:] - b[half:])]
+        rca_auc = auc(rca, eval_labels)
+        rca_lo, rca_hi = bootstrap_ci(rca, eval_labels)
+    else:
+        rca_auc, rca_lo, rca_hi = float("nan"), float("nan"), float("nan")
+
     baseline = 0.6909
     baseline_inside = z_lo <= baseline <= z_hi
     verdict = (
@@ -211,6 +225,9 @@ def main() -> int:
         },
         "verdict": verdict,
     }
+    doc["auc"]["rca"] = rca_auc
+    doc["auc"]["rca_ci95"] = [rca_lo, rca_hi]
+    doc["auc"]["rca_n_train_same"] = int(same.sum())
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(
         json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
