@@ -83,6 +83,124 @@ fn block_on<F: Future>(fut: F) -> F::Output {
     }
 }
 
+/// Fabricante do adaptador de GPU (PCI Vendor ID — `wgpu::AdapterInfo::vendor`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GpuVendor {
+    /// NVIDIA (`0x10DE`) — único vendor compatível com runtimes CUDA-only.
+    Nvidia,
+    /// AMD (`0x1002`) — suportado via Vulkan/DX12 (`wgpu`), incompatível com CUDA.
+    Amd,
+    /// Intel (`0x8086`) — suportado via Vulkan/DX12 (`wgpu`), incompatível com CUDA.
+    Intel,
+    /// Apple (`0x106B`) — suportado via Metal (`wgpu`), incompatível com CUDA.
+    Apple,
+    /// Outro vendor (PCI ID bruto).
+    Other(u32),
+    /// Sem GPU ativa.
+    None,
+}
+
+impl GpuVendor {
+    /// Decodifica o PCI Vendor ID retornado pelo driver gráfico.
+    pub const fn from_pci_id(id: u32) -> Self {
+        match id {
+            0x10DE => Self::Nvidia,
+            0x1002 => Self::Amd,
+            0x8086 => Self::Intel,
+            0x106B => Self::Apple,
+            0 => Self::None,
+            other => Self::Other(other),
+        }
+    }
+
+    /// Rótulo estável para telemetria e relatórios de gate/sonda.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Nvidia => "NVIDIA",
+            Self::Amd => "AMD",
+            Self::Intel => "Intel",
+            Self::Apple => "Apple",
+            Self::Other(_) => "Other",
+            Self::None => "None",
+        }
+    }
+}
+
+/// Topologia física de memória entre CPU e GPU (decisiva para o modelo `q*`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GpuTopology {
+    /// GPU discreta com VRAM dedicada e link PCIe separado da DRAM do host.
+    DiscretePcie,
+    /// GPU integrada (APU/UMA) compartilhando o mesmo barramento DRAM da CPU.
+    IntegratedUma,
+    /// Adaptador virtualizado.
+    Virtual,
+    /// Sem GPU ativa (execução CPU-only).
+    CpuOnly,
+}
+
+impl GpuTopology {
+    /// Rótulo estável para relatórios.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::DiscretePcie => "DiscretePcie",
+            Self::IntegratedUma => "IntegratedUma",
+            Self::Virtual => "Virtual",
+            Self::CpuOnly => "CpuOnly",
+        }
+    }
+}
+
+/// Capacidades reais do hardware gráfico para evitar confundir incompatibilidade
+/// (ex.: workload CUDA-only rodando em AMD/Intel) com falha algorítmica.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HardwareCaps {
+    /// Nome do adaptador, quando disponível.
+    pub adapter: Option<String>,
+    /// Vendor PCI (`Nvidia`, `Amd`, `Intel`, `Apple`, ...).
+    pub vendor: GpuVendor,
+    /// Topologia de memória (`DiscretePcie` vs `IntegratedUma`).
+    pub topology: GpuTopology,
+    /// API gráfica ativa no `wgpu` (`Vulkan`, `Dx12`, `Metal`, `Gl`, `CpuOnly`).
+    pub wgpu_backend: &'static str,
+    /// Indica se o adaptador suporta runtimes exclusivos NVIDIA CUDA.
+    pub cuda_capable: bool,
+}
+
+impl HardwareCaps {
+    /// Perfil padrão CPU-only (sem GPU ativa ou feature `gpu` desligada).
+    pub const fn cpu_only() -> Self {
+        Self {
+            adapter: None,
+            vendor: GpuVendor::None,
+            topology: GpuTopology::CpuOnly,
+            wgpu_backend: "CpuOnly",
+            cuda_capable: false,
+        }
+    }
+
+    /// Verdadeiro quando a GPU compartilha a mesma DRAM da CPU (APU/iGPU).
+    pub const fn is_uma_shared_bus(&self) -> bool {
+        matches!(self.topology, GpuTopology::IntegratedUma)
+    }
+
+    /// Classe de hardware estável para a matriz de validação (`tools/gpu_hw_matrix.py`).
+    /// Um resultado local vale só para a classe medida: GO final exige todas as classes obrigatórias.
+    pub const fn hw_class(&self) -> &'static str {
+        match (self.topology, self.vendor) {
+            (GpuTopology::CpuOnly, _) | (_, GpuVendor::None) => "cpu_only",
+            (GpuTopology::Virtual, _) => "virtual",
+            (GpuTopology::DiscretePcie, GpuVendor::Nvidia) => "nvidia_pcie",
+            (GpuTopology::DiscretePcie, GpuVendor::Amd) => "amd_pcie",
+            (GpuTopology::DiscretePcie, GpuVendor::Intel) => "intel_pcie",
+            (GpuTopology::IntegratedUma, GpuVendor::Amd) => "amd_uma",
+            (GpuTopology::IntegratedUma, GpuVendor::Intel) => "intel_uma",
+            (GpuTopology::IntegratedUma, GpuVendor::Apple) => "apple_uma",
+            _ => "other",
+        }
+    }
+}
+
 /// Estado do backend para telemetria/diagnóstico.
 #[derive(Clone, Debug)]
 pub struct GpuStatus {
@@ -179,7 +297,7 @@ mod backend {
         status_with(false)
     }
 
-    /// Igual a [status], com orce_off (teste determinístico).
+    /// Igual a [status], com `force_off` (teste determinístico).
     pub fn status_with(force_off: bool) -> GpuStatus {
         match device_with(force_off) {
             Ok((_, _, name)) => GpuStatus {
@@ -194,6 +312,50 @@ mod backend {
             },
         }
     }
+
+    /// Inspeciona vendor PCI, topologia (UMA vs PCIe discreta) e suporte CUDA
+    /// sem alocar buffers nem disparar shader.
+    pub fn caps_with(force_off: bool) -> super::HardwareCaps {
+        if force_off || env_disabled() {
+            return super::HardwareCaps::cpu_only();
+        }
+        let instance = wgpu::Instance::default();
+        let mut adapters = instance.enumerate_adapters(wgpu::Backends::all());
+        adapters.retain(|a| a.get_info().device_type != wgpu::DeviceType::Cpu);
+        adapters.sort_by_key(|a| match a.get_info().device_type {
+            wgpu::DeviceType::DiscreteGpu => 0,
+            wgpu::DeviceType::IntegratedGpu => 1,
+            _ => 2,
+        });
+        let Some(adapter) = adapters.into_iter().next() else {
+            return super::HardwareCaps::cpu_only();
+        };
+        let info = adapter.get_info();
+        let vendor = super::GpuVendor::from_pci_id(info.vendor);
+        let topology = match info.device_type {
+            wgpu::DeviceType::DiscreteGpu => super::GpuTopology::DiscretePcie,
+            wgpu::DeviceType::IntegratedGpu => super::GpuTopology::IntegratedUma,
+            wgpu::DeviceType::VirtualGpu => super::GpuTopology::Virtual,
+            _ => super::GpuTopology::CpuOnly,
+        };
+        let wgpu_backend = match info.backend {
+            wgpu::Backend::Vulkan => "Vulkan",
+            wgpu::Backend::Dx12 => "Dx12",
+            wgpu::Backend::Metal => "Metal",
+            wgpu::Backend::Gl => "Gl",
+            wgpu::Backend::BrowserWebGpu => "WebGpu",
+            wgpu::Backend::Empty => "Empty",
+        };
+        let cuda_capable =
+            vendor == super::GpuVendor::Nvidia && topology != super::GpuTopology::CpuOnly;
+        super::HardwareCaps {
+            adapter: Some(info.name),
+            vendor,
+            topology,
+            wgpu_backend,
+            cuda_capable,
+        }
+    }
 }
 
 /// Consulta o estado do backend (nunca falha, nunca aloca no caminho quente).
@@ -202,16 +364,40 @@ pub fn status() -> GpuStatus {
     backend::status()
 }
 
-/// Estado com orce_off (teste determinístico do fallback, sem mexer em env).
+/// Estado com `force_off` (teste determinístico do fallback, sem mexer em env).
 #[cfg(feature = "gpu")]
 pub fn status_with(force_off: bool) -> GpuStatus {
     backend::status_with(force_off)
+}
+
+/// Capacidades detalhadas de hardware (vendor, topologia UMA/PCIe, suporte CUDA).
+#[cfg(feature = "gpu")]
+pub fn caps() -> HardwareCaps {
+    backend::caps_with(false)
+}
+
+/// Capacidades com `force_off` (teste determinístico do fallback CPU-only).
+#[cfg(feature = "gpu")]
+pub fn caps_with(force_off: bool) -> HardwareCaps {
+    backend::caps_with(force_off)
 }
 
 /// Sem a feature: sempre CPU-only, com motivo explícito.
 #[cfg(not(feature = "gpu"))]
 pub fn status() -> GpuStatus {
     status_with(false)
+}
+
+/// Sem a feature: capacidades reportam `CpuOnly` (`cuda_capable = false`).
+#[cfg(not(feature = "gpu"))]
+pub fn caps() -> HardwareCaps {
+    HardwareCaps::cpu_only()
+}
+
+/// Sem a feature: capacidades com `force_off` reportam `CpuOnly`.
+#[cfg(not(feature = "gpu"))]
+pub fn caps_with(_force_off: bool) -> HardwareCaps {
+    HardwareCaps::cpu_only()
 }
 
 /// Sem a feature: orce_off só troca o rótulo do motivo.

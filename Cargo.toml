@@ -228,6 +228,11 @@ name = "transplant_hv_probe"
 path = "examples/transplant_hv_probe.rs"
 required-features = ["m1"]
 
+[[example]]
+name = "adaptive_gpu_cache_probe"
+path = "examples/adaptive_gpu_cache_probe.rs"
+required-features = ["gpu"]
+
 [[bench]]
 name = "organism"
 harness = false
@@ -297,4 +302,22 @@ panic = "unwind"
 name = "hardware_extremus"
 harness = false
 required-features = ["m1", "m5"]
+
+[[bench]]
+name = "d4_binding"
+harness = false
+required-features = ["m1"]
+
+[[bench]]
+name = "crucible_alarm"
+harness = false
+required-features = ["m1"]
+
+[[bench]]
+name = "hybrid_hv_scan"
+harness = false
+required-features = ["gpu"]
+
+
+
 
