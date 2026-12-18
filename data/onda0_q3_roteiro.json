@@ -1,0 +1,218 @@
+{
+  "schema_version": "onda0.q3_roteiro.v1",
+  "milestone": "M2",
+  "domain": "Q3 (T1 recall + T2 raciocinio + T3 planejamento)",
+  "llm_policy": "none (notoken estruturado)",
+  "t1_recall": [
+    {
+      "id": "t1-scope-remember-recall",
+      "kind": "sgdb_scope_roundtrip",
+      "scope": [1, 0, 1],
+      "key": 9101,
+      "authority": 120,
+      "expect_authority_max": 120,
+      "answerable": true
+    },
+    {
+      "id": "t1-scope-isolation",
+      "kind": "sgdb_cross_scope_isolation",
+      "write_scope": [1, 0, 2],
+      "read_scope": [1, 0, 1],
+      "key": 9102,
+      "authority": 120,
+      "expect_cross_scope_hits": 0,
+      "answerable": true
+    },
+    {
+      "id": "t1-quarantine-law-cap",
+      "kind": "sgdb_stage_law_quarantine",
+      "scope": [1, 0, 3],
+      "expect_authority_max": 120,
+      "answerable": true
+    },
+    {
+      "id": "t1-memory-recall-structured",
+      "kind": "tool_goal",
+      "goal": "memory:recall memoria",
+      "expect_action": "act",
+      "expect_success": true,
+      "expect_contains": "memoria",
+      "answerable": true
+    },
+    {
+      "id": "t1-memory-empty-oov",
+      "kind": "tool_goal",
+      "goal": "memory:",
+      "expect_action": "abstain",
+      "expect_success": false,
+      "answerable": false
+    }
+  ],
+  "t2_reasoning": [
+    {
+      "id": "t2-ask-aether-usa",
+      "kind": "tool_goal",
+      "goal": "fact:AETHER:usa",
+      "expect_action": "act",
+      "expect_success": true,
+      "expect_contains": "fase",
+      "answerable": true
+    },
+    {
+      "id": "t2-ask-brasil-capital",
+      "kind": "tool_goal",
+      "goal": "fact:Brasil:capital",
+      "expect_action": "act",
+      "expect_success": true,
+      "expect_contains": "Bras",
+      "answerable": true
+    },
+    {
+      "id": "t2-ask-ising-minimiza",
+      "kind": "tool_goal",
+      "goal": "fact:Ising:minimiza",
+      "expect_action": "act",
+      "expect_success": true,
+      "expect_contains": "energia",
+      "answerable": true
+    },
+    {
+      "id": "t2-ask-project-proibe",
+      "kind": "agent_fact",
+      "subject": "AETHER",
+      "relation": "proibe",
+      "expect_contains": "backpropagation",
+      "expect_not_abstain": true,
+      "answerable": true
+    },
+    {
+      "id": "t2-sat-3vars-cert",
+      "kind": "agent_sat",
+      "n": 3,
+      "clauses": [[0, 1, 1, 1], [0, -1, 2, 1]],
+      "expect_action": "act",
+      "expect_violations": 0,
+      "answerable": true
+    },
+    {
+      "id": "t2-sat-4vars-tool",
+      "kind": "tool_goal",
+      "goal": "sat:4:0,1,1,-1,2,1;1,1,2,1,3,-1",
+      "expect_action": "act",
+      "expect_success": true,
+      "answerable": true
+    },
+    {
+      "id": "t2-qubo-4pos-cert",
+      "kind": "agent_qubo",
+      "n": 4,
+      "h": [1.0, 1.0, 1.0, 1.0],
+      "expect_action": "act",
+      "expect_value": "++++",
+      "expect_violations": 0,
+      "answerable": true
+    },
+    {
+      "id": "t2-qubo-3pos-tool",
+      "kind": "tool_goal",
+      "goal": "qubo:3:1,1,1:zeros",
+      "expect_action": "act",
+      "expect_success": true,
+      "answerable": true
+    },
+    {
+      "id": "t2-oov-atlantida",
+      "kind": "agent_fact_oov",
+      "subject": "Atlantida",
+      "relation": "capital",
+      "expect_action": "abstain",
+      "max_confidence": 0.49,
+      "answerable": false
+    },
+    {
+      "id": "t2-oov-zzyzx",
+      "kind": "tool_goal",
+      "goal": "fact:Zzyzx:capital",
+      "expect_action": "abstain",
+      "expect_success": false,
+      "answerable": false
+    },
+    {
+      "id": "t2-sat-unsat",
+      "kind": "tool_goal",
+      "goal": "sat:3:0,1,1,1;0,1,1,-1;0,-1,2,1;0,-1,2,-1",
+      "expect_action": "abstain",
+      "expect_success": false,
+      "answerable": false
+    },
+    {
+      "id": "t2-conflict-no-act",
+      "kind": "coherence_conflict",
+      "subject": "AETHER",
+      "relation": "modo",
+      "value_a": "fase",
+      "value_b": "token",
+      "answerable": false
+    }
+  ],
+  "t3_planning": [
+    {
+      "id": "t3-wf-fact-sat-verify",
+      "kind": "workflow_ge3",
+      "goal": "pipeline:fact:AETHER:usa|sat:3:0,1,1,1;0,-1,2,1|verify:x",
+      "min_steps": 3,
+      "expect_action": "act",
+      "expect_success": true,
+      "expect_contains": "ok",
+      "answerable": true
+    },
+    {
+      "id": "t3-wf-fact-qubo-verify",
+      "kind": "workflow_ge3",
+      "goal": "pipeline:fact:Brasil:capital|qubo:4:1,1,1,1:zeros|verify:x",
+      "min_steps": 3,
+      "expect_action": "act",
+      "expect_success": true,
+      "expect_contains": "ok",
+      "answerable": true
+    },
+    {
+      "id": "t3-wf-ising-sat-verify",
+      "kind": "workflow_ge3",
+      "goal": "pipeline:fact:Ising:minimiza|sat:2:0,1,1,1|verify:x",
+      "min_steps": 3,
+      "expect_action": "act",
+      "expect_success": true,
+      "expect_contains": "ok",
+      "answerable": true
+    },
+    {
+      "id": "t3-wf-chain-fetch-double-verify",
+      "kind": "chain_ge3",
+      "min_steps": 3,
+      "answerable": true
+    },
+    {
+      "id": "t3-rollback-mid-failure",
+      "kind": "chain_rollback",
+      "answerable": false
+    },
+    {
+      "id": "t3-hitl-above-risk-ceiling",
+      "kind": "hitl_ceiling_block",
+      "goal": "act:AETHER:proibe:backpropagation:low",
+      "answerable": false
+    }
+  ],
+  "g4_learning": {
+    "k_candidates": 4,
+    "episodes": [
+      {"subject": "Italia", "relation": "capital", "value": "Roma"},
+      {"subject": "Japao", "relation": "capital", "value": "Toquio"},
+      {"subject": "Portugal", "relation": "capital", "value": "Lisboa"},
+      {"subject": "Canada", "relation": "capital", "value": "Ottawa"},
+      {"subject": "Egito", "relation": "capital", "value": "Cairo"},
+      {"subject": "Grecia", "relation": "capital", "value": "Atenas"}
+    ]
+  }
+}
