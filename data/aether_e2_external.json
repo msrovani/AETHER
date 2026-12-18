@@ -12,7 +12,7 @@
     {"support": 0.5, "permutation_found": true, "permutation_exact": true, "laws": 12, "verified": 109, "nodes_before": 402, "nodes_after": 196, "reduction": 0.5124, "false_act": 0},
     {"support": 0, "permutation_found": true, "permutation_exact": true, "laws": 40, "verified": 274, "nodes_before": 402, "nodes_after": 182, "reduction": 0.5473, "false_act": 0}
   ],
-  "control": {"permutation_found": false, "permutation_exact": false, "laws": 0, "verified": 0, "nodes_before": 0, "nodes_after": 0, "reduction": 0.0000, "false_act": 0},
+  "control": {"permutation_found": false, "permutation_exact": false, "laws": 12, "verified": 0, "nodes_before": 0, "nodes_after": 0, "reduction": 0.0000, "false_act": 0},
   "verdict": {"E2_iso": "GO", "control": "OK"},
   "manifest": [
     {"file": "uf20-01.cnf", "sha256": "bbb43578ee4f0634de44a7632b6df4ee6b9204f1c82e77660616b0891b00eb24"},

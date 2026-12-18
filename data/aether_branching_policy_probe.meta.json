@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_branching_policy_probe.json",
+  "sha256": "62057c88106daecf73df103b9af04fc599633d347da3885a04dbc39a46e4764a",
+  "source": "target/branching_policy_probe.json",
+  "date": "2026-12-17",
+  "host": "ROCKY",
+  "head": "39f159e",
+  "authority": 120,
+  "note": "P4 sonda ampliada: 1000 instancias SATLIB (manifest 68fd703d), treino 200, held 800; max_product 18157->10554 nos (-41,9%), 0 unsound"
+}

@@ -1,7 +1,8 @@
 # ADR-E2-01 · Piso de suporte do E2 em instâncias externas
 
 - **Data:** 2026-12-16
-- **Status:** proposto (a decisão de mudar o default de produção exige o dono)
+- **Status:** **aceito** em 2026-12-17 por decisão do dono · default de
+  produção em 0,5; perfil conservador em 0,9
 - **Escopo:** `AETHER` · `org:1/run:0`
 - **Evidência:** `data/aether_e2_external.json` (run `718de2e6…`, SHA-256
   `96da2217…bf9f`), `docs/QUASI_QI_EXECUCAO_2026-12-09.md` §11.22,
@@ -35,13 +36,14 @@ A segurança já é garantida por outro mecanismo: a **verificação por instân
 compressão/precisão — e 0,9 bloqueia toda a transferência no regime externo
 heterogêneo, onde a biblioteca é pequena e as instâncias variam.
 
-## Decisão proposta
+## Decisão
 
 1. Adotar **0,5** como piso do caminho de **transferência externa
    heterogênea**, documentado e explícito (`measure_transfer_with_support`).
-2. Manter **0,9** como perfil conservador disponível.
-3. Mudar o **default de produção** só com sign-off do dono, porque isso
-   re-mede todos os gates que dependem do default (E1, E2 e currículo).
+2. Manter **0,9** como perfil conservador disponível
+   (`LAW_SUPPORT_MIN_CONSERVATIVE`).
+3. Mudar o **default de produção** para 0,5: feito em 2026-12-17 com o
+   sign-off do dono, depois de re-medir os gates que dependem do default.
 
 ## Alternativas
 
@@ -62,7 +64,14 @@ heterogêneo, onde a biblioteca é pequena e as instâncias variam.
 Se 0,5 produzir **qualquer** falso-act em corpus novo com controle yoked, o
 piso volta a 0,9 e o item vira NO-GO registrado.
 
-## O que este ADR não decide
+## Execução (2026-12-17)
 
-Não muda `LAW_SUPPORT_MIN` no código e não promove nenhuma autoridade. O
-registro de decisão do dono é o que falta para fechar a N1.
+- `LAW_SUPPORT_MIN = 0,5` e `LAW_SUPPORT_MIN_CONSERVATIVE = 0,9` em
+  `src/agent/law_pruning.rs`, reexportados por `agent`.
+- Gates reexecutados com o novo default: `agent_law_pruning_gate` **4/4**
+  (57→33 nós; 163→83; currículo 8,1 vs 15,5), E1 interno 15,50→8,10,
+  E2 externo 0,9→0% / 0,5→51,2% / 0→54,7%, E1 externo 11,12 vs 22,80
+  (yoked 12,16), curva de currículo 7,30 vs 11,90 (yoked 9,30).
+  **Nenhum número medido mudou.**
+- Suíte da biblioteca: **599/599**.
+- Nenhuma autoridade foi promovida.

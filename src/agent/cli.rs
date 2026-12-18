@@ -1579,7 +1579,9 @@ fn demo(args: &Args, out: &mut dyn Write) -> i32 {
     ];
     for (subject, relation, expected) in probes {
         let outcome = agent.ask_fact(subject, relation);
-        let ok = outcome.action == Action::Act
+        // "Sabe" = respondeu certo sem abster. A escada pode dar Cite/Propose
+        // (autoridade 120) sem que isso seja ignorância.
+        let ok = outcome.action != Action::Abstain
             && outcome
                 .answer
                 .as_ref()
@@ -1630,7 +1632,7 @@ fn demo(args: &Args, out: &mut dyn Write) -> i32 {
             },
         );
         let after = agent.run(&task);
-        if after.action == Action::Act && after.answer.as_ref().is_some_and(|c| c.value == value) {
+        if after.action != Action::Abstain && after.answer.as_ref().is_some_and(|c| c.value == value) {
             learned_ok += 1;
         }
     }

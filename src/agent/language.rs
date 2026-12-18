@@ -435,10 +435,206 @@ struct IntentHit {
     exact: bool,
 }
 
+/// Teto de entradas da memória de adaptação da borda.
+pub const EDGE_MEMORY_CAP: usize = 256;
+
+/// Memória não-paramétrica de correções do host (adaptação test-time).
+///
+/// A atualização é só contagem e a leitura é a taxa de acerto observada: a
+/// forma fechada da política KL-sujeita, sem gradiente. Capada por
+/// [`EDGE_MEMORY_CAP`] (evicta a entrada menos usada, empate pela mais antiga)
+/// e fora do `T0` — é estado de borda.
+#[derive(Clone, Debug, Default)]
+pub struct EdgeMemory {
+    entries: Vec<((String, &'static str), u32)>,
+}
+
+impl EdgeMemory {
+    /// Memória vazia.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Entradas guardadas.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// `true` sem entradas.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Registra que `token` significou `canonical`.
+    pub fn record(&mut self, token: &str, canonical: &str) {
+        let fold = fold_text(token.trim());
+        let Some(canon) = canonical_of(canonical) else {
+            return;
+        };
+        if fold.is_empty() {
+            return;
+        }
+        if let Some((_, n)) = self
+            .entries
+            .iter_mut()
+            .find(|((t, c), _)| t == &fold && *c == canon)
+        {
+            *n = n.saturating_add(1);
+            return;
+        }
+        if self.entries.len() >= EDGE_MEMORY_CAP {
+            if let Some((idx, _)) = self
+                .entries
+                .iter()
+                .enumerate()
+                .min_by_key(|(i, ((_, _), n))| (*n, *i))
+            {
+                self.entries.remove(idx);
+            }
+        }
+        self.entries.push(((fold, canon), 1));
+    }
+
+    /// Contagem observada de `(token, canonical)`.
+    pub fn count(&self, token: &str, canonical: &str) -> u32 {
+        let fold = fold_text(token.trim());
+        self.entries
+            .iter()
+            .filter(|((t, c), _)| t == &fold && *c == canonical)
+            .map(|(_, n)| *n)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Relação mais observada para `token` (maior contagem; empate pela
+    /// entrada mais antiga).
+    pub fn best(&self, token_fold: &str) -> Option<(&'static str, u32)> {
+        let mut best: Option<(&'static str, u32)> = None;
+        for ((t, c), n) in &self.entries {
+            if t == token_fold && best.map_or(true, |(_, bn)| *n > bn) {
+                best = Some((*c, *n));
+            }
+        }
+        best
+    }
+}
+
+/// Canônica estável do léxico de relações.
+fn canonical_of(name: &str) -> Option<&'static str> {
+    RELATIONS
+        .iter()
+        .map(|(_, c)| *c)
+        .find(|c| *c == name)
+}
+
+/// Porta adaptativa: envolve qualquer [`LanguagePort`] com a memória de
+/// correções do host (P1).
+///
+/// Antes de chamar o backend, tenta resolver pela memória (evita a chamada de
+/// borda). [`Self::feedback`] ensina `token → relação`; [`Self::reset`]
+/// descarta o aprendido: a adaptação é por tarefa, não persistente. Se a
+/// memória não resolve, a chamada é delegada e contada.
+#[derive(Debug)]
+pub struct AdaptivePort<P: LanguagePort> {
+    inner: P,
+    memory: EdgeMemory,
+    calls: u64,
+    hits: u64,
+}
+
+impl<P: LanguagePort> AdaptivePort<P> {
+    /// Envolve o backend com memória vazia.
+    pub fn new(inner: P) -> Self {
+        Self {
+            inner,
+            memory: EdgeMemory::new(),
+            calls: 0,
+            hits: 0,
+        }
+    }
+
+    /// Aprende com o host: `token` significou `canonical` nesta tarefa.
+    pub fn feedback(&mut self, token: &str, canonical: &str) {
+        self.memory.record(token, canonical);
+    }
+
+    /// Memória corrente (telemetria).
+    pub fn memory(&self) -> &EdgeMemory {
+        &self.memory
+    }
+
+    /// Chamadas feitas ao backend.
+    pub fn calls(&self) -> u64 {
+        self.calls
+    }
+
+    /// Resoluções pela memória, sem chamar o backend.
+    pub fn hits(&self) -> u64 {
+        self.hits
+    }
+
+    /// Descarta a memória (fim da tarefa: nada persiste).
+    pub fn reset(&mut self) {
+        self.memory = EdgeMemory::new();
+    }
+
+    /// Backend interno.
+    pub fn inner(&self) -> &P {
+        &self.inner
+    }
+
+    /// Tenta resolver pela memória: token lembrado, intent `ask` permitido e
+    /// sujeito não vazio.
+    fn recall_goal(&self, text: &str, schema: &GoalSchema) -> Option<Goal> {
+        if !schema.allows("ask") {
+            return None;
+        }
+        let toks = tokenize(text);
+        let intent_idx = find_intent(&toks).map(|h| h.idx);
+        for (i, tok) in toks.iter().enumerate() {
+            if Some(i) == intent_idx || is_stopword(&tok.fold) {
+                continue;
+            }
+            if let Some((canon, _)) = self.memory.best(&tok.fold) {
+                let subject: Vec<&str> = toks
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, t)| *k != i && Some(*k) != intent_idx && !is_stopword(&t.fold))
+                    .map(|(_, t)| t.raw)
+                    .collect();
+                if !subject.is_empty() {
+                    return Some(Goal::fact(subject.join(" "), canon));
+                }
+            }
+        }
+        None
+    }
+}
+
+impl<P: LanguagePort> LanguagePort for AdaptivePort<P> {
+    fn parse(&mut self, text: &str, schema: &GoalSchema) -> Result<Goal, LanguageError> {
+        if let Some(goal) = self.recall_goal(text, schema) {
+            self.hits += 1;
+            return Ok(goal);
+        }
+        self.calls += 1;
+        self.inner.parse(text, schema)
+    }
+
+    fn generate(&mut self, claims: &[Claim], style: Style) -> Result<String, LanguageError> {
+        self.inner.generate(claims, style)
+    }
+
+    fn caps(&self) -> LanguageCaps {
+        self.inner.caps()
+    }
+}
+
 /// Parser por gramática/regras (default C0, calibrado em C1).
 #[derive(Debug, Default)]
 pub struct ParserPort {
     next_id: u64,
+    memory: EdgeMemory,
 }
 
 impl ParserPort {
@@ -452,26 +648,36 @@ impl ParserPort {
         self.next_id
     }
 
+    /// Aprende com o host: `token` significou `canonical` nesta tarefa.
+    ///
+    /// Atualização em forma fechada (contagem), sem gradiente; o efeito é
+    /// descartável e capado por [`EDGE_MEMORY_CAP`].
+    pub fn feedback(&mut self, token: &str, canonical: &str) {
+        self.memory.record(token, canonical);
+    }
+
+    /// Memória de adaptação (telemetria/auditoria).
+    pub fn memory(&self) -> &EdgeMemory {
+        &self.memory
+    }
+
+    /// Relações candidatas para `text`, na ordem em que o host tentaria.
+    pub fn relation_candidates_for(&self, text: &str) -> Vec<(&'static str, f32)> {
+        let toks = tokenize(text.trim());
+        let consumed = vec![false; toks.len()];
+        relation_candidates(&toks, &consumed, &self.memory)
+            .into_iter()
+            .map(|c| (c.canonical, c.weight))
+            .collect()
+    }
+
     /// Parse detalhado (C1): `Goal` + confiança calibrada + resíduo OOV.
     pub fn analyze(&mut self, text: &str, schema: &GoalSchema) -> ParseReport {
         let trimmed = text.trim();
         if trimmed.is_empty() {
             return ParseReport::abstain(LanguageError::Empty, 0.0);
         }
-        let toks: Vec<Tok<'_>> = trimmed
-            .split_whitespace()
-            .filter_map(|word| {
-                let raw = trim_punct(word);
-                if raw.is_empty() {
-                    None
-                } else {
-                    Some(Tok {
-                        raw,
-                        fold: fold_text(raw),
-                    })
-                }
-            })
-            .collect();
+        let toks = tokenize(trimmed);
         if toks.is_empty() {
             return ParseReport::abstain(LanguageError::Empty, 0.0);
         }
@@ -509,7 +715,7 @@ impl ParserPort {
 
         match hit.intent {
             "ask" => {
-                let cands = relation_candidates(&toks, &consumed);
+                let cands = relation_candidates(&toks, &consumed, &self.memory);
                 margin = relation_margin(&cands);
                 match cands.first().copied() {
                     Some(chosen) => {
@@ -530,7 +736,7 @@ impl ParserPort {
                 }
             }
             "verify" => {
-                let cands = relation_candidates(&toks, &consumed);
+                let cands = relation_candidates(&toks, &consumed, &self.memory);
                 if !cands.is_empty() {
                     margin = relation_margin(&cands);
                 }
@@ -701,6 +907,24 @@ fn trim_punct(word: &str) -> &str {
     word.trim_matches(|c: char| !c.is_alphanumeric())
 }
 
+/// Tokens de conteúdo de `text` (pontuação de borda aparada).
+fn tokenize(text: &str) -> Vec<Tok<'_>> {
+    text.trim()
+        .split_whitespace()
+        .filter_map(|word| {
+            let raw = trim_punct(word);
+            if raw.is_empty() {
+                None
+            } else {
+                Some(Tok {
+                    raw,
+                    fold: fold_text(raw),
+                })
+            }
+        })
+        .collect()
+}
+
 /// Minúscula + sem acento (PT/EN). Determinístico e sem dependência externa.
 fn fold_text(word: &str) -> String {
     let mut out = String::with_capacity(word.len());
@@ -769,7 +993,7 @@ fn find_intent(toks: &[Tok<'_>]) -> Option<IntentHit> {
     None
 }
 
-fn relation_candidates(toks: &[Tok<'_>], consumed: &[bool]) -> Vec<RelCand> {
+fn relation_candidates(toks: &[Tok<'_>], consumed: &[bool], memory: &EdgeMemory) -> Vec<RelCand> {
     let mut out: Vec<RelCand> = Vec::new();
     for (idx, tok) in toks.iter().enumerate() {
         if consumed[idx] {
@@ -786,6 +1010,17 @@ fn relation_candidates(toks: &[Tok<'_>], consumed: &[bool]) -> Vec<RelCand> {
                 if best.map_or(true, |(_, w)| weight > w) {
                     best = Some((canonical, weight));
                 }
+            }
+        }
+        // Adaptação test-time: a correção do host entra como evidência. Peso
+        // cresce com a contagem; só sobrepõe o léxico quando a evidência basta.
+        if let Some((canon, n)) = memory.best(&tok.fold) {
+            let mem_w = 8.0 + 2.0 * n as f32;
+            match best {
+                Some((c, w)) if c == canon => best = Some((c, w + n as f32)),
+                Some((_, w)) if mem_w > w => best = Some((canon, mem_w)),
+                None => best = Some((canon, mem_w)),
+                _ => {}
             }
         }
         if let Some((canonical, weight)) = best {
@@ -1124,5 +1359,82 @@ mod tests {
         let r = p.analyze("qual a capital do Brasil", &schema);
         assert!(matches!(r.error, Some(LanguageError::Schema)));
         assert!(r.is_oov());
+    }
+
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::Arc;
+
+    /// Backend de teste: conta chamadas e sempre abstém.
+    struct CountingPort {
+        calls: Arc<AtomicU64>,
+    }
+
+    impl LanguagePort for CountingPort {
+        fn parse(&mut self, _text: &str, _schema: &GoalSchema) -> Result<Goal, LanguageError> {
+            self.calls.fetch_add(1, Ordering::Relaxed);
+            Err(LanguageError::Oov)
+        }
+
+        fn generate(&mut self, _claims: &[Claim], _style: Style) -> Result<String, LanguageError> {
+            Ok(String::new())
+        }
+
+        fn caps(&self) -> LanguageCaps {
+            LanguageCaps {
+                cost: 1.0,
+                risk: Risk::Low,
+                latency_ms_p99: 1,
+                needs_model: false,
+            }
+        }
+    }
+
+    fn counting() -> (AdaptivePort<CountingPort>, Arc<AtomicU64>) {
+        let calls = Arc::new(AtomicU64::new(0));
+        (
+            AdaptivePort::new(CountingPort {
+                calls: calls.clone(),
+            }),
+            calls,
+        )
+    }
+
+    #[test]
+    fn adaptacao_reduz_chamadas_de_backend() {
+        let (mut port, calls) = counting();
+        let schema = GoalSchema::agent_default();
+        let tasks = [
+            ("qual zork do brasil", "zork"),
+            ("qual blip do chile", "blip"),
+            ("qual flon do peru", "flon"),
+        ];
+        // Frio: cada tarefa chama o backend e falha.
+        for (text, _) in tasks {
+            assert!(port.parse(text, &schema).is_err());
+        }
+        let cold = calls.load(Ordering::Relaxed);
+        assert_eq!(cold, tasks.len() as u64);
+        // O host corrige cada token uma vez (adaptação por tarefa).
+        for (_, token) in tasks {
+            port.feedback(token, "capital");
+        }
+        // Quente: a memória resolve sem chamar o backend.
+        calls.store(0, Ordering::Relaxed);
+        for (text, _) in tasks {
+            let goal = port.parse(text, &schema).expect("memória resolve");
+            assert_eq!(goal.relation.as_deref(), Some("capital"));
+            assert!(goal.subject.is_some());
+        }
+        let warm = calls.load(Ordering::Relaxed);
+        assert!(
+            warm as f64 <= 0.7 * cold as f64,
+            "chamadas {cold} -> {warm}"
+        );
+        assert_eq!(port.hits(), tasks.len() as u64);
+        // Reset: nada persiste entre tarefas.
+        port.reset();
+        calls.store(0, Ordering::Relaxed);
+        assert!(port.parse(tasks[0].0, &schema).is_err());
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
     }
 }

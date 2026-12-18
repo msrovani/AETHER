@@ -14,7 +14,14 @@ use crate::core::law_acceptance::LawCandidate;
 use crate::core::logic_pipeline::Clause3;
 
 /// Suporte mínimo (fração das instâncias de treino) para uma lei sobreviver.
-pub const LAW_SUPPORT_MIN: f64 = 0.9;
+///
+/// Decidido em `docs/ADR_E2_SUPPORT_FLOOR.md`: o piso é um botão de
+/// compressão/precisão, não de soundness (a poda é verificada por instância).
+/// O valor conservador de 0,9 continua em [`LAW_SUPPORT_MIN_CONSERVATIVE`].
+pub const LAW_SUPPORT_MIN: f64 = 0.5;
+
+/// Piso conservador: só leis com suporte quase unânime.
+pub const LAW_SUPPORT_MIN_CONSERVATIVE: f64 = 0.9;
 
 /// Teto de nós por checagem de lei.
 pub const LAW_NODE_CAP: usize = 20_000;

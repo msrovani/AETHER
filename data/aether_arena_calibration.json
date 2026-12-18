@@ -1,11 +1,14 @@
 {
-  "schema":"aether.arena_calibration/1",
+  "schema":"aether.arena_calibration/2",
   "tasks":600,
   "answered":600,
   "correct":600,
   "abstained":0,
-  "ece":0.005558,
+  "pass1":600,
+  "pass2":600,
+  "ece":0.004704,
   "ece_gate":0.1,
-  "mean_groups":1.093333,
+  "mean_groups":1.096667,
+  "transforms":8,
   "verdict":"GO"
 }

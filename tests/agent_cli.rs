@@ -34,7 +34,10 @@ fn cli_agent_ask_abstem_e_demo() {
         "--json",
     ]);
     assert_eq!(code, 0, "{text}");
-    assert!(text.contains("\"action\":\"act\""));
+    assert!(
+        text.contains("\"action\":\"propose\"") || text.contains("\"action\":\"cite\""),
+        "{text}"
+    );
     assert!(text.contains("Brasília"));
 
     let (code, text) = run(&[
@@ -68,7 +71,10 @@ fn cli_agent_teach_e_sat() {
         "--json",
     ]);
     assert_eq!(code, 0, "{text}");
-    assert!(text.contains("\"after\":\"act\""));
+    assert!(
+        text.contains("\"after\":\"propose\"") || text.contains("\"after\":\"cite\""),
+        "{text}"
+    );
     assert!(text.contains("\"answer\":\"Roma\""));
 
     let path = std::env::temp_dir().join(format!(

@@ -263,8 +263,13 @@ fn t12_bam_d256_abaixo_de_5us_sem_alocar() {
     assert!(r.recall >= 0.90, "recall {}", r.recall);
     assert!(r.snr > 3.0, "snr {}", r.snr);
     assert_eq!(r.allocs, 0, "hot-path deve ter 0 alocacoes");
-    // Gate honesto: a MEDIANA de todas as amostras (sem descarte) < 5 us.
-    assert!(r.p50_us < 5.0, "p50 {:.3} us >= 5 us", r.p50_us);
+    // ADR-011: latência em debug não é evidência; o orçamento vale no release.
+    if !cfg!(debug_assertions) {
+        // Gate honesto: a MEDIANA de todas as amostras (sem descarte) < 5 us.
+        assert!(r.p50_us < 5.0, "p50 {:.3} us >= 5 us", r.p50_us);
+    } else {
+        println!("debug: p50 {:.3} us não ranqueia (ADR-011)", r.p50_us);
+    }
 }
 
 #[test]
@@ -282,7 +287,12 @@ fn t12_bam_d160_vs_fhrr_f32() {
     );
     assert!(b.recall + 0.051 >= f_recall, "BAM nao pode perder recall");
     assert_eq!(b.allocs, 0);
-    assert!(b.latency_us < 5.0, "latencia {:.3} us", b.latency_us);
+    // ADR-011: latência em debug não é evidência; o orçamento vale no release.
+    if !cfg!(debug_assertions) {
+        assert!(b.latency_us < 5.0, "latencia {:.3} us", b.latency_us);
+    } else {
+        println!("debug: latência {:.3} us não ranqueia (ADR-011)", b.latency_us);
+    }
 }
 
 #[test]

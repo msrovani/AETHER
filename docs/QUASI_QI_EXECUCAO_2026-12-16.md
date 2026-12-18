@@ -15,9 +15,9 @@ Onda 1 executada sobre as fichas do Horizonte 1, na ordem declarada.
 | Ficha | O que foi feito | Veredito | Evidência |
 |---|---|---|---|
 | **N6** | `conformal_tau` (quantil conformal com correção de amostra finita) + 4 testes unitários + sonda pré-registrada de limiar | **NO-GO** medido: nenhum braço zera falso-act | `data/aether_e1_threshold_probe.json` |
-| **N2** | O monitor G-ISO deixou de usar a ordem macro como prova; aceita `TransferEpisode` verificado na CNF de destino e abstém sem fórmula | **Parcial**: episódio DIMACS real certificado (auth 120) no caller T2; o organismo ainda não tem CNF | `tests/giso_episode_gate.rs`, `src/quasi_qi/rg_shadow.rs` |
+| **N2** | O monitor G-ISO deixou de usar a ordem macro como prova; o organismo ganhou a tarefa simbólica `--giso-sat <cnf>` e produz episódios verificados no laço | **Feito**: 121 transplantes em 120, 0 abstenções, 0 falso-act, T0 intacto | `src/bin/organism.rs`, `tests/giso_episode_gate.rs` |
 | **N3** | Scorecard de expiração lendo `data/`, com E2/E3 externos e trava de tarefas reais | **Feito** | `data/aether_expiry_scorecard.json` |
-| **N1** | ADR do piso de suporte do E2 | **Parcial**: ADR proposto; default intocado (depende do dono) | `docs/ADR_E2_SUPPORT_FLOOR.md` |
+| **N1** | Piso de suporte do E2: ADR aceito pelo dono, default em 0,5 (0,9 conservador) | **Feito**: gates reexecutados sem mudança de número | `docs/ADR_E2_SUPPORT_FLOOR.md` |
 | **N4** | `selective_report` implementado e rodado no E3 externo com λ declarados antes | **Feito**: AURC 0,0841 (oráculo 0,0330); λ=1 responde 98,6% | `data/aether_e3_selective.json` |
 | **N5** | `Pass2Calibration` implementado e gate declarado (ECE ≤ 0,10) rodado em 600 tarefas | **Feito**: ECE 0,0056 | `data/aether_arena_calibration.json` |
 | **P1–P6, R1–R4** | Não iniciados nesta onda | — | dependências do §8 do plano |
@@ -105,9 +105,18 @@ ideia nova e nova medição.
 
 Artefato: `data/aether_giso_episode.json`.
 
-O organismo não tem CNF nem constrói `TransferEpisode`; no laço real o monitor
-abstém, que é o comportamento correto. **I2.4 continua `partial`** apenas pelo
-elo do organismo; a capacidade G-ISO em T2 está provada em dado real.
+O organismo ganhou a tarefa simbólica: `--giso-sat <cnf>` carrega a instância,
+certifica o backbone e alimenta o monitor a cada leitura do RG. Corrida de 2 s:
+
+```text
+giso-sat: data/external/satlib/uf20-01.cnf backbone certificado 4 = 0
+rg-sombra: runs=121 cite=63 abstain=58 flips=48 custo_medio=2.50us ...
+giso: transplant=121 abstain=0 (instancia=0) fontes=4 | auth=120 dist=0.008 chains=0
+```
+
+**0 falso-act** (todo transplante passou por `F ∧ ¬lei` UNSAT), autoridade 120,
+nenhuma mudança no T0. O laço-sombra roda fora do `step_into`; o painel seguiu
+com 0 drops. **I2.4 fecha** no que o plano pediu: episódio no laço de produção.
 
 ---
 
@@ -180,6 +189,188 @@ E1/E2/currículo.
 
 Os dois são contratos de medição; nenhum muda autoridade ou o T0.
 
+### 6.1 P1 · Adaptação test-time no `LanguagePort` (parcial)
+
+Implementado no parser (`src/agent/language.rs`):
+
+- `EdgeMemory`: memória não-paramétrica de correções `(token, relação
+  canônica)` com contagem; atualização em forma fechada (sem gradiente),
+  capada em `EDGE_MEMORY_CAP = 256` (evicção da menos usada, empate pela mais
+  antiga).
+- `ParserPort::feedback(token, canonical)` alimenta a memória;
+  `relation_candidates_for(text)` expõe o ranking que o host tentaria; o
+  ranking soma a evidência da memória ao peso do léxico (`8 + 2n`), só
+  sobrepondo o léxico quando a contagem basta.
+
+Gate novo `tests/test_time_adaptation_gate.rs` (T2, T0 intocado):
+
+| Medida | Valor |
+|---|---|
+| token desconhecido, frio | nenhum candidato (OOV) |
+| após 5 correções | candidato certo em rank **1** |
+| tentativas | teto 8 → **1** (−87,5%; GO exige ≥30%) |
+| precisão quando resolve | **1,0** (relação corrigida pelo host) |
+| OOD (token nunca corrigido) | abstém |
+| determinismo | mesma sequência ⇒ mesmo ranking |
+| cap | 256 entradas após 266 correções |
+
+**Adaptador de porta (fecha a ficha):** `AdaptivePort<P: LanguagePort>`
+envolve qualquer backend (parser, LLM, conceito, scribe): antes de chamar, tenta
+a memória; `feedback` ensina; `reset` descarta (adaptação por tarefa). Gate em
+`agent::language` com backend de teste contado: 3 tarefas desconhecidas →
+**3 chamadas frias**; após corrigir cada token → **0 chamadas quentes**
+(−100%; GO exige ≥30%), sujeito extraído e `reset` voltando a chamar.
+8/8 testes do módulo.
+
+### 6.2 P2 · Motor de conceito latente recorrente (NO-GO de eficácia)
+
+`src/quasi_qi/latent_reasoner.rs` (T2): descida projetada no cubo `[−1,1]`
+com parada pela norma do gradiente e gradiente de conjunto ativo na fronteira.
+Duas paisagens: `IsingEnergy` (a mesma forma que o Dreamer amostra) e
+`CnfEnergy` (penalidade suave de cláusulas). `solve_with_latent_order` usa a
+ordem de ramificação proposta pelo estado latente e compara com a ordem
+natural; o DPLL é a autoridade.
+
+Medições (SATLIB uf20, 9 instâncias):
+
+| Corrida | Config | Convergiu? | Nós base → guiado |
+|---|---|---:|---|
+| 1ª | 64 passos, lr 0,05 | não (ordem não aplicada) | 237 → 237 |
+| 2ª | 512 passos, lr 0,05, conjunto ativo | sim | **237 → 251** |
+
+Veredito: **NO-GO de eficácia** (−5,9%: a ordem latente piorou a busca), com
+certificado preservado (mesmos vereditos, testemunhos válidos), determinismo
+provado e 6 testes unitários. A 1ª corrida revelou que a descida bruta não
+converge no canto do cubo; a correção (conjunto ativo) foi feita antes da 2ª
+medição. Artefato `data/aether_latent_reasoner.json`. Não reabre sem ideia nova
+(outra energia/ordem) e nova medição.
+
+### 6.3 P4 · Política de ramificação aprendida como ferramenta (GO)
+
+`src/quasi_qi/branching_policy.rs` (T2): quatro heurísticas estruturais
+declaradas (`natural`, `most_occurrences`, `jeroslow_wang`, `max_product`),
+avaliadas só no treino; a de menor total de nós é escolhida. O DPLL continua
+sendo a autoridade e nenhuma semântica muda.
+
+Medição (9 instâncias SATLIB: 5 treino, 4 held-out):
+
+| Política | Nós no treino |
+|---|---:|
+| natural | 123 |
+| most_occurrences | 54 |
+| jeroslow_wang | 66 |
+| **max_product** (escolhida) | **47** |
+
+Held-out: **114 → 77 nós (−32,5%)**, vereditos idênticos, testemunhos válidos,
+0 unsound, determinístico → **GO** (gate declarado: ≥20%). CPU-only.
+Artefato `data/aether_branching_policy.json`.
+
+Ressalvas: a "política aprendida" é meta-seleção entre heurísticas declaradas
+(sem dependência de ML no crate, não é GNN); a amostra held-out versionada é
+pequena (4 instâncias).
+
+**Mitigação da amostra pequena (sonda, corpus de 1.000 satlib/uf20):** com 200
+de treino e **800 de held-out** (manifest `68fd703d…1cd3`), a mesma seleção
+escolheu `max_product` e reduziu **18.157 → 10.554 nós (−41,9%)**, com
+vereditos idênticos e 0 unsound. O ganho cresce com o corpus; o limite que fica
+é o de escopo (meta-seleção, não GNN). Artefato
+`data/aether_branching_policy_probe.json`.
+
+### 6.4 R1 · Capacidade da memória densa (GO de capacidade; bacia aberta)
+
+`examples/m5_capacity.rs` varre `P` com `D=160`, `λ=32`, 40 iterações e 25%
+oculto:
+
+| P | Erro angular (rad) | Recall | Latência |
+|---:|---:|---|---:|
+| 128 | 0,000000 | sim | 20 ms |
+| 1.024 | 0,000000 | sim | 167 ms |
+| 4.096 | 0,000000 | sim | 669 ms |
+| 16.384 | 0,000000 | sim | 2,70 s |
+
+Capacidade **≥16.384 padrões** (o teto não foi atingido na varredura), com custo
+`O(P·D)` linear e declarado, em T2 opt-in. O critério da R1 (>1.024 com erro
+≤0,15 rad) é cumprido com folga.
+
+**Bacia do honeycomb para alvo arbitrário: 0,00** em todas as linhas. É o
+problema aberto já declarado em `docs/M5_CAPACIDADE_DENSA.md`: medido e
+registrado, não promovido. Artefato `data/aether_m5_capacity.json`.
+
+### 6.5 P5 · Planejamento hierárquico no world model latente (parcial)
+
+`LatentWorld::plan_hierarchical` (`src/agent/latent_world.rs`): o nível
+grosseiro enumera macro-ações (uma ação primitiva repetida `stride` vezes) e o
+fino planeja cada segmento até o subgoal previsto. O orçamento de enumeração é
+o mesmo teto de 1e6 **por nível**.
+
+Medição (`A=0,5·I`, `B=[1,−1]`, grid `{−1,0,1}`, horizonte 15, stride 3):
+
+| Medida | Valor |
+|---|---|
+| plano plano (exaustivo) | `None`: `3^15 = 14,3M` > teto |
+| plano hierárquico | 15 ações; grosseiro `3^5=243` + fino `5 × 27` |
+| aproximação do objetivo | sim (distância final < inicial) |
+| determinismo / entradas inválidas | 4/4 testes |
+
+**O que foi provado:** a hierarquia estende o horizonte planejável dentro do
+mesmo orçamento.
+
+**Comparação JEPA e abstenção** (`examples/p5_latent_planner.rs`, 200 tarefas
+por nível, modelo nominal, ambiente real com rotação crescente):
+
+| Descompasso | Fidelidade | Erro previsto | Sucesso |
+|---:|---:|---:|---:|
+| 0,0 | 0,0000 | 0,1307 | 36,5% |
+| 0,5 | 0,0038 | 0,1302 | 29,5% |
+| 1,0 | 0,0181 | 0,1383 | 20,0% |
+| 1,5 | 0,0346 | 0,1268 | 18,0% |
+| 2,0 | 0,0678 | 0,1282 | 9,5% |
+
+- A fidelidade cresce de 0 até 0,068 enquanto o sucesso cai de 36,5% para
+  9,5%. O **erro previsto fica plano** (≈0,13) enquanto o sucesso desaba: o
+  escore de confiança não acompanha a degradação.
+- **Abstenção: NO-GO.** Com `p_sucesso = 1/(1 + erro previsto)` (declarado
+  antes), `ECE = 0,6612`. Nenhum limiar na metade de calibração satisfez ≤5%
+  de falhas com ≥20 respostas (`τ = −∞`, cobertura 0): o escore não separa
+  falha de sucesso.
+- **Diagnóstico:** a hierarquia por macro-ações repetidas é grosseira demais
+  (o plano satura em ~0,85 e não dosa valores intermediários como 0,5). O
+  próximo desenho precisa de **subgoal contínuo**, não macro-ação repetida.
+- **Fechamento:** a capacidade de horizonte fica; a comparação JEPA e a
+  abstenção ficam **NO-GO com número**. Não reabre sem desenho novo e nova
+  medição. Artefato `data/aether_p5_planner.json`.
+
+### 6.6 P3 · Library learning sobre e-graphs (parcial)
+
+`src/quasi_qi/egraph.rs` (T2): e-graph mínimo com union-find, hashcons,
+rebuild determinístico que preserva as equivalências antigas e extração por
+custo. Regras do fragmento: identidade (`x+0`, `x·1`), comutatividade,
+`x+x → 2x` e dupla negação, com saturação capada. A biblioteca é escolhida por
+ganho MDL `(tamanho−1)·usos − tamanho`.
+
+| Medida | Resultado |
+|---|---|
+| comutatividade une as classes; extração preserva a avaliação | PASS |
+| `x+0 = x` e `¬¬x = x` | PASS |
+| saturação respeita o teto | PASS |
+| melhor abstração: linha sintática **0,0** vs e-graph **> 0,0** | PASS |
+| classes do e-graph < classes sintáticas | PASS |
+| held-out (par novo) também funde | PASS |
+
+**O que falta:** ligar a abstração ao DPLL e medir redução de busca ≥30%
+contra yoked numa família de solver (o GO de I3.2). O mecanismo de equivalência
+está provado; a parte de busca não.
+
+### 6.7 R3 · Arena ARC-like: regras contextuais e pass@k (parcial)
+
+Duas regras contextuais novas no DSL (`CropToContent`, `Tile2x2`), com testes
+de aplicação, e presença no `candidate_space`. A suíte de calibração passou a
+**8 transformações em 600 tarefas**: **ECE 0,0047** (gate 0,10),
+`pass@1 = 600`, `pass@2 = 600`, 1,10 grupos por tarefa → GO de calibração e de
+cobertura, com o artefato agora registrando pass@k. O que falta: ARC livre
+(objetos arbitrários e regras contextuais do ARC-AGI-2 em escala) continua
+fora.
+
 ---
 
 ## 7. Regressões
@@ -213,10 +404,17 @@ Metas com autoridade 120, host ROCKY, head `6241a8f`.
 
 | Item | Estado | O que destrava |
 |---|---|---|
-| N1 | parcial | sign-off do dono sobre o piso |
-| N2 / I2.4 | parcial | tarefa simbólica no organismo que gere episódios |
+| N1 | fechada | default 0,5 com 0,9 conservador; gates re-rodados |
+| N2 / I2.4 | fechada | organismo roda `--giso-sat` e produz episódios verificados |
 | N4 | fechada | AURC 0,0841 medido; próximo passo é melhorar a confiança |
 | N5 | fechada | ECE 0,0056 ≤ 0,10; falta regime ambíguo |
+| P1 | fechada | `AdaptivePort`: 3→0 chamadas de backend (−100%), reset por tarefa |
+| P2 | fechada (NO-GO) | ordem latente não reduz nós (237→251); mecanismo sound e determinístico |
+| P4 | fechada (GO) | `max_product`: −32,5% em held-out, 0 unsound |
+| P5 | parcial (JEPA NO-GO) | `plan_hierarchical` estende o horizonte; comparação JEPA/abstenção NO-GO (ECE 0,66) |
+| P3 | parcial | e-graph comprime mais que a linha sintática; falta ligar ao solver |
+| R3 | parcial | 8 transformações; ECE 0,0047; `pass@1 = pass@2 = 600`; ARC livre segue fora |
+| R1 | fechada (capacidade) | ≥16.384 padrões a erro 0; bacia honeycomb 0,00 segue aberta |
 | N6 | NO-GO | escore OOD novo; limiar sozinho não resolve |
 | P1–P6 | não iniciadas | onda 2, na ordem do plano |
 | R1–R4 | não iniciadas | R4 é HITL |

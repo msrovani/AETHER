@@ -181,7 +181,12 @@ fn u01_cognitive_baseline_parity(records: &mut Vec<Record>) {
     assert_eq!(coverage, 1.0, "cobertura cognitiva degradou");
     assert_eq!(hot_bytes, 0.0, "hot_path_bytes != 0");
     assert_eq!(t12_recall, 1.0, "T12 recall@1 != 1");
-    assert!(t12_lat <= 13.5, "T12 {t12_lat} us > 13.5");
+    // ADR-011: latência em debug não é evidência; o orçamento vale no release.
+    if !cfg!(debug_assertions) {
+        assert!(t12_lat <= 13.5, "T12 {t12_lat} us > 13.5");
+    } else {
+        println!("debug: T12 latência {t12_lat} us não ranqueia (ADR-011)");
+    }
     assert!(t03_after <= 0.001, "T03 err_after={t03_after}");
     assert_eq!(t08_comp, 1.0, "T08 composite != 1");
 

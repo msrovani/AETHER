@@ -15,10 +15,13 @@
 pub mod arc;
 pub mod arena;
 pub mod dimacs;
+pub mod egraph;
 pub mod batch;
+pub mod branching_policy;
 pub mod gibbs;
 pub mod giso;
 pub mod instrument;
+pub mod latent_reasoner;
 pub mod m5_dense;
 pub mod macro_lib;
 pub mod objects;

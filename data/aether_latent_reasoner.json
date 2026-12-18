@@ -1,0 +1,20 @@
+{
+  "schema":"aether.latent_reasoner_gate/1",
+  "config":{"steps":512,"lr":0.05,"tol":0.001},
+  "seed":41854,
+  "nodes_baseline":237,
+  "nodes_guided":251,
+  "reduction":-0.059072,
+  "verdict":"NO-GO",
+  "instances":[
+    {"instance":"uf20-01.cnf","n":20,"clauses":91,"verdict":"sat","converged":true,"steps":143,"nodes_baseline":39,"nodes_guided":37},
+    {"instance":"uf20-02.cnf","n":20,"clauses":91,"verdict":"sat","converged":true,"steps":64,"nodes_baseline":34,"nodes_guided":34},
+    {"instance":"uf20-03.cnf","n":20,"clauses":91,"verdict":"sat","converged":true,"steps":112,"nodes_baseline":11,"nodes_guided":11},
+    {"instance":"uf20-04.cnf","n":20,"clauses":91,"verdict":"sat","converged":true,"steps":88,"nodes_baseline":7,"nodes_guided":7},
+    {"instance":"uf20-05.cnf","n":20,"clauses":91,"verdict":"sat","converged":true,"steps":252,"nodes_baseline":32,"nodes_guided":32},
+    {"instance":"uf20-06.cnf","n":20,"clauses":91,"verdict":"sat","converged":true,"steps":98,"nodes_baseline":18,"nodes_guided":18},
+    {"instance":"uf20-07.cnf","n":20,"clauses":91,"verdict":"sat","converged":true,"steps":291,"nodes_baseline":39,"nodes_guided":39},
+    {"instance":"uf20-08.cnf","n":20,"clauses":91,"verdict":"sat","converged":true,"steps":71,"nodes_baseline":22,"nodes_guided":31},
+    {"instance":"uf20-09.cnf","n":20,"clauses":91,"verdict":"sat","converged":true,"steps":91,"nodes_baseline":35,"nodes_guided":42}
+  ]
+}

@@ -639,7 +639,12 @@ fn gate_e1_e3_curriculo() {
         reduction >= 30.0,
         "reducao={reduction:.1}% (<30%) t1={t1} t5={t5}"
     );
-    assert!(p50 < 50_000, "p50={p50} ns");
+    // ADR-011: latência em debug não é evidência; o orçamento vale no release.
+    if cfg!(debug_assertions) {
+        println!("debug: p50={p50} ns não ranqueia (ADR-011)");
+    } else {
+        assert!(p50 < 50_000, "p50={p50} ns");
+    }
     // E1 ainda não atinge ECE <= 0,05 (e o ZCA não superou o cru): o gate
     // registra o NO-GO medido em vez de fingir GO. Se virar GO, atualize aqui
     // e o documento da prioridade.

@@ -271,6 +271,46 @@ impl Grid {
         }
         out
     }
+
+    /// Recorta para a caixa delimitadora do conteúdo (células ≠ 0).
+    ///
+    /// Grade sem conteúdo não-fundo devolve `self` (nada a recortar).
+    pub fn crop_to_content(&self) -> Self {
+        let (mut x0, mut y0, mut x1, mut y1) = (self.w, self.h, 0usize, 0usize);
+        let mut any = false;
+        for y in 0..self.h {
+            for x in 0..self.w {
+                if self.cells[y * self.w + x] != 0 {
+                    any = true;
+                    x0 = x0.min(x);
+                    y0 = y0.min(y);
+                    x1 = x1.max(x + 1);
+                    y1 = y1.max(y + 1);
+                }
+            }
+        }
+        if !any {
+            return self.clone();
+        }
+        let mut out = Self::new(x1 - x0, y1 - y0, 0);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                out.set(x - x0, y - y0, self.cells[y * self.w + x]);
+            }
+        }
+        out
+    }
+
+    /// Repete a grade 2×2 (padrão de azulejo).
+    pub fn tile2x2(&self) -> Self {
+        let mut out = Self::new(self.w * 2, self.h * 2, 0);
+        for y in 0..out.h {
+            for x in 0..out.w {
+                out.set(x, y, self.cells[(y % self.h) * self.w + (x % self.w)]);
+            }
+        }
+        out
+    }
 }
 
 /// Um par entrada→saída.
@@ -299,6 +339,10 @@ pub enum Transform {
     FillEnclosed(u8),
     /// Mantém só o maior componente não-fundo.
     KeepLargest,
+    /// Recorta para a caixa delimitadora do conteúdo (regra contextual).
+    CropToContent,
+    /// Repete a grade 2×2 (regra contextual).
+    Tile2x2,
 }
 
 impl Transform {
@@ -315,6 +359,8 @@ impl Transform {
             Self::MajorityNeighbor => g.majority_neighbor(),
             Self::FillEnclosed(c) => g.fill_enclosed(c),
             Self::KeepLargest => g.keep_largest(),
+            Self::CropToContent => g.crop_to_content(),
+            Self::Tile2x2 => g.tile2x2(),
         }
     }
 }
@@ -376,6 +422,8 @@ pub fn candidate_space(task: &Task) -> Vec<Transform> {
         Transform::GravityDown,
         Transform::MajorityNeighbor,
         Transform::KeepLargest,
+        Transform::CropToContent,
+        Transform::Tile2x2,
     ];
     let cs = colors_in(task);
     for &c in &cs {
@@ -975,6 +1023,28 @@ mod tests {
     }
 
     #[test]
+    fn crop_recorta_ao_conteudo() {
+        let a = g(&[&[0, 0, 0], &[0, 1, 2], &[0, 3, 0]]);
+        assert_eq!(a.crop_to_content(), g(&[&[1, 2], &[3, 0]]));
+        let empty = g(&[&[0, 0], &[0, 0]]);
+        assert_eq!(empty.crop_to_content(), empty);
+    }
+
+    #[test]
+    fn tile_repete_2x2() {
+        let a = g(&[&[1, 2], &[3, 4]]);
+        assert_eq!(
+            a.tile2x2(),
+            g(&[
+                &[1, 2, 1, 2],
+                &[3, 4, 3, 4],
+                &[1, 2, 1, 2],
+                &[3, 4, 3, 4]
+            ])
+        );
+    }
+
+    #[test]
     fn hflip_involui_e_troca_colunas() {
         let a = g(&[&[1, 2, 3], &[4, 5, 6]]);
         assert_eq!(a.hflip(), g(&[&[3, 2, 1], &[6, 5, 4]]));
@@ -1082,6 +1152,8 @@ mod tests {
             Transform::Rot90,
             Transform::Rot180,
             Transform::ColorSwap(0, 2),
+            Transform::CropToContent,
+            Transform::Tile2x2,
         ];
         let tasks: Vec<Task> = (0..60)
             .map(|i| {
@@ -1302,25 +1374,38 @@ mod tests {
             Transform::Rot90,
             Transform::Rot180,
             Transform::ColorSwap(0, 2),
+            Transform::CropToContent,
+            Transform::Tile2x2,
         ];
         let tasks: Vec<Task> = (0..600)
             .map(|i| generate_task(0xCA11 + i as u64, transforms[i % transforms.len()], 5, 5))
             .collect();
         let rep = run_pass2_calibration(&tasks);
+        let p2 = run_pass2_suite(&tasks);
         println!(
-            "calibracao: tarefas={} respondidas={} corretas={} abstencoes={} ECE={:.4} grupos={:.2}",
-            rep.tasks, rep.answered, rep.correct, rep.abstained, rep.ece, rep.mean_groups
+            "calibracao: tarefas={} respondidas={} corretas={} abstencoes={} ECE={:.4} grupos={:.2} pass@1={} pass@2={}",
+            rep.tasks, rep.answered, rep.correct, rep.abstained, rep.ece, rep.mean_groups, p2.pass1, p2.pass2
         );
         assert_eq!(rep.answered + rep.abstained, rep.tasks);
         assert!(rep.correct <= rep.answered);
+        assert_eq!(p2.pass1, rep.correct, "os dois caminhos contam o mesmo acerto");
+        assert!(p2.pass2 >= p2.pass1, "pass@2 cobre o pass@1");
         assert!(
             rep.ece <= ECE_GATE,
             "ECE={:.4} acima do gate declarado {ECE_GATE}",
             rep.ece
         );
         let artifact = format!(
-            "{{\n  \"schema\":\"aether.arena_calibration/1\",\n  \"tasks\":{},\n  \"answered\":{},\n  \"correct\":{},\n  \"abstained\":{},\n  \"ece\":{:.6},\n  \"ece_gate\":{ECE_GATE},\n  \"mean_groups\":{:.6},\n  \"verdict\":\"GO\"\n}}\n",
-            rep.tasks, rep.answered, rep.correct, rep.abstained, rep.ece, rep.mean_groups
+            "{{\n  \"schema\":\"aether.arena_calibration/2\",\n  \"tasks\":{},\n  \"answered\":{},\n  \"correct\":{},\n  \"abstained\":{},\n  \"pass1\":{},\n  \"pass2\":{},\n  \"ece\":{:.6},\n  \"ece_gate\":{ECE_GATE},\n  \"mean_groups\":{:.6},\n  \"transforms\":{},\n  \"verdict\":\"GO\"\n}}\n",
+            rep.tasks,
+            rep.answered,
+            rep.correct,
+            rep.abstained,
+            p2.pass1,
+            p2.pass2,
+            rep.ece,
+            rep.mean_groups,
+            transforms.len()
         );
         std::fs::create_dir_all("target").expect("target");
         std::fs::write("target/arena_calibration.json", artifact).expect("artefato");

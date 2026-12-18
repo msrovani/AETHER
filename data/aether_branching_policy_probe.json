@@ -1,0 +1,19 @@
+{
+  "schema":"aether.branching_policy_probe/1",
+  "corpus_manifest":"68fd703d2154f0407ee0ba8ea412802eb3242ac1fa55e8431013ac3971ce1cd3",
+  "corpus_size":1000,
+  "train_instances":200,
+  "held_out_instances":800,
+  "chosen":"max_product",
+  "selection_totals":[
+    {"policy":"natural","nodes":4549},
+    {"policy":"most_occurrences","nodes":2815},
+    {"policy":"jeroslow_wang","nodes":2998},
+    {"policy":"max_product","nodes":2704}
+  ],
+  "nodes_natural":18157,
+  "nodes_chosen":10554,
+  "reduction":0.418737,
+  "unsound":0,
+  "all_agree":true
+}

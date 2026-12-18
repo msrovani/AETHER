@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_branching_policy.json",
+  "sha256": "bfeb89ab28aa4c72b870021094a1213be1ee9d06fc9ffbdf5a04a4bec2c7db88",
+  "source": "target/branching_policy_gate.json",
+  "date": "2026-12-17",
+  "host": "ROCKY",
+  "head": "39f159e",
+  "authority": 120,
+  "note": "P4: meta-selecao max_product; held-out 114->77 nos (-32,5%), 0 unsound, GO"
+}

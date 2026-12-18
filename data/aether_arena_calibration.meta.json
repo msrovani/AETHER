@@ -1,11 +1,11 @@
 {
   "schema": "aether.artifact.meta/1",
   "artifact": "aether_arena_calibration.json",
-  "sha256": "24248517359d0e51b8833a62692579ac3f082911851ca36467ac00ce2fc9b128",
+  "sha256": "f6871e0465e791c687ef5a31f1c50896ad689cac0647ca1db11ca3ad2b985558",
   "source": "target/arena_calibration.json",
-  "date": "2026-12-17",
+  "date": "2026-12-18",
   "host": "ROCKY",
-  "head": "6241a8f",
+  "head": "39f159e",
   "authority": 120,
-  "note": "N5: gate ECE<=0,10 na suite de 600 tarefas; ECE 0,0056"
+  "note": "R3: 8 transformacoes; ECE 0,0047; pass@1=pass@2=600 em 600 tarefas"
 }

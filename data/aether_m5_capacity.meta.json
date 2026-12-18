@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_m5_capacity.json",
+  "sha256": "006a2f37dca4f9830c61a4b1e6d7a13e8428cb8f958bbd260e06ef23160355c1",
+  "source": "data/aether_m5_capacity.json",
+  "date": "2026-12-17",
+  "host": "ROCKY",
+  "head": "39f159e",
+  "authority": 120,
+  "note": "R1: capacidade densa >=16.384 padroes a erro 0,000 (T2 opt-in); bacia honeycomb 0,00 segue problema aberto"
+}

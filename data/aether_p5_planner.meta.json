@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_p5_planner.json",
+  "sha256": "68829a157da5bba688c71b106c0b74eed1f87d378e1d7cab3a21d28a952e94d9",
+  "source": "data/aether_p5_planner.json",
+  "date": "2026-12-18",
+  "host": "ROCKY",
+  "head": "39f159e",
+  "authority": 120,
+  "note": "P5: hierarquia estende horizonte; JEPA/abstencao NO-GO (ECE 0,66; sucesso 36,5->9,5% com descompasso)"
+}

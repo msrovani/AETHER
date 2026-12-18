@@ -17,9 +17,25 @@
 //! * `--no-perturb`    desliga a perturbação (controle)
 //! * `--rg-shadow`     liga o laço-sombra T2 do RG (requer feature `agent`)
 //! * `--rg-every <n>`  cadência do RG em quadros (padrão: 6)
+//! * `--giso-sat <cnf>` tarefa simbólica DIMACS para o G-ISO (requer `--rg-shadow`)
 
 use std::time::Duration;
 
+#[cfg(feature = "agent")]
+use std::path::Path;
+
+#[cfg(feature = "agent")]
+use aether_engine::agent::abstract_backtrack::LinearInvariant;
+#[cfg(feature = "agent")]
+use aether_engine::agent::law_pruning::invariant_verified_on;
+#[cfg(feature = "agent")]
+use aether_engine::core::iso_transfer::MacroSignature;
+#[cfg(feature = "agent")]
+use aether_engine::core::law_acceptance::LawCandidate;
+#[cfg(feature = "agent")]
+use aether_engine::quasi_qi::dimacs::{self, Dimacs};
+#[cfg(feature = "agent")]
+use aether_engine::quasi_qi::giso::TransferEpisode;
 #[cfg(feature = "agent")]
 use aether_engine::quasi_qi::rg_shadow::{RgGisoMonitor, RgShadow};
 use aether_engine::simulation::closed_loop_organism::{ClosedLoopOrganism, OrganismConfig};
@@ -46,6 +62,7 @@ fn print_help() {
            --no-perturb         desliga perturbação\n\
            --rg-shadow          laço-sombra T2 do RG (requer feature agent)\n\
            --rg-every <n>       cadência do RG em quadros (padrão: 6)\n\
+           --giso-sat <cnf>     tarefa simbólica DIMACS p/ o G-ISO (requer --rg-shadow)\n\
          \n\
          Demo rápida: .\\scripts\\run-demo.ps1\n\
          Hub Windows: aether-dashboard --features dashboard\n\
@@ -54,12 +71,13 @@ fn print_help() {
     );
 }
 
-fn parse_args() -> Result<(OrganismConfig, Duration, bool, bool, u32), String> {
+fn parse_args() -> Result<(OrganismConfig, Duration, bool, bool, u32, Option<String>), String> {
     let mut cfg = OrganismConfig::default();
     let mut duration = Duration::from_secs(15);
     let mut want_tui = false;
     let mut rg_shadow = false;
     let mut rg_every = 6u32;
+    let mut giso_sat: Option<String> = None;
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < args.len() {
@@ -144,6 +162,9 @@ fn parse_args() -> Result<(OrganismConfig, Duration, bool, bool, u32), String> {
                 }
                 rg_every = n;
             }
+            "--giso-sat" => {
+                giso_sat = Some(value(&mut i)?);
+            }
             "--plain" => {}
             "--tui" => {
                 want_tui = true;
@@ -155,11 +176,59 @@ fn parse_args() -> Result<(OrganismConfig, Duration, bool, bool, u32), String> {
     cfg.perturb_after = cfg
         .perturb_after
         .max(Duration::from_secs_f64(cfg.window as f64 / cfg.hz + 0.5));
-    Ok((cfg, duration, want_tui, rg_shadow, rg_every))
+    if giso_sat.is_some() && !rg_shadow {
+        return Err("--giso-sat exige --rg-shadow".into());
+    }
+    Ok((
+        cfg,
+        duration,
+        want_tui,
+        rg_shadow,
+        rg_every,
+        giso_sat,
+    ))
+}
+
+/// Primeira invariante `x_v = valor` certificada na CNF (`F ∧ ¬inv` UNSAT).
+///
+/// O limite de 256 variáveis vem do contrato do episódio (`terms` usam `u8`).
+#[cfg(feature = "agent")]
+fn backbone(inst: &Dimacs, node_cap: usize) -> Option<(usize, i64)> {
+    for v in 0..inst.n.min(256) {
+        for value in [1i64, 0] {
+            let inv = LinearInvariant {
+                terms: vec![(v, 1)],
+                rhs: value,
+            };
+            if invariant_verified_on(&inv, &inst.clauses, inst.n, node_cap) {
+                return Some((v, value));
+            }
+        }
+    }
+    None
+}
+
+/// Episódio de transferência com a CNF de destino e a assinatura do RG.
+#[cfg(feature = "agent")]
+fn giso_episode(inst: &Dimacs, var: usize, value: i64, sig: [u16; 4]) -> TransferEpisode {
+    TransferEpisode {
+        source: MacroSignature::from_parts(sig, 0.90, 0.50),
+        target: MacroSignature::from_parts(sig, 0.88, 0.52),
+        law: LawCandidate {
+            held_out_err: 0.0,
+            active_terms: 1,
+            samples: 128,
+            residual: 0.0,
+        },
+        terms: vec![(var as u8, 1.0)],
+        rhs: value,
+        target_clauses: inst.clauses.clone(),
+        n: inst.n,
+    }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let (mut cfg, duration, want_tui, rg_shadow, rg_every) = match parse_args() {
+    let (mut cfg, duration, want_tui, rg_shadow, rg_every, giso_sat) = match parse_args() {
         Ok(v) => v,
         Err(e) => {
             eprintln!("erro de uso: {e}");
@@ -202,13 +271,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut plain = aether_engine::simulation::panel::PlainPanel::new();
     #[cfg(feature = "agent")]
     if rg_shadow {
+        const GISO_NODE_CAP: usize = 200_000;
         let mut shadow = RgShadow::new(rg_every)?;
         let mut giso = RgGisoMonitor::new();
+        // Tarefa simbólica opcional: CNF real + invariante certificada.
+        let mut symbolic: Option<(Dimacs, usize, i64)> = None;
+        if let Some(path) = giso_sat.as_deref() {
+            match dimacs::parse_file(Path::new(path)) {
+                Ok(inst) => match backbone(&inst, GISO_NODE_CAP) {
+                    Some((var, value)) => {
+                        println!("giso-sat: {path} backbone certificado {var} = {value}");
+                        symbolic = Some((inst, var, value));
+                    }
+                    None => {
+                        println!("giso-sat: {path} sem backbone certificado; G-ISO abstem");
+                    }
+                },
+                Err(e) => {
+                    eprintln!("giso-sat: erro ao ler {path}: {e:?}");
+                    std::process::exit(2);
+                }
+            }
+        }
         let mut frame_no = 0u64;
         organism.run_with(Some(duration), &mut plain, |frame| {
             frame_no += 1;
             if let Some(obs) = shadow.observe(frame_no, &frame.states) {
-                let _ = giso.observe(&obs);
+                let episode = symbolic
+                    .as_ref()
+                    .map(|(inst, var, value)| giso_episode(inst, *var, *value, obs.signature));
+                let _ = giso.observe_episode(&obs, episode.as_ref(), GISO_NODE_CAP);
             }
         })?;
         let _ = plain.teardown();
@@ -220,6 +312,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(not(feature = "agent"))]
     if rg_shadow {
         let _ = rg_every;
+        let _ = &giso_sat;
         eprintln!("aviso: --rg-shadow exige a feature agent; seguindo sem sombra.");
     }
     organism.run(Some(duration), &mut plain)?;

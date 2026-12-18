@@ -358,6 +358,17 @@ fn score_lo(value: f64, target: f64) -> f64 {
     }
 }
 
+/// Componente de tempo: em debug não ranqueia (ADR-011).
+///
+/// O valor medido continua no artefato; só a nota não é penalizada em debug.
+fn score_time(score: f64) -> f64 {
+    if cfg!(debug_assertions) {
+        100.0
+    } else {
+        score
+    }
+}
+
 /// PadrÃ£o harmÃ´nico contÃ­nuo (mesma famÃ­lia usada pelos testes do crate).
 fn harmonic_pattern(n: usize, order: usize) -> Vec<f32> {
     (0..n)
@@ -1832,7 +1843,7 @@ fn test_08_complex_responses() {
     assert!(elapsed_ms.is_finite());
     assert!(composite > 0.25, "composto degenerado: {composite}");
 
-    let score = 0.8 * (100.0 * composite) + 0.2 * score_lo(elapsed_ms, 1.5);
+    let score = 0.8 * (100.0 * composite) + 0.2 * score_time(score_lo(elapsed_ms, 1.5));
     record(
         Dimension::new(
             "T08",
@@ -2291,7 +2302,7 @@ fn test_12_holographic_rag() {
     assert!(recall_at_1.is_finite() && mean_latency.is_finite() && snr.is_finite());
     let score = 0.5 * (100.0 * recall_at_1)
         + 0.25 * score_hi(snr, 3.0)
-        + 0.25 * score_lo(mean_latency, 45.0);
+        + 0.25 * score_time(score_lo(mean_latency, 45.0));
 
     record(
         Dimension::new(

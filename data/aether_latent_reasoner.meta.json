@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_latent_reasoner.json",
+  "sha256": "10e0fd7b832c36b1bab79eb8c4e0f747383e5f03cbec450533ad5316c8af55ff",
+  "source": "target/latent_reasoner_gate.json",
+  "date": "2026-12-17",
+  "host": "ROCKY",
+  "head": "39f159e",
+  "authority": 120,
+  "note": "P2: mecanismo sound/deterministico; ordem latente NO-GO (237->251 nos)"
+}

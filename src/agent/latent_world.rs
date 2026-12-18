@@ -122,4 +122,157 @@ impl LatentWorld {
         }
         z
     }
+
+    /// Planeja em dois níveis: macro-ações repetem uma ação primitiva
+    /// `stride` vezes; o nível fino planeja cada segmento até o subgoal
+    /// previsto pelo nível grosseiro.
+    ///
+    /// O orçamento de enumeração é o mesmo teto de [`Self::plan`], aplicado
+    /// **por nível**: o grosseiro enumera `per_step^segmentos` e cada segmento
+    /// fino enumera `per_step^passos`. Devolve `None` se qualquer nível
+    /// estourar o teto ou se faltar estado.
+    pub fn plan_hierarchical(
+        &self,
+        z0: &[f32],
+        goal: &[f32],
+        horizon: usize,
+        stride: usize,
+        grid: &[f32],
+        lambda: f32,
+    ) -> Option<Vec<Vec<f32>>> {
+        if horizon == 0
+            || stride == 0
+            || stride > horizon
+            || grid.is_empty()
+            || z0.len() != self.n
+            || goal.len() != self.n
+        {
+            return None;
+        }
+        let segments = horizon.div_ceil(stride);
+        let per_step = grid.len().checked_pow(self.m as u32)?;
+        let coarse_total = per_step.checked_pow(segments as u32)?;
+        if coarse_total > 1_000_000 {
+            return None;
+        }
+        let actions: Vec<Vec<f32>> = (0..per_step)
+            .map(|mut code| {
+                (0..self.m)
+                    .map(|_| {
+                        let v = grid[code % grid.len()];
+                        code /= grid.len();
+                        v
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut best_score = f32::INFINITY;
+        let mut best_coarse: Option<Vec<usize>> = None;
+        let mut z = vec![0.0f32; self.n];
+        let mut next = vec![0.0f32; self.n];
+        for code in 0..coarse_total {
+            let mut c = code;
+            z.copy_from_slice(z0);
+            let mut cost = 0.0f32;
+            let mut seq = Vec::with_capacity(segments);
+            for seg in 0..segments {
+                let ai = c % per_step;
+                c /= per_step;
+                seq.push(ai);
+                let steps = stride.min(horizon - seg * stride);
+                for _ in 0..steps {
+                    self.step(&z, &actions[ai], &mut next);
+                    z.copy_from_slice(&next);
+                    cost += lambda * actions[ai].iter().map(|x| x * x).sum::<f32>();
+                }
+            }
+            let err: f32 = z.iter().zip(goal).map(|(a, b)| (a - b) * (a - b)).sum();
+            let score = err + cost;
+            if score < best_score {
+                best_score = score;
+                best_coarse = Some(seq);
+            }
+        }
+        let coarse = best_coarse?;
+        let mut out = Vec::with_capacity(horizon);
+        let mut z = z0.to_vec();
+        for (seg, &ai) in coarse.iter().enumerate() {
+            let steps = stride.min(horizon - seg * stride);
+            let mut waypoint = z.clone();
+            for _ in 0..steps {
+                self.step(&waypoint, &actions[ai], &mut next);
+                waypoint.copy_from_slice(&next);
+            }
+            let fine = self.plan(&z, &waypoint, steps, grid, lambda)?;
+            for action in &fine {
+                self.step(&z, action, &mut next);
+                z.copy_from_slice(&next);
+            }
+            out.extend(fine);
+        }
+        Some(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn world() -> LatentWorld {
+        // n = 2, m = 1, A = 0,5·I, B = [1, −1]: uma ação move x e −y.
+        LatentWorld::new(2, 1, vec![0.5, 0.0, 0.0, 0.5], vec![1.0, -1.0]).expect("mundo")
+    }
+
+    fn dist2(a: &[f32], b: &[f32]) -> f32 {
+        a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum()
+    }
+
+    #[test]
+    fn hierarquico_estende_o_horizonte_que_o_plano_estoura() {
+        let w = world();
+        let z0 = [0.0f32, 0.0];
+        let goal = [0.5f32, -0.5];
+        let grid = [-1.0f32, 0.0, 1.0];
+        // 3^15 = 14,3M > teto de 1e6: o plano exaustivo recusa.
+        assert!(w.plan(&z0, &goal, 15, &grid, 0.01).is_none());
+        // Hierárquico: grosseiro 3^5 = 243 e fino 5 × 3^3 = 27.
+        let plan = w
+            .plan_hierarchical(&z0, &goal, 15, 3, &grid, 0.01)
+            .expect("hierárquico cabe no teto");
+        assert_eq!(plan.len(), 15);
+    }
+
+    #[test]
+    fn hierarquico_aproxima_do_objetivo() {
+        let w = world();
+        let z0 = [0.0f32, 0.0];
+        let goal = [0.5f32, -0.5];
+        let grid = [-1.0f32, 0.0, 1.0];
+        let plan = w
+            .plan_hierarchical(&z0, &goal, 15, 3, &grid, 0.01)
+            .expect("plano");
+        let end = w.rollout(&z0, &plan);
+        assert!(
+            dist2(&end, &goal) < dist2(&z0, &goal),
+            "não aproximou: {end:?} vs {goal:?}"
+        );
+    }
+
+    #[test]
+    fn hierarquico_e_deterministico() {
+        let w = world();
+        let run = || w.plan_hierarchical(&[0.1, -0.2], &[0.4, -0.4], 9, 3, &[-1.0, 1.0], 0.01);
+        assert_eq!(run(), run());
+        assert!(run().is_some());
+    }
+
+    #[test]
+    fn hierarquico_rejeita_entrada_invalida() {
+        let w = world();
+        let grid = [-1.0f32, 1.0];
+        assert!(w.plan_hierarchical(&[0.0, 0.0], &[0.1, 0.1], 6, 0, &grid, 0.0).is_none());
+        assert!(w.plan_hierarchical(&[0.0, 0.0], &[0.1, 0.1], 6, 7, &grid, 0.0).is_none());
+        assert!(w.plan_hierarchical(&[0.0], &[0.1, 0.1], 6, 2, &grid, 0.0).is_none());
+        assert!(w.plan_hierarchical(&[0.0, 0.0], &[0.1, 0.1], 6, 2, &[], 0.0).is_none());
+    }
 }

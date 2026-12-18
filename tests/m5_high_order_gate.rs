@@ -230,6 +230,12 @@ fn gate_m5_alta_ordem() {
     }
     assert!(uniform_rate >= 0.90, "ruido uniforme: {uniform_rate}");
     assert!(corrupt_rate >= 0.90, "corrupcao 25%: {corrupt_rate}");
-    assert!(latency_go, "latencia p50={p50} ns p99={p99} ns");
-    assert_eq!(verdict, "GO");
+    // ADR-011: latência em debug não é evidência. O artefato registra o
+    // veredito honesto; o gate de tempo vale no release.
+    if cfg!(debug_assertions) {
+        println!("debug: latência não ranqueia (ADR-011); veredito registrado = {verdict} p50={p50} ns p99={p99} ns");
+    } else {
+        assert!(latency_go, "latencia p50={p50} ns p99={p99} ns");
+        assert_eq!(verdict, "GO");
+    }
 }

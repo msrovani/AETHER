@@ -198,7 +198,7 @@ pub use law_pruning::{
     measure_curriculum_yoked, measure_family, measure_invariants, measure_transfer,
     measure_transfer_with_support, search_nodes, variable_signatures, CurriculumCurve,
     CurriculumReport, InvariantReport, LawLibrary, LawStat, PruneReport, TransferReport,
-    LAW_NODE_CAP, LAW_SUPPORT_MIN,
+    LAW_NODE_CAP, LAW_SUPPORT_MIN, LAW_SUPPORT_MIN_CONSERVATIVE,
 };
 pub use learner::{EpisodeRecord, Learner};
 pub use linucb::{goal_features, linucb_enabled, ContextualTools, LinUcb, LINUCB_DIM};
