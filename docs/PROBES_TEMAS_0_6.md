@@ -45,21 +45,39 @@ Artefatos em `target/probes/<tema>/report.json` (não versionados).
 - Sob perturbação 3×/5×: `Naive` 0 % × `RMSNorm-gated` 100 %.
 - G7 (OOV/ruído): 0/200 `act` falsos.
 
-### Tema 4 — LRU elástico + $q^\star$ (POR TESTAR)
-- Hardware medido até agora: `AMD Radeon(TM) Graphics` (iGPU UMA, Vulkan, sem CUDA).
-- Três execuções no mesmo host deram vereditos diferentes:
+### Tema 4 — LRU elástico + $q^\star$ (2 classes medidas; critério instável)
+- Classes medidas nesta máquina (dGPU NVIDIA + iGPU Intel): `nvidia_pcie`
+  (`NVIDIA GeForce RTX 3050`, Vulkan) e `intel_uma` (`Intel(R) Graphics`,
+  Vulkan). O histórico tem `amd_uma` (`AMD Radeon(TM) Graphics`).
+- O item 4.1 (erro de previsão de 4 blocos, limite 15 %) é **instável em toda
+  classe**:
 
-| Execução | Veredito | Motivo |
+| Classe | Execuções do item 4.1 | Item 4.2 (speedup) |
 |---|---|---|
-| 1 | GO_LOCAL | erro de previsão do item 4.1 = 8,9 % |
-| 2 | NO-GO | erro de previsão = 32,1 % (limite 15 %) |
-| 3 | HOST_OVERLOADED_RETRY | CV do B_P = 27,1 % (limite 25 %) |
+| `amd_uma` | 8,9 % · 32,1 % · retry (CV 27,1 %) | 1,37–1,49× |
+| `nvidia_pcie` | **17,6 % · 33,1 % · 51,5 %** | **2,02–2,10×** |
+| `intel_uma` | **63,1 %** | 1,13× |
 
-- O item 4.2 (speedup de 1,37× a 1,49× sobre CPU-only, `Determ=true`) se manteve.
-- O critério instável é o item 4.1 (previsão de 4 blocos). Estabilização por mediana de
-  repetições **ainda não decidida**.
-- Classes obrigatórias na matriz: `nvidia_pcie`, `amd_pcie`, `intel_uma`, `amd_uma`, `cpu_only`.
-  Hoje só `amd_uma` e `cpu_only` foram medidos.
+- O item 4.2 se mantém (dGPU ~2,0×; iGPU 1,13×); o 4.1 oscila por corrida e é o
+  bloqueio. Estabilização por mediana de repetições **ainda não decidida**.
+- Matriz (`tools/gpu_hw_matrix.py`): `intel_uma` NO-GO, `nvidia_pcie` retry,
+  veredito final **NO-GO**; faltam `amd_pcie`, `amd_uma`, `cpu_only`.
+- Seletor de adaptador opt-in: `AETHER_GPU_ADAPTER=<trecho do nome>` mede iGPU
+  e dGPU na mesma máquina.
+- **Causa raiz do 4.1 (medida, não conjectura):** o estimador antigo prevê
+  `t(4 blocos) = 4·t(1 bloco)`, mas o custo real é afim com overhead fixo de
+  submit: medido na RTX 3050 `t(1)=0,32–0,37 · t(2)=0,53–0,54 · t(4)=0,93–1,01
+  · t(8)=1,82–1,97` ms (`t(k) ≈ 0,09–0,12 + 0,21–0,23k`). Prever pelo `k=1`
+  superestima o `k=4` em ~40–45% **por construção**. Com o estimador corrigido
+  (ajuste afim sem o `k=4` e previsão held-out do `k=4`), o erro foi
+  **4,4% · 6,9% · 10,1%** em três corridas, abaixo do limite de 15%. O resto da
+  variação vem do CV de `B_P` (9–45%).
+- **Causa raiz do 4.2:** o critério usa o p99 de **uma única rodada** de 40
+  turnos. p99 por rodada medido: híbrido `[3,06 2,77 4,41 2,39 3,21]` ms vs
+  streaming `[3,91 3,11 3,17 4,20 3,94]` ms. Com a mediana de 5 rodadas:
+  híbrido **3,06** < streaming **3,91** ⇒ 4.2 verdadeiro de forma estável; o
+  speedup (mediana de 5) é **1,98×**, acima do limiar real de `1,35×`.
+- Recomendação: adotar o estimador afim held-out no 4.1 (mesmo limite de 15%).
 
 Como rodar em cada máquina:
 

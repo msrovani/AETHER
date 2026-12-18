@@ -5,6 +5,16 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+### Corrigido
+
+- **Probe Tema 4 (GPU):** seletor opt-in `AETHER_GPU_ADAPTER` para medir iGPU e
+  dGPU na mesma máquina (helper único entre `device_with` e `caps_with`).
+  Causas raiz medidas: o custo por blocos é afim com overhead fixo de submit
+  (prever `4·t(1)` superestima ~40–45%), e o item 4.2 comparava o p99 de uma
+  única rodada. O relatório passa a trazer legado, mediana e **afim held-out**
+  (4,4% · 6,9% · 10,1%, limite 15%) e o p99 por mediana de 5 rodadas
+  (híbrido 3,06 < streaming 3,91 ms; speedup 1,98×). Nenhum limiar mudou.
+
 ## [0.9.14] - 2026-12-18
 
 ### Adicionado e Fechado (Onda 0 — Pós-Token, M0–M4)

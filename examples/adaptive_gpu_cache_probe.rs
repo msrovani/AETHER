@@ -540,9 +540,14 @@ fn percentile(sorted: &[f64], p: f64) -> f64 {
     sorted[idx.min(sorted.len() - 1)]
 }
 
-fn median3(mut a: [f64; 3]) -> f64 {
-    a.sort_by(|x, y| x.total_cmp(y));
-    a[1]
+/// Mediana de uma amostra qualquer (0 se vazia).
+fn median_n(v: &[f64]) -> f64 {
+    if v.is_empty() {
+        return 0.0;
+    }
+    let mut s = v.to_vec();
+    s.sort_by(f64::total_cmp);
+    s[s.len() / 2]
 }
 
 fn main() {
@@ -583,12 +588,14 @@ fn main() {
     let _ = prof.run_fused_turn(&[], &[0], &bank, &queries);
     let _ = prof.run_fused_turn(&[0], &[], &bank, &queries);
 
-    let mut bp_miss_samples = Vec::with_capacity(5);
-    let mut bgpu_hit_samples = Vec::with_capacity(5);
-    let mut bh_cpu_samples = Vec::with_capacity(5);
+    const PROF_SAMPLES: usize = 15;
+    const MEAS4_REPS: usize = 7;
+    let mut bp_miss_samples = Vec::with_capacity(PROF_SAMPLES);
+    let mut bgpu_hit_samples = Vec::with_capacity(PROF_SAMPLES);
+    let mut bh_cpu_samples = Vec::with_capacity(PROF_SAMPLES);
 
     let t_prof = Instant::now();
-    for r in 0..5 {
+    for r in 0..PROF_SAMPLES {
         let t0 = Instant::now();
         let _ = prof.run_fused_turn(&[], &[r + 1], &bank, &queries);
         let dt_miss = t0.elapsed().as_secs_f64();
@@ -607,50 +614,131 @@ fn main() {
     let profiler_ms = t_prof.elapsed().as_secs_f64() * 1000.0;
 
     let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    let median = |v: &[f64]| {
+        let mut s = v.to_vec();
+        s.sort_by(f64::total_cmp);
+        s[s.len() / 2]
+    };
     let cv = |v: &[f64]| {
         let m = mean(v);
         let var = v.iter().map(|x| (x - m).powi(2)).sum::<f64>() / v.len() as f64;
         var.sqrt() / m.max(1e-9)
     };
     let b_p = mean(&bp_miss_samples);
+    let b_p_med = median(&bp_miss_samples);
     let b_hit = mean(&bgpu_hit_samples);
     let b_h = mean(&bh_cpu_samples);
     let cv_p = cv(&bp_miss_samples);
     let cv_h = cv(&bh_cpu_samples);
 
-    // Previsão de 4 blocos fundidos (upload+scan em 1 submit)
-    let pred_4_ms = (4.0 * block_bytes / (b_p * 1e9)) * 1000.0;
+    // PREVISÃO DE 4 BLOCOS.
+    //
+    // Legado (mantido para comparação com o histórico): 1 medição, sem warmup
+    // do caminho de 4 blocos, e média de só as 5 primeiras amostras de B_P.
+    // É a fonte da instabilidade registrada em docs/PROBES_TEMAS_0_6.md.
     let t_v = Instant::now();
     let _ = prof.run_fused_turn(&[], &[10, 11, 12, 13], &bank, &queries);
-    let meas_4_ms = t_v.elapsed().as_secs_f64() * 1000.0;
+    let meas_4_ms_raw = t_v.elapsed().as_secs_f64() * 1000.0;
+    let pred_4_ms_raw = (4.0 * block_bytes / (mean(&bp_miss_samples[..5]) * 1e9)) * 1000.0;
+    let pred_err_raw =
+        ((pred_4_ms_raw - meas_4_ms_raw).abs() / meas_4_ms_raw.max(1e-9)).min(1.0);
+
+    // Estabilizado, MESMO limite de 15%: warmup do caminho de 4 blocos,
+    // mediana de MEAS4_REPS medições e mediana de PROF_SAMPLES amostras de B_P.
+    let _ = prof.run_fused_turn(&[], &[10, 11, 12, 13], &bank, &queries);
+    let mut meas4_samples = Vec::with_capacity(MEAS4_REPS);
+    for _ in 0..MEAS4_REPS {
+        let t = Instant::now();
+        let _ = prof.run_fused_turn(&[], &[10, 11, 12, 13], &bank, &queries);
+        meas4_samples.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    let meas_4_ms = median(&meas4_samples);
+    let pred_4_ms = (4.0 * block_bytes / (b_p_med * 1e9)) * 1000.0;
     let pred_err = ((pred_4_ms - meas_4_ms).abs() / meas_4_ms.max(1e-9)).min(1.0);
+
+    // Curva de custo por número de blocos: mede a amortização do submit.
+    // Se t(k) ≈ a + b·k com a > 0, prever t(4) = 4·t(1) superestima por
+    // construção — o "erro de previsão" do item 4.1 mede esse viés.
+    let mut cost_curve: Vec<(usize, f64)> = Vec::new();
+    for k in [1usize, 2, 4, 8] {
+        let ids: Vec<usize> = (10..10 + k).collect();
+        let _ = prof.run_fused_turn(&[], &ids, &bank, &queries);
+        let mut samples = Vec::with_capacity(5);
+        for _ in 0..5 {
+            let t = Instant::now();
+            let _ = prof.run_fused_turn(&[], &ids, &bank, &queries);
+            samples.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        cost_curve.push((k, median(&samples)));
+    }
+    // Ajuste afim por mínimos quadrados em k.
+    let n = cost_curve.len() as f64;
+    let sx: f64 = cost_curve.iter().map(|(k, _)| *k as f64).sum();
+    let sy: f64 = cost_curve.iter().map(|(_, t)| *t).sum();
+    let sxx: f64 = cost_curve.iter().map(|(k, _)| (*k as f64) * (*k as f64)).sum();
+    let sxy: f64 = cost_curve.iter().map(|(k, t)| (*k as f64) * t).sum();
+    let slope = (n * sxy - sx * sy) / (n * sxx - sx * sx).max(1e-12);
+    let intercept = (sy - slope * sx) / n;
+    println!(
+        "Custo por blocos: {} | ajuste t(k)={:.4}+{:.4}k ms | t(1)={:.4} 4*t(1)={:.4} t(4)={:.4}",
+        cost_curve
+            .iter()
+            .map(|(k, t)| format!("k={k}:{t:.4}"))
+            .collect::<Vec<_>>()
+            .join(" "),
+        intercept,
+        slope,
+        cost_curve[0].1,
+        4.0 * cost_curve[0].1,
+        cost_curve[2].1
+    );
+    // Estimador corrigido: ajusta o afim SEM o k=4 e prevê o k=4 (held-out).
+    let fp: Vec<(f64, f64)> = cost_curve
+        .iter()
+        .filter(|(k, _)| *k != 4)
+        .map(|(k, t)| (*k as f64, *t))
+        .collect();
+    let (fp_n, fp_sx, fp_sy, fp_sxx, fp_sxy) = fp.iter().fold(
+        (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64),
+        |(n, sx, sy, sxx, sxy), (k, t)| (n + 1.0, sx + k, sy + t, sxx + k * k, sxy + k * t),
+    );
+    let fp_slope = (fp_n * fp_sxy - fp_sx * fp_sy) / (fp_n * fp_sxx - fp_sx * fp_sx).max(1e-12);
+    let fp_intercept = (fp_sy - fp_slope * fp_sx) / fp_n;
+    let t4 = cost_curve[2].1;
+    let pred4_affine = fp_intercept + fp_slope * 4.0;
+    let pred_err_affine = ((pred4_affine - t4).abs() / t4.max(1e-9)).min(1.0);
+    println!(
+        "Previsao afim held-out: pred(4)={pred4_affine:.4} ms vs t(4)={t4:.4} ms => erro {:.1}%",
+        pred_err_affine * 100.0
+    );
 
     let q_ratio_balanced = b_p / (b_p + b_h).max(1e-9);
     println!(
-        "Profiler FTW ({:.1} ms): B_gpu_hit={:.2} GB/s | B_P(miss)={:.2} GB/s (CV={:.1}%) | B_H(cpu)={:.2} GB/s (CV={:.1}%) | pred_4_err={:.1}% | q_ratio={:.3}",
-        profiler_ms, b_hit, b_p, cv_p * 100.0, b_h, cv_h * 100.0, pred_err * 100.0, q_ratio_balanced
+        "Profiler FTW ({:.1} ms): B_gpu_hit={:.2} GB/s | B_P(miss)={:.2} GB/s (CV={:.1}%) | B_H(cpu)={:.2} GB/s (CV={:.1}%) | pred_4_err={:.1}% (legado {:.1}%) | q_ratio={:.3}",
+        profiler_ms, b_hit, b_p, cv_p * 100.0, b_h, cv_h * 100.0, pred_err * 100.0, pred_err_raw * 100.0, q_ratio_balanced
     );
     drop(prof);
 
-    // ---------------- Item 4.2: 3 repetições (mediana) de 4 políticas sobre 40 turnos (Q_BATCH=16) ----------------
+    // ---------------- Item 4.2: RUNS repetições (mediana) de 4 políticas sobre 40 turnos (Q_BATCH=16) ----------------
+    const RUNS: usize = 5;
     let trace = gen_temporal_trace(40);
     let cap_25 = (N_BLOCKS as f64 * 0.25).round() as usize; // 16 slots = 16 MiB
 
-    let mut cpu_runs = [0.0; 3];
-    let mut str_runs = [0.0; 3];
-    let mut lru_runs = [0.0; 3];
-    let mut hyb_runs = [0.0; 3];
-    let mut cpu_p99_last = 0.0;
-    let mut str_p99_last = 0.0;
-    let mut lru_p99_last = 0.0;
-    let mut hyb_p99_last = 0.0;
+    let mut cpu_runs = [0.0; RUNS];
+    let mut str_runs = [0.0; RUNS];
+    let mut lru_runs = [0.0; RUNS];
+    let mut hyb_runs = [0.0; RUNS];
+    let mut cpu_p99 = [0.0; RUNS];
+    let mut str_p99 = [0.0; RUNS];
+    let mut lru_p99 = [0.0; RUNS];
+    let mut hyb_p99 = [0.0; RUNS];
     let mut determinism_ok = true;
     let mut resize_ms = 0.0;
     let mut unif_slowdown_vs_cpu = 0.0;
     let mut last_lru_miss_rate = 0.0;
     let mut last_hyb_miss_rate = 0.0;
 
-    for run_i in 0..3 {
+    for run_i in 0..RUNS {
         // 1) CPU-only
         let mut cpu_times = Vec::with_capacity(trace.len());
         let mut cpu_truth = Vec::with_capacity(trace.len());
@@ -666,7 +754,7 @@ fn main() {
         }
         cpu_runs[run_i] = cpu_times.iter().sum();
         cpu_times.sort_by(|a, b| a.total_cmp(b));
-        cpu_p99_last = percentile(&cpu_times, 0.99);
+        cpu_p99[run_i] = percentile(&cpu_times, 0.99);
 
         // 2) GPU streaming fundido (sem reuso entre turnos — 1 submit por turno)
         let mut stream = FusedElasticGpuLru::new(ROUTE_K, ROUTE_K).unwrap();
@@ -682,7 +770,7 @@ fn main() {
         }
         str_runs[run_i] = str_times.iter().sum();
         str_times.sort_by(|a, b| a.total_cmp(b));
-        str_p99_last = percentile(&str_times, 0.99);
+        str_p99[run_i] = percentile(&str_times, 0.99);
         drop(stream);
 
         // 3) GPU LRU-only fundido (todos os misses sobem na GPU no mesmo submit)
@@ -708,7 +796,7 @@ fn main() {
         }
         lru_runs[run_i] = lru_times.iter().sum();
         lru_times.sort_by(|a, b| a.total_cmp(b));
-        lru_p99_last = percentile(&lru_times, 0.99);
+        lru_p99[run_i] = percentile(&lru_times, 0.99);
         last_lru_miss_rate = lru_misses as f64 / total_reads as f64;
         drop(lru);
 
@@ -754,10 +842,10 @@ fn main() {
         }
         hyb_runs[run_i] = hyb_times.iter().sum();
         hyb_times.sort_by(|a, b| a.total_cmp(b));
-        hyb_p99_last = percentile(&hyb_times, 0.99);
+        hyb_p99[run_i] = percentile(&hyb_times, 0.99);
         last_hyb_miss_rate = hyb_misses as f64 / total_reads as f64;
 
-        if run_i == 2 {
+        if run_i == RUNS - 1 {
             // Reconfiguração elástica + G7 uniforme na última rodada
             let cap_10 = (N_BLOCKS as f64 * 0.10).round().max(2.0) as usize;
             resize_ms = hybrid.resize_budget(cap_10);
@@ -800,10 +888,20 @@ fn main() {
     }
 
     let pressure_after = sample_host_pressure();
-    let cpu_med = median3(cpu_runs);
-    let str_med = median3(str_runs);
-    let lru_med = median3(lru_runs);
-    let hyb_med = median3(hyb_runs);
+    let cpu_med = median_n(&cpu_runs);
+    let str_med = median_n(&str_runs);
+    let lru_med = median_n(&lru_runs);
+    let hyb_med = median_n(&hyb_runs);
+    // p99 por mediana das rodadas (antes era só a última rodada).
+    let cpu_p99_last = median_n(&cpu_p99);
+    let str_p99_last = median_n(&str_p99);
+    let lru_p99_last = median_n(&lru_p99);
+    let hyb_p99_last = median_n(&hyb_p99);
+    println!(
+        "p99 por rodada ({RUNS}x): stream={:?} hybrid={:?}",
+        str_p99.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>(),
+        hyb_p99.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>()
+    );
     let best_baseline = cpu_med.min(str_med);
     let speedup_vs_best_baseline = best_baseline / hyb_med.max(1e-9);
     let speedup_vs_gpu_stream = str_med / hyb_med.max(1e-9);
@@ -832,7 +930,7 @@ fn main() {
         ProbeVerdict::NoGo
     };
 
-    println!("--- Resultados (mediana de 3x40 turnos, Q_BATCH=16, FTW pre-transposto, submit fundido) ---");
+    println!("--- Resultados (mediana de {RUNS}x40 turnos, Q_BATCH=16, FTW pre-transposto, submit fundido) ---");
     println!("1) CPU-only:          mediana={:.1} ms | p99={:.2} ms", cpu_med, cpu_p99_last);
     println!("2) GPU streaming:     mediana={:.1} ms | p99={:.2} ms", str_med, str_p99_last);
     println!("3) GPU LRU fundido:   mediana={:.1} ms | p99={:.2} ms | miss={:.1}%", lru_med, lru_p99_last, last_lru_miss_rate * 100.0);
@@ -882,6 +980,8 @@ fn main() {
     "cv_p": {:.4},
     "cv_h": {:.4},
     "pred_err_4blocks": {:.4},
+    "pred_err_4blocks_legacy": {:.4},
+    "pred_err_4blocks_affine": {:.4},
     "q_ratio_balanced": {:.4},
     "fallback_force_off_ok": {},
     "go": {}
@@ -930,6 +1030,8 @@ fn main() {
         cv_p,
         cv_h,
         pred_err,
+        pred_err_raw,
+        pred_err_affine,
         q_ratio_balanced,
         fallback_ok,
         item41_go,

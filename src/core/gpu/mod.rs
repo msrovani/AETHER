@@ -6,6 +6,9 @@
 //!   CPU-only completo;
 //! * **fallback obrigatório**: ausência de adapter (ou `AETHER_GPU=0`) degrada
 //!   para CPU com aviso, **nunca** `panic`;
+//! * **seleção por classe de hardware (opt-in)**: `AETHER_GPU_ADAPTER=<trecho
+//!   do nome>` escolhe o adaptador por nome para medir iGPU e dGPU na mesma
+//!   máquina; sem a variável vale a política (discreta > integrada > outras);
 //! * GPU só para *lote* (G0: JL 1362×, FFT 7,4×, sweep Ising 929×); o laço de
 //!   60 Hz, o `record` do F1, o M5 e o solver do E2 **não** passam por aqui.
 //!
@@ -237,6 +240,25 @@ mod backend {
         matches!(std::env::var("AETHER_GPU").as_deref(), Ok("0") | Ok("off"))
     }
 
+    /// Adaptadores utilizáveis na ordem da política, com o seletor opt-in
+    /// `AETHER_GPU_ADAPTER` (medição por classe de hardware).
+    fn usable_adapters(instance: &wgpu::Instance) -> Vec<wgpu::Adapter> {
+        let mut adapters = instance.enumerate_adapters(wgpu::Backends::all());
+        // Nunca software (WARP/llvmpipe).
+        adapters.retain(|a| a.get_info().device_type != wgpu::DeviceType::Cpu);
+        if let Ok(wanted) = std::env::var("AETHER_GPU_ADAPTER") {
+            let wanted = wanted.to_lowercase();
+            adapters.retain(|a| a.get_info().name.to_lowercase().contains(&wanted));
+        }
+        // Discreta; depois integrada; o resto.
+        adapters.sort_by_key(|a| match a.get_info().device_type {
+            wgpu::DeviceType::DiscreteGpu => 0,
+            wgpu::DeviceType::IntegratedGpu => 1,
+            _ => 2,
+        });
+        adapters
+    }
+
     /// Liga o backend (uma vez) e devolve o device compartilhado.
     pub fn device() -> Result<Gpu, GpuOff> {
         device_with(false)
@@ -256,15 +278,8 @@ mod backend {
         }
         // `wgpu::Instance` + adapter são baratos; o device é criado aqui.
         let instance = wgpu::Instance::default();
-        let mut adapters = instance.enumerate_adapters(wgpu::Backends::all());
-        // Prefere GPU discreta; depois integrada; nunca software (WARP/llvmpipe).
-        adapters.retain(|a| a.get_info().device_type != wgpu::DeviceType::Cpu);
-        adapters.sort_by_key(|a| match a.get_info().device_type {
-            wgpu::DeviceType::DiscreteGpu => 0,
-            wgpu::DeviceType::IntegratedGpu => 1,
-            _ => 2,
-        });
-        let Some(adapter) = adapters.into_iter().next() else {
+        let mut adapters = usable_adapters(&instance);
+        let Some(adapter) = adapters.drain(..).next() else {
             *slot = Some(Err(GpuOff::NoAdapter));
             return Err(GpuOff::NoAdapter);
         };
@@ -320,14 +335,8 @@ mod backend {
             return super::HardwareCaps::cpu_only();
         }
         let instance = wgpu::Instance::default();
-        let mut adapters = instance.enumerate_adapters(wgpu::Backends::all());
-        adapters.retain(|a| a.get_info().device_type != wgpu::DeviceType::Cpu);
-        adapters.sort_by_key(|a| match a.get_info().device_type {
-            wgpu::DeviceType::DiscreteGpu => 0,
-            wgpu::DeviceType::IntegratedGpu => 1,
-            _ => 2,
-        });
-        let Some(adapter) = adapters.into_iter().next() else {
+        let mut adapters = usable_adapters(&instance);
+        let Some(adapter) = adapters.drain(..).next() else {
             return super::HardwareCaps::cpu_only();
         };
         let info = adapter.get_info();
