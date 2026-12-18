@@ -50,6 +50,7 @@ Tema: slate + teal (lab). Host report é relido do JSON após o job (sem re-sond
 
 | Botão | Efeito |
 |---|---|
+| Rodar Demo Q3 notoken | `cargo test --test onda0_q3_roteiro_gate --features agent` → `target/onda0/onda0_q3_roteiro_report.json` (veredito, `false_act`, cobertura T1/T2/T3, certificados SAT/QUBO, escopo e item de quarentena na fila `T-HITL`, sem LLM) |
 | Regenerar USO | `python tools/transplant_uso.py` → `target/aether_transplant_uso.json` |
 | Usabilidade API | `cargo test --release --features api --test api_eval` → `target/aether_api_eval.json` |
 | Test drive agente | `aether-agent ask` Brasil/capital + Atlântida/capital → `target/aether_agent_drive.json` |

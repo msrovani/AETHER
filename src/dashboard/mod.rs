@@ -18,6 +18,7 @@ mod hitl_view;
 mod host_probe;
 mod jobs;
 mod model;
+mod q3_view;
 mod transplant_view;
 
 pub use ai_view::{
@@ -47,6 +48,10 @@ pub use jobs::{JobKind, JobPhase, JobRunner, JobSnapshot};
 pub use model::{
     load_scorecard, DimCard, ScorecardView, ThroughputRegime, ThroughputView,
     SCORECARD_EXPECTED_DIMS,
+};
+pub use q3_view::{
+    ensure_q3_hitl_quarantine_item, load_q3_roteiro_report, parse_q3_report, q3_roteiro_detail,
+    q3_roteiro_report_path, Q3RoteiroCounts, Q3RoteiroReport, Q3_HITL_SUBJECT, Q3_REPORT_REL_PATH,
 };
 pub use transplant_view::{
     dest_detail, gates_detail, load_transplant_view, origin_detail, DonationOrigin,

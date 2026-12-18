@@ -31,11 +31,12 @@ mod aether_dashboard_win {
         dec_lamps_line, dec_program_line, dest_detail, dimension_ficha, dimension_tooltip,
         draw_console, f4_detail, fmt_compact, gates_detail, global_tooltip, glossary_entries,
         hitl_detail, hitl_program_line, load_agent_drive, load_agent_scorecard, load_api_eval,
-        load_dec_view, load_f4_view, load_hitl_view, load_host_report, load_scorecard,
-        load_transplant_view, origin_detail, request_revert, request_upgrade, throughput_tooltip,
-        upgrade_job_pending, AgentDriveReport, AgentScorecardView, ApiEvalReport, ConsolePane,
-        DecView, DimFicha, F4View, Gap, GapSeverity, HitlBand, HitlView, HostReport, JobKind,
-        JobPhase, JobRunner, ScorecardView, TransplantView, SCORECARD_EXPECTED_DIMS,
+        load_dec_view, load_f4_view, load_hitl_view, load_host_report, load_q3_roteiro_report,
+        load_scorecard, load_transplant_view, origin_detail, q3_roteiro_detail, request_revert,
+        request_upgrade, throughput_tooltip, upgrade_job_pending, AgentDriveReport,
+        AgentScorecardView, ApiEvalReport, ConsolePane, DecView, DimFicha, F4View, Gap,
+        GapSeverity, HitlBand, HitlView, HostReport, JobKind, JobPhase, JobRunner,
+        Q3RoteiroReport, ScorecardView, TransplantView, Q3_HITL_SUBJECT, SCORECARD_EXPECTED_DIMS,
     };
 
     /// Aba superior do hub.
@@ -215,6 +216,7 @@ mod aether_dashboard_win {
         api_eval: ApiEvalReport,
         agent_scorecard: AgentScorecardView,
         agent_drive: AgentDriveReport,
+        q3_roteiro: Q3RoteiroReport,
         f4: F4View,
         dec: DecView,
         hitl: HitlView,
@@ -251,6 +253,7 @@ mod aether_dashboard_win {
             self.api_eval = load_api_eval();
             self.agent_scorecard = load_agent_scorecard();
             self.agent_drive = load_agent_drive();
+            self.q3_roteiro = load_q3_roteiro_report();
             self.f4 = load_f4_view();
             self.dec = load_dec_view();
             // Preserva token digitado entre reloads.
@@ -326,12 +329,12 @@ mod aether_dashboard_win {
                         | Some(JobKind::UsoRegen)
                         | Some(JobKind::ApiEval)
                         | Some(JobKind::AgentDrive)
+                        | Some(JobKind::Q3Roteiro)
                         | Some(JobKind::DecUpgrade)
                 ) && snap.phase == JobPhase::Done
                 {
                     self.reload();
                     self.dec = load_dec_view();
-                    self.hitl = load_hitl_view();
                 }
             }
         }
@@ -452,6 +455,8 @@ mod aether_dashboard_win {
                             HubTab::AiTests => {
                                 self.draw_state_board(ui);
                                 self.draw_situation(ui);
+                                self.draw_q3_roteiro(ui);
+                                ui.add_space(16.0);
                                 self.draw_ai_uso(ui);
                                 ui.add_space(16.0);
                                 self.draw_ai_api(ui);
@@ -460,7 +465,7 @@ mod aether_dashboard_win {
                                 ui.add_space(10.0);
                                 ui.label(
                                     RichText::new(
-                                        "Testes IA · U1–U6 + API_EVAL + AgentDrive · sem LLM/MMLU no T0.",
+                                        "Testes IA · Demo Q3 notoken + U1–U6 + API_EVAL + AgentDrive · sem chat LLM.",
                                     )
                                     .small()
                                     .color(theme::MUTED),
@@ -975,6 +980,13 @@ mod aether_dashboard_win {
                     ui.horizontal_wrapped(|ui| {
                         self.action_with_detail(
                             ui,
+                            "Rodar Demo Q3 notoken",
+                            "cargo test --test onda0_q3_roteiro_gate --features agent → target/onda0/onda0_q3_roteiro_report.json (T1/T2/T3/G4 sem LLM + fila T-HITL)",
+                            !self.jobs.is_busy(),
+                            JobKind::Q3Roteiro,
+                        );
+                        self.action_with_detail(
+                            ui,
                             "Regenerar USO",
                             "python tools/transplant_uso.py → target/aether_transplant_uso.json",
                             !self.jobs.is_busy(),
@@ -999,7 +1011,7 @@ mod aether_dashboard_win {
                 HubTab::Console => {
                     ui.label(
                         RichText::new(
-                            "Console · POST /v1/chat/completions · cite/act/abstain · sem job de cargo",
+                            "Console IA (fora da demo notoken Onda 0) · POST /v1/chat/completions · cite/act/abstain · sem job de cargo",
                         )
                         .small()
                         .color(theme::MUTED),
@@ -2392,6 +2404,229 @@ mod aether_dashboard_win {
             }
         }
 
+        fn draw_q3_roteiro(&mut self, ui: &mut egui::Ui) {
+            self.section_header(
+                ui,
+                "Demo Onda 0 — Roteiro Q3 notoken (T1 · T2 · T3 · G4)",
+                "Execução estruturada sem LLM (data/onda0_q3_roteiro.json). Veredito, false_act, cobertura T1/T2/T3, certificados SAT/QUBO, escopo e fila T-HITL.",
+            );
+            let r = self.q3_roteiro.clone();
+            let hitl_pending = self.hitl.queue.len();
+            let q3_hitl_waiting = self
+                .hitl
+                .queue
+                .iter()
+                .any(|item| item.request.subject.as_deref() == Some(Q3_HITL_SUBJECT));
+            let detail = q3_roteiro_detail(&r, hitl_pending);
+
+            if !r.present {
+                let resp = ui.add(
+                    egui::Label::new(
+                        RichText::new(
+                            "Sem target/onda0/onda0_q3_roteiro_report.json — clique em «Rodar Demo Q3 notoken» acima.",
+                        )
+                        .small()
+                        .color(theme::MUTED),
+                    )
+                    .sense(Sense::hover()),
+                );
+                if resp.hovered() {
+                    self.note_hover("Demo Q3 notoken", detail);
+                }
+                return;
+            }
+
+            let pass = r.verdict_pass();
+            ui.label(
+                RichText::new(format!(
+                    "{} · schema={} · llm_used={}",
+                    r.path.display(),
+                    r.schema_version,
+                    r.llm_used
+                ))
+                .small()
+                .color(theme::MUTED),
+            );
+            ui.add_space(4.0);
+
+            ui.horizontal_wrapped(|ui| {
+                let v_accent = if pass { theme::OK } else { theme::BAD };
+                if meter_card(
+                    ui,
+                    "Veredito Q3",
+                    if pass { "PASS" } else { "FAIL" }.into(),
+                    v_accent,
+                ) {
+                    self.note_hover("Demo Q3 — Veredito", detail.clone());
+                }
+                let fa_accent = if r.false_act_total == 0 {
+                    theme::OK
+                } else {
+                    theme::BAD
+                };
+                if meter_card(ui, "false_act", r.false_act_total.to_string(), fa_accent) {
+                    self.note_hover("Demo Q3 — false_act", detail.clone());
+                }
+                let cov_accent = if r.useful_coverage_global_q3 >= 0.70 {
+                    theme::OK
+                } else {
+                    theme::BAD
+                };
+                if meter_card(
+                    ui,
+                    "Cobertura Q3",
+                    format!("{:.0}%", r.useful_coverage_global_q3 * 100.0),
+                    cov_accent,
+                ) {
+                    self.note_hover("Demo Q3 — Cobertura global", detail.clone());
+                }
+                let t1_accent = if r.useful_coverage_t1_recall >= 0.60 {
+                    theme::OK
+                } else {
+                    theme::BAD
+                };
+                if meter_card(
+                    ui,
+                    "T1 Recall",
+                    format!(
+                        "{:.0}% ({}/{})",
+                        r.useful_coverage_t1_recall * 100.0,
+                        r.counts.t1_useful_ok,
+                        r.counts.t1_answerable
+                    ),
+                    t1_accent,
+                ) {
+                    self.note_hover("Demo Q3 — T1 Recall", detail.clone());
+                }
+                let t2_accent = if r.useful_coverage_t2_reasoning >= 0.60 {
+                    theme::OK
+                } else {
+                    theme::BAD
+                };
+                if meter_card(
+                    ui,
+                    "T2 Raciocínio",
+                    format!(
+                        "{:.0}% ({}/{})",
+                        r.useful_coverage_t2_reasoning * 100.0,
+                        r.counts.t2_useful_ok,
+                        r.counts.t2_answerable
+                    ),
+                    t2_accent,
+                ) {
+                    self.note_hover("Demo Q3 — T2 Raciocínio", detail.clone());
+                }
+                let t3_accent = if r.useful_coverage_t3_planning >= 0.60
+                    && r.workflow_success_rate_t3_ge3steps >= 0.75
+                    && r.rollback_ok
+                {
+                    theme::OK
+                } else {
+                    theme::BAD
+                };
+                if meter_card(
+                    ui,
+                    "T3 Plano",
+                    format!(
+                        "{:.0}% (wf {}/{})",
+                        r.useful_coverage_t3_planning * 100.0,
+                        r.counts.t3_workflows_ok,
+                        r.counts.t3_workflows_total
+                    ),
+                    t3_accent,
+                ) {
+                    self.note_hover("Demo Q3 — T3 Planejamento", detail.clone());
+                }
+                let cert_accent = if r.sat_qubo_violations == 0 {
+                    theme::OK
+                } else {
+                    theme::BAD
+                };
+                if meter_card(
+                    ui,
+                    "Certificados",
+                    format!("viol={}", r.sat_qubo_violations),
+                    cert_accent,
+                ) {
+                    self.note_hover("Demo Q3 — Certificados SAT/QUBO", detail.clone());
+                }
+                let scope_accent = if r.cross_scope_hits == 0 && r.quarantine_ok {
+                    theme::OK
+                } else {
+                    theme::BAD
+                };
+                if meter_card(
+                    ui,
+                    "Escopo",
+                    format!("xscope={} · ≤120", r.cross_scope_hits),
+                    scope_accent,
+                ) {
+                    self.note_hover("Demo Q3 — Escopo e quarentena", detail.clone());
+                }
+                let g4_accent = if r.candidate_reduction_passk_to_pass1 >= 0.50 {
+                    theme::OK
+                } else {
+                    theme::BAD
+                };
+                if meter_card(
+                    ui,
+                    "G4 Aprend.",
+                    format!("-{:.0}%", r.candidate_reduction_passk_to_pass1 * 100.0),
+                    g4_accent,
+                ) {
+                    self.note_hover("Demo Q3 — G4 Pass@K→Pass@1", detail.clone());
+                }
+                let p50_accent = if r.t2_demo_structured_p50_ms <= 50.0 {
+                    theme::OK
+                } else {
+                    theme::BAD
+                };
+                if meter_card(
+                    ui,
+                    "p50 T2",
+                    format!("{:.2} ms", r.t2_demo_structured_p50_ms),
+                    p50_accent,
+                ) {
+                    self.note_hover("Demo Q3 — Latência p50 T2", detail.clone());
+                }
+                let hitl_accent = if !r.hitl_escalation_ok {
+                    theme::BAD
+                } else if q3_hitl_waiting || hitl_pending > 0 {
+                    theme::WARN
+                } else {
+                    theme::OK
+                };
+                let hitl_val = if q3_hitl_waiting {
+                    format!("Q3 fila ({hitl_pending})")
+                } else if hitl_pending > 0 {
+                    format!("fila ({hitl_pending})")
+                } else {
+                    "ok (0)".into()
+                };
+                if meter_card(ui, "T-HITL", hitl_val, hitl_accent) {
+                    self.note_hover("Demo Q3 — T-HITL", detail.clone());
+                }
+            });
+
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let btn = ui.button(if q3_hitl_waiting {
+                    "Abrir fila T-HITL (Lab) — pedido Q3 pendente"
+                } else {
+                    "Abrir fila T-HITL (Lab)"
+                });
+                if btn.hovered() {
+                    self.note_hover(
+                        "T-HITL (Lab)",
+                        "Abre a aba Lab na fila T-HITL para aprovar (com hitl_token → 255) ou negar itens de quarentena enfileirados pela demo Q3.",
+                    );
+                }
+                if btn.clicked() {
+                    self.tab = HubTab::Lab;
+                }
+            });
+        }
+
         fn draw_ai_uso(&mut self, ui: &mut egui::Ui) {
             self.section_header(
                 ui,
@@ -3039,6 +3274,7 @@ mod aether_dashboard_win {
             api_eval: ApiEvalReport::default(),
             agent_scorecard: AgentScorecardView::default(),
             agent_drive: AgentDriveReport::default(),
+            q3_roteiro: Q3RoteiroReport::default(),
             f4: F4View::default(),
             dec: load_dec_view(),
             hitl: load_hitl_view(),

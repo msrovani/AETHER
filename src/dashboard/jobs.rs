@@ -30,6 +30,8 @@ pub enum JobKind {
     ApiEval,
     /// Test drive `aether-agent ask` Brasil/Atlântida.
     AgentDrive,
+    /// Roteiro estruturado notoken Q3 (`tests/onda0_q3_roteiro_gate.rs`).
+    Q3Roteiro,
     /// T-DEC dual-bank: fetch/attach/fit/smoke no candidate.
     DecUpgrade,
 }
@@ -47,6 +49,7 @@ impl JobKind {
             Self::UsoRegen => "Regenerar USO",
             Self::ApiEval => "Usabilidade API",
             Self::AgentDrive => "Test drive agente",
+            Self::Q3Roteiro => "Demo Q3 notoken",
             Self::DecUpgrade => "T-DEC upgrade",
         }
     }
@@ -215,6 +218,7 @@ impl JobRunner {
                 JobKind::UsoRegen => run_uso_regen(&shared),
                 JobKind::ApiEval => run_api_eval(&shared),
                 JobKind::AgentDrive => run_agent_drive(&shared),
+                JobKind::Q3Roteiro => run_q3_roteiro(&shared),
                 JobKind::DecUpgrade => run_dec_upgrade(&shared),
             };
             if let Ok(mut t) = trace.lock() {
@@ -610,6 +614,45 @@ fn run_agent_drive(shared: &Shared) -> Result<String, String> {
     );
     std::fs::write(&path, json).map_err(|e| format!("gravar agent_drive: {e}"))?;
     Ok(format!("AgentDrive OK → {}", path.display()))
+}
+
+fn run_q3_roteiro(shared: &Shared) -> Result<String, String> {
+    use crate::dashboard::q3_view::{ensure_q3_hitl_quarantine_item, load_q3_roteiro_report};
+
+    set_log(shared, "rodando roteiro notoken Q3 (T1/T2/T3/G4)…");
+    let _out = run_cargo(
+        &[
+            "test",
+            "--test",
+            "onda0_q3_roteiro_gate",
+            "--features",
+            "agent",
+            "--",
+            "--nocapture",
+        ],
+        Duration::from_secs(600),
+        shared,
+    )?;
+    let report = load_q3_roteiro_report();
+    if !report.present {
+        return Err(format!(
+            "report Q3 ausente após gate: {}",
+            report.path.display()
+        ));
+    }
+    let hitl_note = match ensure_q3_hitl_quarantine_item(&report) {
+        Ok(true) => "T-HITL enfileirado",
+        Ok(false) => "T-HITL ok",
+        Err(_) => "T-HITL aviso",
+    };
+    let verdict = if report.verdict_pass() { "PASS" } else { "FAIL" };
+    Ok(format!(
+        "Q3 {verdict} · false_act={} · cov={:.0}% · viol={} · p50={:.2}ms · {hitl_note}",
+        report.false_act_total,
+        report.useful_coverage_global_q3 * 100.0,
+        report.sat_qubo_violations,
+        report.t2_demo_structured_p50_ms,
+    ))
 }
 
 /// Orquestra `tools/dec_upgrade_run.py` (fetch/attach/fit/smoke no candidate).
