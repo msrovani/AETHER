@@ -1208,7 +1208,8 @@ fn matriz_auth_hitl_autoridade() {
                     }
                     let ctx = format!("auth={auth_on} loopback={loopback} hitl={hitl} a={a}");
 
-                    // remember (ledger): <200 preservado; 200+ só HITL/local.
+                    // remember (ledger): 200+ exige HITL/local; abaixo de 200 sem
+                    // HITL/local aplica cap em <= 120 (Onda 1 — sem aceite 128..=199).
                     let (st, resp) = request_text(
                         addr,
                         "POST",
@@ -1220,7 +1221,8 @@ fn matriz_auth_hitl_autoridade() {
                         assert_eq!(st, 403, "remember ledger {ctx}: {resp}");
                     } else {
                         assert_eq!(st, 200, "remember ledger {ctx}: {resp}");
-                        assert_eq!(response_num(&resp, "authority"), Some(a), "{ctx}");
+                        let want = if hitl || local { a } else { a.min(120) };
+                        assert_eq!(response_num(&resp, "authority"), Some(want), "{ctx}");
                     }
 
                     // remember (memória exposta): local_trust nunca vale.
