@@ -498,14 +498,31 @@ impl Expert for PhaseExpert {
         let Some(true) = feedback.correct else {
             return;
         };
-        let Task::Recall { cue } = task else {
-            return;
-        };
-        if cue.len() == self.dim {
-            self.memory.imprint(cue, 1);
-            if let Some(expected) = &feedback.expected {
-                self.labels.push(expected.value.clone());
+        match task {
+            Task::Recall { cue } => {
+                if cue.len() == self.dim {
+                    self.memory.imprint(cue, 1);
+                    if let Some(expected) = &feedback.expected {
+                        self.labels.push(expected.value.clone());
+                    }
+                }
             }
+            Task::Fact { subject, relation } => {
+                let Some(expected) = &feedback.expected else {
+                    return;
+                };
+                let same_slot = expected.subject.trim().eq_ignore_ascii_case(subject.trim())
+                    && expected
+                        .relation
+                        .trim()
+                        .eq_ignore_ascii_case(relation.trim());
+                if !expected.value.trim().is_empty() && same_slot {
+                    if let Some(plh) = self.plh.as_mut() {
+                        plh.learn_fact(subject, relation, &expected.value);
+                    }
+                }
+            }
+            _ => {}
         }
     }
 

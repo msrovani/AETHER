@@ -25,6 +25,7 @@ pub struct PlhIndex {
     codebooks: Codebooks,
     anchors: Anchors,
     scratch: QueryScratch,
+    kept: Vec<Fact>,
     ent: HashMap<String, u16>,
     verb: HashMap<String, u16>,
     rev_ent: Vec<String>,
@@ -298,6 +299,7 @@ impl PlhIndex {
             codebooks,
             anchors,
             scratch: QueryScratch::new(),
+            kept,
             ent,
             verb,
             rev_ent,
@@ -305,6 +307,41 @@ impl PlhIndex {
             dropped,
             max_load,
         }
+    }
+
+    /// Incorpora um fato aprendido por feedback verificado (autoridade `<= 120`
+    /// fica no especialista). Respeita `SHARD_CAP` e `N_ENT`/`N_VERB`.
+    pub fn learn_fact(&mut self, subject: &str, relation: &str, object: &str) -> bool {
+        let (Some(s), Some(v), Some(o)) = (
+            id_of(subject, &mut self.ent, &mut self.rev_ent, N_ENT),
+            id_of(relation, &mut self.verb, &mut self.rev_verb, N_VERB),
+            id_of(object, &mut self.ent, &mut self.rev_ent, N_ENT),
+        ) else {
+            self.dropped += 1;
+            return false;
+        };
+        let target_shard = shard_of(s as usize, v as usize);
+        if let Some(existing) = self
+            .kept
+            .iter_mut()
+            .find(|f| f.ids[0] == s && f.ids[1] == v)
+        {
+            existing.ids[2] = o;
+        } else {
+            let load = self
+                .kept
+                .iter()
+                .filter(|f| shard_of(f.ids[0] as usize, f.ids[1] as usize) == target_shard)
+                .count();
+            if load >= SHARD_CAP {
+                self.dropped += 1;
+                return false;
+            }
+            self.kept.push(Fact { ids: [s, v, o, 0] });
+        }
+        self.memory = build_sharded(&self.kept, &self.codebooks, &self.anchors, K_TRACES, PLH_SEED);
+        self.max_load = self.memory.max_load();
+        true
     }
 
     /// Fatos descartados (capacidade de codebook ou de shard).
