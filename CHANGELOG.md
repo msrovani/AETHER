@@ -5,6 +5,25 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.9.14] - 2026-12-18
+
+### Adicionado e Fechado (Onda 0 — Pós-Token, M0–M4)
+
+- **Estrela Norte e congelamento HITL (`M0`):** `docs/ESTRELA_NORTE_NOTOKEN.md`,
+  `docs/ADR_POST_TOKEN.md` e `docs/ONDA0_FECHAMENTO_2026-12-18.md` congelam
+  identidade `Q1=c` (assistente pessoal estruturado), trilho `Q3=todas`
+  (`T1+T2+T3` sem LLM) e pisos **Opção B — Equilibrada**. `1.0.0` permanece
+  bloqueada sem sanção HITL explícita (`x-aether-hitl`).
+- **Suíte congelada G1–G7 (`StrictFloors`):** `scripts/onda0_g1_g7.ps1 -StrictFloors`
+  fechada com **20/20 checks PASS**, **19/19 pisos B PASS**, **0 FAIL**,
+  **0 MISSING** e **`onda0_ready = true`** (todos os gates `G1–G7` em `DONE`).
+- **Roteiro Q3 notoken (`M2`) e aprendizado verificado (`G4`):** `tests/onda0_q3_roteiro.rs`
+  e feedback verificado no `aether-agent` (`q3_candidate_reduction_g4 = 0.75`,
+  `q3_workflow_success_rate_t3 = 1.00`, `false_act = 0`, `llm_used = false`).
+- **Demo hub `aether-dashboard` (`M3`/`M4`):** painel `Demo Onda 0 — Roteiro Q3 notoken`
+  na aba `Testes IA` validado em smoke interativo real (`job · Done`, fila `T-HITL`
+  atualizada ao vivo).
+
 ## [0.9.13] - 2026-12-18
 
 ### Corrigido e Endurecido (auditoria adversarial Ondas 1–3 + pacote pré-commit 1–7)

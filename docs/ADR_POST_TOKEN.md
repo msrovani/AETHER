@@ -1,6 +1,6 @@
 # ADR pós-token (Onda 0) — PREMISSA DE DUAS PORTAS AUTORIZADA POR HITL
 
-> **Status: premissa de duas portas AUTORIZADA por HITL em 2026-12-16; M0 FECHADO em 2026-12-18.**
+> **Status: premissa de duas portas AUTORIZADA por HITL em 2026-12-16; M0 FECHADO e Onda 0 (M1–M4, G1–G7) DONE em 2026-12-18.**
 > Q2 respondida (LLM de borda como adaptador de linguagem, `<= 120`), assinatura
 > Q4 autorizada pelo dono, **Q1 = (c) ambos em camadas**, **Q3 = (d) todas as
 > 3 trilhas** (memória/recall + raciocínio estruturado + planejamento/ação
@@ -91,7 +91,7 @@ HITL (`docs/DEPENDENCY_POLICY.md`).
 - [x] Q3 respondida pelo dono: (d) todas as 3 trilhas — memória/recall + raciocínio estruturado (fatos+SAT/QUBO+abstain) + planejamento/ação multi-passo com rollback+HITL (2026-12-18).
 - [x] G1–G7 com métrica, baseline e critério de passagem congelados — **Opção B (Equilibrada)**, decisão HITL do dono em 2026-12-18 (**M0 FECHADO**).
 - [x] Assinatura HITL autorizada em 2026-12-16 (token verificado; segredo não registrado).
-- [ ] Plano de experimento / suíte congelada (M1) executado **depois** do congelamento.
+- [x] Plano de experimento / suíte congelada (M1–M4) executado **depois** do congelamento — **G1–G7 `DONE`** em 2026-12-18 (`scripts/onda0_g1_g7.ps1 -StrictFloors`: 20/20 checks PASS, 19/19 pisos B PASS, 0 FAIL, 0 MISSING, `onda0_ready=true`; artefatos `target/onda0/onda0_g1_g7_latest.json` e `target/onda0/onda0_q3_roteiro_report.json`; relatório `docs/ONDA0_FECHAMENTO_2026-12-18.md`).
 
 ## O que segue válido sem este ADR
 
