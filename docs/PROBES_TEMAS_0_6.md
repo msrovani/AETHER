@@ -94,21 +94,30 @@ Executados neste estado do working tree:
 - Checagem de tipos verde: default, `--features gpu` (`--all-targets`) e
   `--features dashboard --bin aether-dashboard`.
 
-### Falhas pré-existentes no HEAD `9151561` (não introduzidas por estas sondas)
+### Falhas pré-existentes no HEAD `9151561` (9 testes — PENDENTE DE CORREÇÃO)
 
-Verificadas com worktree limpo do HEAD:
+Não introduzidas por estas sondas. Verificadas em árvore extraída do HEAD (`git archive`),
+e a suíte completa (`cargo test --no-fail-fast`) continua com as mesmas falhas no `main` atual.
 
-1. `tests/agent_cli.rs::cli_agent_ask_abstem_e_demo` e `cli_agent_teach_e_sat`:
-   o `ask` de fatos com autoridade `120` retorna `propose`, não `act`. O cap
-   `<= 120` sem HITL (bloco "Onda 1" em `src/api/mod.rs`) exige `>= 128` para `act`.
-   Decisão pendente: ajustar a expectativa do teste ou elevar a corroboração dos fatos.
-2. `tests/usability_ai_usage_gate.rs::usability_ai_usage_gate`: `ACQ` = `96,65` (esperado
-   `100`), com T08 em `~82` e T12 em `~78` no `target/aether_scorecard.json`.
+| Binário | Teste | Causa observada | Ação necessária |
+|---|---|---|---|
+| `tests/agent_cli.rs` | `cli_agent_ask_abstem_e_demo` | `ask` com autoridade `120` retorna `propose`, não `act` | Cap `<= 120` sem HITL (Onda 1, `src/api/mod.rs`) exige `>= 128` para `act`: decidir se o teste ou a corroboração muda |
+| `tests/agent_cli.rs` | `cli_agent_teach_e_sat` | mesma causa (`after` = `propose`) | idem |
+| `tests/usability_ai_usage_gate.rs` | `usability_ai_usage_gate` | `ACQ` = `96,65` (esperado `100`); T08 ~`82`, T12 ~`78` no scorecard | Recuperar T08/T12 no `cognitive_audit` |
+| `tests/daemon_federation_gate.rs` | `gate_s6_porta_duplicada_rejeitada` | falha em `daemon_federation_gate.rs:36` | Investigar fixture/porta |
+| `tests/daemon_federation_gate.rs` | `gate_s6_portas_distintas_coexistem` | idem | idem |
+| `tests/e1_e3_curriculum_gate.rs` | `gate_e1_e3_curriculo` | falha em `e1_e3_curriculum_gate.rs:642` (~500 s) | Investigar critério do currículo E1/E3 |
+| `tests/m5_high_order_gate.rs` | `gate_m5_alta_ordem` | falha em `m5_high_order_gate.rs:233` | Investigar critério de alta ordem M5 |
+| `tests/phase5_hardware.rs` | `t12_bam_d160_vs_fhrr_f32` | falha em `phase5_hardware.rs:285` (teste de tempo) | Revisar orçamento de tempo sob carga |
+| `tests/phase5_hardware.rs` | `t12_bam_d256_abaixo_de_5us_sem_alocar` | falha em `phase5_hardware.rs:267` (teste de tempo) | idem |
+
+Demais suítes (lib 594/594, `gpu_boundary_gate`, `t0_envelope_gate`, `properties_gate`,
+`onda0_q3_roteiro_gate`) passam.
 
 ## Pendências
 
+- [ ] **Corrigir os 9 testes acima** (prioridade: `agent_cli` e `usability_ai_usage_gate`, que tocam o núcleo).
 - [ ] Tema 4: medir em `nvidia_pcie`, `amd_pcie`, `intel_uma` (e repetir `amd_uma`) e rodar
       `tools/gpu_hw_matrix.py`.
 - [ ] Tema 4: decidir a estabilização do item 4.1 (mediana de repetições).
 - [ ] Tema 5.2: rodar `tools/bench_t_llm_backends.py` com GPU NVIDIA e backend real ativo.
-- [ ] Falhas pré-existentes do HEAD (`agent_cli`, `usability_ai_usage_gate`).
