@@ -171,6 +171,28 @@ valor esperado para o conjunto da IA do AETHER.
 
 ---
 
+## 7. Pesquisa externa (triagem 2026-12-18)
+
+| Fonte | Achado | Encaixe |
+|---|---|---|
+| *Holographic Memory for Zero-Shot Compositional Reasoning in KG: Where and Why It Fails* (arXiv:2606.24948) | compara HRR real vs FHRR só-fase com cleanup Hopfield em FB15k-237, 5 seeds; estuda onde e por que falha | evidência de que fase pura perde e que o cleanup é decisivo → P7 e cleanup no PLH |
+| *Phase-Coded Memory and Morphological Resonance* (arXiv:2511.11848) | mapeia embedding real para amplitude `|v|` e fase (sign→0/π); argumenta que similaridade só de magnitude é frágil | P7 (magnitude) |
+| *Comparative study of cleanup rules in resonator networks* (Frontiers AI 2026) | compara sign/ReLU/poli/softmax; métrica de confiança = gap entre 1º e 2º | P1/P6 (codebook + margem) |
+| *THDC: Training HDC with Backpropagation* (ESANN 2026) | embeddings treináveis na HDC | P5 |
+| *NysHD* (arXiv:2608.06860) | HDC ≈ kernel via Nyström; o encoder é desenho, não acaso | P3 |
+| Detecção de paráfrase com embeddings calibrados (KONVENS 2026) | calibração simples é competitiva em PARAPHRASUS | P6: o ganho pode estar na calibração, não no branqueamento |
+| Fine-tuning contrastivo em domínio <5k pares | overfita em 1–2 épocas | risco de P5 |
+| PMNet, Phasor Transformer, PhasorFlow | dinâmica fasorial unitária e modelos nativos de fase | arquitetura de longo prazo |
+
+**Cautela de citação:** IDs arXiv de 2026 são candidatos de triagem; nenhum
+gate deste projeto se apoia neles como fundamento.
+
+**Efeito na recomendação:** a evidência externa reforça P7 (magnitude +
+cleanup) e P6 (calibração/margem), e mantém P1 como o primeiro passo porque é o
+único que leva semântica ao consumidor no núcleo.
+
+---
+
 ## 6. Recomendação de sequência
 
 1. **P1** (codebook PLH semântico) — é o único que leva semântica ao núcleo e
