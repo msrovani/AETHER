@@ -223,8 +223,14 @@ impl SemanticEdge {
         if supports.is_empty() || supports.len() > SEM_MAX_SUPPORTS {
             return Err(ZcaError::Empty);
         }
+        // Varredura de refinamento: toques por saída (default SEM_TAPS).
+        let taps = std::env::var("AETHER_SEM_TAPS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|t| *t > 0 && *t <= SEM_DIM)
+            .unwrap_or(SEM_TAPS);
         let mut rng = seed | 1;
-        let mut proj = vec![0u16; SEM_PROJ * SEM_TAPS];
+        let mut proj = vec![0u16; SEM_PROJ * taps];
         for slot in proj.iter_mut() {
             let dim = (next(&mut rng) as usize) % SEM_DIM;
             let sign = if next(&mut rng) & 1 == 0 {
@@ -241,8 +247,8 @@ impl SemanticEdge {
         let mut bias = [0.0f32; SEM_PROJ];
         for o in 0..SEM_PROJ {
             let row = &mut fused[o * SEM_DIM..(o + 1) * SEM_DIM];
-            for tap in 0..SEM_TAPS {
-                let raw = proj[o * SEM_TAPS + tap];
+            for tap in 0..taps {
+                let raw = proj[o * taps + tap];
                 let j = (raw & 0x7FFF) as usize;
                 let sign = if raw & 0x8000 != 0 { -1.0f32 } else { 1.0f32 };
                 let src = &matrix[j * SEM_DIM..(j + 1) * SEM_DIM];

@@ -1,7 +1,8 @@
 {
-  "schema":"aether.plh_semantic/1",
+  "schema":"aether.plh_semantic/2",
   "facts":478,
   "codebook_entities":64,
   "fallback":{"correct":58,"answered":63,"mean_sim":0.969330},
-  "semantic":{"correct":56,"answered":61,"mean_sim":0.973975}
+  "semantic":{"correct":56,"answered":61,"mean_sim":0.973975},
+  "orthogonalized":{"correct":2,"answered":54,"mean_sim":0.945848}
 }

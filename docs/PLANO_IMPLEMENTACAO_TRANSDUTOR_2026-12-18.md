@@ -99,3 +99,29 @@ um com um custo que reprova:
 3. Margem como feature de calibração (score + margem) com o OOD declarado por
    classe, depois que 1 e 2 fixarem o escore.
 
+### Rodada de refinamento (segunda, 2026-12-18)
+
+**1 · Varredura de toques** (`AETHER_SEM_TAPS`, gate E1):
+
+| toques | ECE | OOD rej. | falso-act | suporte |
+|---:|---:|---:|---:|---:|
+| 16 | **0,1802** | 0,950 | 3 | 0,983 |
+| 32 | 0,2045 | 0,967 | 2 | **0,983** |
+| 48 | 0,2056 | 1,000 | **0** | 0,783 |
+| 64 | 0,2149 | 1,000 | **0** | 0,583 |
+
+Nenhum ponto domina: mais toques zeram o falso-act mas colapsam o suporte; 32 é
+o único com suporte alto. Default fica 32.
+
+**2 · Codebook ortogonalizado** (Gram-Schmidt complexo):
+
+| código | acertos | margem |
+|---|---:|---:|
+| fallback por id | **58/63** | 0,9693 |
+| semântico | 56/61 | **0,9740** |
+| ortogonalizado | 2/54 | 0,9458 |
+
+O ortogonalizado colapsa: a margem semântica não era só correlação — a estrutura
+de fase importa para o S-Hop. **Nenhum refinamento deu ganho líquido**; o
+transdutor semântico segue NO-GO em todos os eixos medidos.
+
