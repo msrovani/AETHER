@@ -361,6 +361,13 @@ ganho MDL `(tamanho−1)·usos − tamanho`.
 contra yoked numa família de solver (o GO de I3.2). O mecanismo de equivalência
 está provado; a parte de busca não.
 
+**Metade de busca (medida em 2026-12-19):** `MacroLibrary::compose_verified`
+compõe pares de leis em **classes distintas** do e-graph, verifica a diferença
+por instância e deduplica as derivadas por equivalência. Na família plantada
+(16 instâncias, treino 8, held-out 8): base **6 leis / 31 nós** → composta
+**7 leis (+1) / 30 nós** = **redução de 3,2%** (GO exige ≥30%) → **NO-GO**.
+O mecanismo gera poda nova, mas pouca; 20/20 testes do módulo passam.
+
 ### 6.7 R3 · Arena ARC-like: regras contextuais e pass@k (parcial)
 
 Duas regras contextuais novas no DSL (`CropToContent`, `Tile2x2`), com testes
@@ -430,7 +437,7 @@ Metas com autoridade 120, host ROCKY, head `6241a8f`.
 | P2 | fechada (NO-GO) | ordem latente não reduz nós (237→251); mecanismo sound e determinístico |
 | P4 | fechada (GO) | `max_product`: −32,5% em held-out, 0 unsound |
 | P5 | parcial (JEPA NO-GO) | `plan_hierarchical` estende o horizonte; comparação JEPA/abstenção NO-GO (ECE 0,66) |
-| P3 | parcial | e-graph comprime mais que a linha sintática; falta ligar ao solver |
+| P3 | parcial (busca NO-GO) | e-graph comprime mais que a linha sintática; composição reduz 3,2% (<30%) |
 | R3 | parcial | 8 transformações; ECE 0,0047; `pass@1 = pass@2 = 600`; ARC livre segue fora |
 | R2 | fechada | kernel block-Gibbs GPU 6,8×; verificação certificada 1,508 vs 0,182 cert/ms (8,26×), 0 unsound |
 | R1 | fechada (capacidade) | ≥16.384 padrões a erro 0; bacia honeycomb 0,00 segue aberta |

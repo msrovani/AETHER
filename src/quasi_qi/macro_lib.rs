@@ -255,6 +255,110 @@ impl MacroLibrary {
             .cloned()
             .collect()
     }
+
+    /// Compõe pares de macros em classes **distintas** do e-graph e mantém só
+    /// as diferenças verificadas em todas as instâncias dadas.
+    ///
+    /// O e-graph é o crivo de equivalência: pares na mesma classe são a mesma
+    /// restrição (não geram candidato) e as derivadas são deduplicadas por
+    /// classe. Devolve quantas foram acrescentadas.
+    pub fn compose_verified(
+        &mut self,
+        instances: &[Vec<Clause3>],
+        n: usize,
+        node_cap: usize,
+        max_new: usize,
+    ) -> usize {
+        use crate::quasi_qi::egraph::{EGraph, Expr};
+
+        fn expr_of(inv: &LinearInvariant) -> Expr {
+            let mut sum: Option<Expr> = None;
+            for &(v, c) in &inv.terms {
+                let term = Expr::Mul(
+                    Box::new(Expr::Atom(c.unsigned_abs() as u16)),
+                    Box::new(Expr::Atom(v as u16)),
+                );
+                sum = Some(match sum {
+                    None => term,
+                    Some(acc) => Expr::Add(Box::new(acc), Box::new(term)),
+                });
+            }
+            sum.unwrap_or(Expr::Atom(0))
+        }
+
+        let base: Vec<LinearInvariant> = self.laws.iter().map(|l| l.invariant.clone()).collect();
+        if base.len() < 2 {
+            return 0;
+        }
+        let support = self.laws_support();
+        let mut eg = EGraph::new();
+        let roots: Vec<usize> = base.iter().map(|inv| eg.add_expr(&expr_of(inv))).collect();
+        eg.saturate(1_000);
+
+        let mut candidates: Vec<LinearInvariant> = Vec::new();
+        for i in 0..base.len() {
+            for j in (i + 1)..base.len() {
+                if eg.find(roots[i]) == eg.find(roots[j]) {
+                    continue;
+                }
+                let mut merged: Vec<(usize, i64)> = Vec::new();
+                for (v, c) in base[i]
+                    .terms
+                    .iter()
+                    .map(|(v, c)| (*v, *c))
+                    .chain(base[j].terms.iter().map(|(v, c)| (*v, -c)))
+                {
+                    match merged.iter_mut().find(|(u, _)| *u == v) {
+                        Some((_, acc)) => *acc += c,
+                        None => merged.push((v, c)),
+                    }
+                }
+                merged.retain(|(_, c)| *c != 0);
+                merged.sort_unstable();
+                if merged.is_empty() {
+                    continue;
+                }
+                let inv = LinearInvariant {
+                    terms: merged,
+                    rhs: base[i].rhs - base[j].rhs,
+                };
+                if base.iter().chain(candidates.iter()).any(|o| *o == inv) {
+                    continue;
+                }
+                if instances
+                    .iter()
+                    .all(|q| invariant_verified_on(&inv, q, n, node_cap))
+                {
+                    candidates.push(inv);
+                }
+            }
+        }
+
+        // Dedupe por equivalência no e-graph.
+        let cand_roots: Vec<usize> = candidates
+            .iter()
+            .map(|inv| eg.add_expr(&expr_of(inv)))
+            .collect();
+        eg.saturate(2_000);
+        let mut seen: Vec<usize> = Vec::new();
+        let mut added = 0usize;
+        for (inv, root) in candidates.iter().zip(&cand_roots) {
+            if added >= max_new {
+                break;
+            }
+            let class = eg.find(*root);
+            if seen.contains(&class) {
+                continue;
+            }
+            seen.push(class);
+            self.laws.push(MacroLaw {
+                invariant: inv.clone(),
+                support,
+            });
+            added += 1;
+        }
+        added
+    }
 }
 
 /// Resultado da medição de uma biblioteca num currículo.
@@ -911,9 +1015,62 @@ mod tests {
         }
     }
 
+    #[test]
+    fn composicao_por_equivalencia_mede_busca() {
+        let n = 12;
+        let cap = 20_000;
+        let family = planted_family(n, 60, 16, 0xC0DE);
+        let (train, held) = family.split_at(8);
+        let witnesses: Vec<Vec<i8>> = train
+            .iter()
+            .filter_map(|q| {
+                let (_, w, _) = Dpll::new(q, n, cap).solve();
+                if satisfies(q, &w) {
+                    Some(w)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let mut lib = MacroLibrary::learn(&witnesses, 4);
+        lib.minimize();
+        let base_len = lib.len();
+        let nodes = |l: &MacroLibrary| -> usize {
+            held
+                .iter()
+                .map(|q| {
+                    let invs = l.verified_on(q, n, cap);
+                    Dpll::new(q, n, cap).with_invariants(&invs).solve().2
+                })
+                .sum()
+        };
+        let nodes_base = nodes(&lib);
+        let added = lib.compose_verified(train, n, cap, 32);
+        let nodes_composed = nodes(&lib);
+        // Soundness da COMPOSIÇÃO: toda lei nova é implicada pelo treino.
+        for law in &lib.laws()[base_len..] {
+            assert!(train
+                .iter()
+                .all(|q| invariant_verified_on(&law.invariant, q, n, cap)));
+        }
+        let reduction = 1.0 - nodes_composed as f64 / nodes_base.max(1) as f64;
+        println!(
+            "composicao: base {base_len} leis / {nodes_base} nos · composta {} leis (+{added}) / {nodes_composed} nos · reducao {:.1}%",
+            lib.len(),
+            reduction * 100.0
+        );
+        let verdict = if added > 0 && reduction >= 0.30 {
+            "GO"
+        } else {
+            "NO-GO"
+        };
+        println!("veredito P3 busca: {verdict}");
+        // Gate: trava o medido; se virar ganho, atualize aqui e no documento.
+        assert_eq!(verdict, "NO-GO", "P3 busca mudou de veredito: reveja o gate");
+    }
+
     /// Família em que todo testemunho tem `x0=1` e `x1=0` (invariante x0+x1=1).
-    fn planted_family(n: usize, m: usize, count: usize, seed: u64) -> Vec<Vec<Clause3>> {
-        let star: Vec<i8> = (0..n)
+    fn planted_family(n: usize, m: usize, count: usize, seed: u64) -> Vec<Vec<Clause3>> {        let star: Vec<i8> = (0..n)
             .map(|v| match v {
                 0 => 1,
                 1 => -1,
