@@ -65,3 +65,25 @@ Em `src/quasi_qi/` (T2), sem tocar o T0:
 
 Não muda `BVec` nem `phase_language` agora, não promove autoridade e não
 reabre o I5.0: só define como provar (ou matar) a hipótese de magnitude.
+
+---
+
+## 8. Resultado do laboratório (2026-12-18)
+
+`examples/plh_magnitude.rs`: bundle por shard, unbind e cleanup; 65 fatos
+indexáveis (o teto `N_ENT=64` limita o n).
+
+| codebook | acertos fase | acertos magnitude | discordantes fase/mag | McNemar exato |
+|---|---:|---:|---:|---:|
+| fallback por id | 7/65 | 7/65 | 0/0 | 1,000 |
+| **semântico** | 44/65 | **48/65** | **0/4** | **0,125** |
+
+Leitura: com o codebook semântico a magnitude ganha **4 acertos**, todos
+discordantes a favor e nenhum contra. Com 4 discordantes o menor p possível é
+0,125: **não é significativo** a 0,05. O `n` é limitado pela capacidade do PLH
+(`N_ENT = 64`); um codebook maior é o que permitiria decidir.
+
+**Decisão:** não promover ao núcleo ainda. Próximo passo é repetir o
+laboratório com codebook e capacidade maiores (mais entidades) para um teste
+pareado conclusivo; só então o desenho A/B entra com gate de T0.
+
