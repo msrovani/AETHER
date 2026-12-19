@@ -36,7 +36,7 @@ def load_facts(path: Path) -> list[tuple[str, str, str]]:
     return facts
 
 
-def assigned_labels(facts):
+def assigned_labels(facts, ent_cap, verb_cap):
     ent: dict[str, int] = {}
     verb: dict[str, int] = {}
     rev_ent: list[str] = []
@@ -51,9 +51,9 @@ def assigned_labels(facts):
         rev.append(label)
 
     for s, r, o in facts:
-        take(s, ent, rev_ent, N_ENT)
-        take(r, verb, rev_verb, N_VERB)
-        take(o, ent, rev_ent, N_ENT)
+        take(s, ent, rev_ent, ent_cap)
+        take(r, verb, rev_verb, verb_cap)
+        take(o, ent, rev_ent, ent_cap)
     return rev_ent, rev_verb
 
 
@@ -85,8 +85,15 @@ def to_phases(vec: np.ndarray) -> list[float]:
 
 
 def main() -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ent-cap", type=int, default=N_ENT)
+    ap.add_argument("--verb-cap", type=int, default=N_VERB)
+    ap.add_argument("--out", type=Path, default=OUT)
+    args = ap.parse_args()
     facts = load_facts(FACTS)
-    ents, verbs = assigned_labels(facts)
+    ents, verbs = assigned_labels(facts, args.ent_cap, args.verb_cap)
     print(f"fatos={len(facts)} entidades={len(ents)} verbos={len(verbs)}", flush=True)
     ev = embed(ents)
     vv = embed(verbs)
@@ -97,8 +104,8 @@ def main() -> int:
         "entities": [{"label": l, "phases": to_phases(ev[i])} for i, l in enumerate(ents)],
         "verbs": [{"label": l, "phases": to_phases(vv[i])} for i, l in enumerate(verbs)],
     }
-    OUT.write_text(json.dumps(doc, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"codebook: {OUT} ({OUT.stat().st_size} B)")
+    args.out.write_text(json.dumps(doc, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"codebook: {args.out} ({args.out.stat().st_size} B)")
     return 0
 
 

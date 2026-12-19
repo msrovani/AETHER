@@ -2,9 +2,9 @@
   "schema":"aether.plh_magnitude/1",
   "dim":160,
   "shards":24,
-  "entities_indexed":64,
+  "entities_indexed":452,
   "rows":[
-    {"semantic_codebook":false,"correct_phase":7,"correct_magnitude":7,"margin_phase":0.002364,"margin_magnitude":0.000180,"discordant_phase":0,"discordant_magnitude":0,"mcnemar_p":1.000000},
-    {"semantic_codebook":true,"correct_phase":44,"correct_magnitude":48,"margin_phase":0.054846,"margin_magnitude":0.004283,"discordant_phase":0,"discordant_magnitude":4,"mcnemar_p":0.125000}
+    {"semantic_codebook":false,"correct_phase":1,"correct_magnitude":2,"margin_phase":0.000046,"margin_magnitude":0.000004,"discordant_phase":0,"discordant_magnitude":1,"mcnemar_p":1.000000},
+    {"semantic_codebook":true,"correct_phase":38,"correct_magnitude":28,"margin_phase":0.012300,"margin_magnitude":0.000715,"discordant_phase":13,"discordant_magnitude":3,"mcnemar_p":0.021271}
   ]
 }

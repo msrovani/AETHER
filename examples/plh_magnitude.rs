@@ -11,8 +11,12 @@
 //! Grava `data/aether_plh_magnitude.json`. T2 apenas; o T0 não é tocado.
 
 use aether_engine::agent::plh::PlhCodebook;
-use aether_engine::core::phase_language::{shard_of, D, N_ENT, N_VERB, SHARDS};
+use aether_engine::core::phase_language::{shard_of, D, SHARDS};
 use aether_engine::json::Json;
+
+/// Capacidade do laboratório ampliado (não é a do PLH: `N_ENT=64`).
+const LAB_ENT: usize = 640;
+const LAB_VERB: usize = 16;
 
 fn load_facts() -> Vec<(String, String, String)> {
     let text = std::fs::read_to_string("data/l2_wikidata.jsonl").expect("fatos");
@@ -38,7 +42,7 @@ fn fallback(id: usize) -> [f32; D] {
 
 fn main() {
     let facts = load_facts();
-    let codebook = PlhCodebook::load("data/aether_plh_codebook.json").expect("codebook");
+    let codebook = PlhCodebook::load("data/aether_plh_codebook_lab.json").expect("codebook");
     // Ids por primeira aparição, replicados aqui.
     use std::collections::HashMap;
     let (mut ent, mut verb): (HashMap<String, usize>, HashMap<String, usize>) = Default::default();
@@ -46,11 +50,11 @@ fn main() {
     for (s, r, o) in &facts {
         for label in [s, r, o] {
             if label == r {
-                if !verb.contains_key(r) && rev_v.len() < N_VERB {
+                if !verb.contains_key(r) && rev_v.len() < LAB_VERB {
                     verb.insert(r.clone(), rev_v.len());
                     rev_v.push(r.clone());
                 }
-            } else if !ent.contains_key(label) && rev_e.len() < N_ENT {
+            } else if !ent.contains_key(label) && rev_e.len() < LAB_ENT {
                 ent.insert(label.clone(), rev_e.len());
                 rev_e.push(label.clone());
             }

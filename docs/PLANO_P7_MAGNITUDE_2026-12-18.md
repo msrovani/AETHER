@@ -87,3 +87,21 @@ discordantes a favor e nenhum contra. Com 4 discordantes o menor p possível é
 laboratório com codebook e capacidade maiores (mais entidades) para um teste
 pareado conclusivo; só então o desenho A/B entra com gate de T0.
 
+### Ampliação (decisão aceita, 2026-12-18)
+
+Com `LAB_ENT=640` (452 entidades reais, 478 fatos indexados):
+
+| codebook | fase | magnitude | discordantes fase/mag | McNemar |
+|---|---:|---:|---:|---:|
+| fallback por id | 1/478 | 2/478 | 0/1 | p=1,000 |
+| **semântico** | **38/478** | 28/478 | **13/3** | **p=0,0213** |
+
+O sinal de +4 com n=65 **não se sustentou**: com mais dados a fase pura vence
+de forma significativa (p=0,0213, na direção oposta). Interpretação: sob carga,
+as magnitudes do bundle são dominadas por crosstalk e a ponderação por
+magnitude o amplifica; a fase unitária é robusta.
+
+**Veredito da P7: NO-GO** com número significativo. Não promover ao núcleo.
+O caminho que resta com evidência é o cleanup (não a magnitude), e ele já existe
+no S-Hop.
+
