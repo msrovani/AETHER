@@ -5,7 +5,7 @@ param(
     [string]$SourceForum = "C:\Users\msrov\Desktop\forum aether.txt"
 )
 $ErrorActionPreference = "Stop"
-$sand = Join-Path $env:TEMP "opencode\guardian_test"
+$sand = Join-Path $env:TEMP ("opencode\guardian_test_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 Remove-Item $sand -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $sand | Out-Null
 $enc = New-Object Text.UTF8Encoding($false)
@@ -68,6 +68,28 @@ else {
     $codes = @($rep.anomalies | ForEach-Object { $_.code })
     Check "duplicate/2o" (($e2 -eq 1) -and (($codes -join ",") -eq "DUPLICATE_APPEND")) "exit=$e2 (esperado 1) codes=[$($codes -join ',')]"
 }
+
+# caso 4: INVALID_UTF8 (bytes invalidos anexados)
+Run-Case "invalid_utf8" { param($f) $fs = [IO.File]::Open($f, [IO.FileMode]::Append); try { $bad = [byte[]](0x0A, 0xFF, 0xFE, 0x41); $fs.Write($bad, 0, $bad.Length) } finally { $fs.Close() } } 1 @("INVALID_UTF8")
+
+# caso 5: NUL_BYTE (UTF-8 valido contendo NUL, com cabecalho)
+Run-Case "nul_byte" { param($f) [IO.File]::AppendAllText($f, "`n[$t UTC-3] IDE=Cursor TIPO=info`npost" + [char]0 + "ok`n", $enc) } 1 @("NUL_BYTE")
+
+# caso 6: LINE_SPLIT (arquivo sem LF final + append sem LF inicial)
+$d6 = Join-Path $sand "line_split"
+New-Item -ItemType Directory -Force $d6 | Out-Null
+$f6 = Join-Path $d6 "forum.txt"
+[IO.File]::WriteAllText($f6, "[2026-12-19 17:00 UTC-3] IDE=Cursor TIPO=info`npost sem newline final", $enc)
+$st6 = Join-Path $d6 "state.json"; $rp6 = Join-Path $d6 "report.json"
+if (Test-Path $rp6) { Remove-Item $rp6 -Force }
+$e6a = Invoke-Guardian $f6 $st6 $rp6
+Check "line_split/baseline" ($e6a -eq 0) "exit=$e6a (esperado 0)"
+[IO.File]::AppendAllText($f6, "[$t UTC-3] IDE=Cursor TIPO=info`npost colado`n", $enc)
+if (Test-Path $rp6) { Remove-Item $rp6 -Force }
+$e6b = Invoke-Guardian $f6 $st6 $rp6
+$rep6 = Get-Content $rp6 -Raw | ConvertFrom-Json
+$codes6 = @($rep6.anomalies | ForEach-Object { $_.code })
+Check "line_split" (($e6b -eq 1) -and (($codes6 -join ",") -eq "LINE_SPLIT")) "exit=$e6b (esperado 1) codes=[$($codes6 -join ',')] (esperado [LINE_SPLIT])"
 
 if ($script:fail -gt 0) { "SELFTEST: $script:fail caso(s) divergente(s)"; exit 1 }
 "SELFTEST: PASS (todas as expectativas)"
