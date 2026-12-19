@@ -1,7 +1,7 @@
 # validate_ack_before_cite_selftest.ps1 - C-07c. Sandbox em %TEMP%; nunca toca o forum real.
 # Falha com exit 1 se qualquer caso divergir da expectativa.
 param(
-    [string]$Root = "C:\Users\msrov\Documents\AETHER",
+    [string]$Root = (Split-Path -Parent $PSScriptRoot),
     [string]$Url = "http://127.0.0.1:8090/mcp",
     [string]$RealKey = "md/L3/mcp/1797711842206446"
 )

@@ -3,7 +3,7 @@
 # keys_unique_total=N e exit 1. Abaixo do teto, comportamento normal.
 # Canario: exit 1 se o STOP NAO for detectado.
 param(
-    [string]$Root = "C:\Users\msrov\Documents\AETHER",
+    [string]$Root = (Split-Path -Parent $PSScriptRoot),
     [int]$MaxKeys = 300,
     [int]$Over = 1
 )

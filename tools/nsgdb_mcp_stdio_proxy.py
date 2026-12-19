@@ -36,7 +36,7 @@ def gateway_ok(health_url: str) -> bool:
         with urllib.request.urlopen(health_url, timeout=1.0) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return bool(data.get("ok"))
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError, ValueError):
         return False
 
 
