@@ -61,11 +61,15 @@ def find_mcp_server() -> Path:
     )
 
 
+_LOG_LOCK = threading.Lock()
+
+
 def log_line(msg: str) -> None:
-    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-    with LOG_PATH.open("a", encoding="utf-8") as fh:
-        fh.write(f"[{stamp}] {msg}\n")
+    with _LOG_LOCK:
+        LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with LOG_PATH.open("a", encoding="utf-8") as fh:
+            fh.write(f"[{stamp}] {msg}\n")
 
 
 class StdioBackend:
@@ -192,7 +196,11 @@ class McpHandler(BaseHTTPRequestHandler):
         if self.path.split("?", 1)[0] != MCP_PATH:
             self._send(404, b"not found", "text/plain")
             return
-        length = int(self.headers.get("Content-Length") or "0")
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            self._send(400, b"invalid content-length", "text/plain")
+            return
         if length <= 0 or length > MAX_BODY:
             self._send(400, b"invalid content-length", "text/plain")
             return
@@ -201,6 +209,11 @@ class McpHandler(BaseHTTPRequestHandler):
             msg = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
+            body = json.dumps(err).encode("utf-8")
+            self._send(200, body, "application/json")
+            return
+        if not isinstance(msg, dict):
+            err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
             body = json.dumps(err).encode("utf-8")
             self._send(200, body, "application/json")
             return

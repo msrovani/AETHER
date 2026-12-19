@@ -3,19 +3,25 @@
 # EXISTIR no DB de referencia. Read-only: nao escreve no .txt, nao grava memoria,
 # nao roda cargo. Usa a CLI como cliente do gateway (--url).
 param(
-  [string]$Forum = "C:\Users\msrov\Desktop\forum aether.txt",
+  [Alias("ForumPath")]
+  [string]$Forum = $env:AETHER_FORUM_PATH,
   [string]$Url = "http://127.0.0.1:8090/mcp",
   [string]$Cli = "target\debug\aether-sgdb.exe",
   [string]$Out = "target/ack_before_cite_report.json",
   [int]$MaxKeys = 300
 )
 $ErrorActionPreference = "Stop"
+if ([string]::IsNullOrWhiteSpace($Forum)) {
+  throw "forum nao informado: passe -Forum / -ForumPath ou defina AETHER_FORUM_PATH"
+}
 if (-not (Test-Path $Forum)) { throw "forum ausente: $Forum" }
 if (-not (Test-Path $Cli)) { throw "CLI ausente: $Cli" }
 
 # 1) keys citadas (dedupe, ordem de primeira aparicao)
 $raw = Select-String -Path $Forum -Pattern 'md/L3/mcp/\d+' -AllMatches |
   ForEach-Object { $_.Matches.Value } | Sort-Object -Unique
+$uniqueTotal = @($raw).Count
+$truncated = $uniqueTotal -gt $MaxKeys
 $keys = @($raw | Select-Object -First $MaxKeys)
 
 # 2) existencia por explain (oraculo individual; changes_since NAO serve)
@@ -36,6 +42,9 @@ $report = [ordered]@{
   forum = $Forum
   forum_mtime = (Get-Item $Forum).LastWriteTime.ToString("o")
   url = $Url
+  keys_unique_total = $uniqueTotal
+  keys_truncated = $truncated
+  max_keys = $MaxKeys
   keys_cited = $keys.Count
   keys_exist = $exists.Count
   keys_missing = $missing.Count
@@ -46,6 +55,8 @@ if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir |
 $report | ConvertTo-Json -Depth 4 | Set-Content -Path $Out -Encoding UTF8
 $report | ConvertTo-Json -Depth 4
 
-# C-07c: propaga o veredito no exit code (0 = todas as keys existem; 1 = ha keys ausentes).
+# C-07c/C-07f: propaga o veredito no exit code.
+# 0 = amostra completa e todas as keys existem; 1 = keys ausentes OU amostra truncada (STOP).
+if ($truncated) { exit 1 }
 if ($missing.Count -gt 0) { exit 1 }
 exit 0

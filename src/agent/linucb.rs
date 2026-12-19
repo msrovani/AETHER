@@ -24,6 +24,7 @@ pub fn linucb_enabled_with(policy: Option<&PolicyMemory>) -> bool {
     }
     policy
         .and_then(|p| p.get(LINUCB_POLICY_KEY))
+        .filter(|e| e.authority > 0)
         .map(|e| parse_opt_in(&e.value))
         .unwrap_or(false)
 }
@@ -291,4 +292,42 @@ fn invert(a: &[f64]) -> Vec<f64> {
         }
     }
     inv
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::json::Json;
+
+    #[test]
+    fn linucb_rejeita_politica_com_authority_zero() {
+        let _lock = crate::test_env::env_test_lock();
+        let prev = std::env::var("AETHER_LINUCB").ok();
+        std::env::remove_var("AETHER_LINUCB");
+
+        let raw = r#"{"schema":"aether.policy_memory/1","entries":[
+            {"key":"agent.linucb","value":"1","authority":0}
+        ]}"#;
+        let doc = Json::parse(raw).expect("json valido");
+        let mem_zero = PolicyMemory::from_json(&doc);
+        let enabled_zero = linucb_enabled_with(Some(&mem_zero));
+
+        let mut mem_ok = PolicyMemory::new();
+        mem_ok.propose(LINUCB_POLICY_KEY, "1");
+        let enabled_ok = linucb_enabled_with(Some(&mem_ok));
+
+        match prev {
+            Some(v) => std::env::set_var("AETHER_LINUCB", v),
+            None => std::env::remove_var("AETHER_LINUCB"),
+        }
+
+        assert!(
+            !enabled_zero,
+            "authority=0 com value=\"1\" nao pode ativar linucb"
+        );
+        assert!(
+            enabled_ok,
+            "authority=120 com value=\"1\" deve ativar linucb"
+        );
+    }
 }

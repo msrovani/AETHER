@@ -110,17 +110,26 @@ impl PolicyMemory {
 
     /// Resolve um valor numérico com precedência `env > política > default`.
     ///
-    /// Kill switches **não** passam por aqui: continuam exclusivamente em env.
+    /// Entradas com `authority == 0` são ignoradas. Kill switches **não** passam
+    /// por aqui: continuam exclusivamente em env.
     pub fn effective_u64(&self, key: &str, env_value: Option<u64>, default: u64) -> u64 {
         env_value
-            .or_else(|| self.get(key).and_then(|e| e.value.trim().parse().ok()))
+            .or_else(|| {
+                self.get(key)
+                    .filter(|e| e.authority > 0)
+                    .and_then(|e| e.value.trim().parse().ok())
+            })
             .unwrap_or(default)
     }
 
     /// Versão `f64` de [`Self::effective_u64`].
     pub fn effective_f64(&self, key: &str, env_value: Option<f64>, default: f64) -> f64 {
         env_value
-            .or_else(|| self.get(key).and_then(|e| e.value.trim().parse().ok()))
+            .or_else(|| {
+                self.get(key)
+                    .filter(|e| e.authority > 0)
+                    .and_then(|e| e.value.trim().parse().ok())
+            })
             .unwrap_or(default)
     }
 
@@ -254,6 +263,21 @@ mod tests {
         assert_eq!(mem.effective_u64("probe_budget", None, 8), 16);
         assert_eq!(mem.effective_u64("ausente", None, 8), 8);
         assert_eq!(mem.effective_f64("probe_budget", None, 0.5), 16.0);
+    }
+
+    #[test]
+    fn effective_rejeita_entrada_com_authority_zero() {
+        let raw = r#"{"schema":"aether.policy_memory/1","entries":[
+            {"key":"abd.probe_budget","value":"64","authority":0},
+            {"key":"sleep.tau","value":"0.95","authority":0},
+            {"key":"abd.probe_budget_ok","value":"32","authority":120}
+        ]}"#;
+        let doc = crate::json::Json::parse(raw).expect("json valido");
+        let mem = PolicyMemory::from_json(&doc);
+        assert_eq!(mem.effective_u64("abd.probe_budget", None, 8), 8);
+        assert_eq!(mem.effective_u64("abd.probe_budget", Some(4), 8), 4);
+        assert_eq!(mem.effective_f64("sleep.tau", None, 0.25), 0.25);
+        assert_eq!(mem.effective_u64("abd.probe_budget_ok", None, 8), 32);
     }
 
     #[test]

@@ -4095,10 +4095,9 @@ fn evidence_for(
         .map(|s| normalize_sgdb_spec(&s));
 
     let policy = lock_state(state).policy.clone();
-    let agent_cfg = policy.map(|p| {
-        let mut cfg = AgentConfig::default();
-        cfg.policy = Some(p);
-        cfg
+    let agent_cfg = policy.map(|p| AgentConfig {
+        policy: Some(p),
+        ..AgentConfig::default()
     });
 
     let opts = TrioOpts {
@@ -4621,7 +4620,6 @@ mod tests {
 
     #[test]
     fn pipeline_e_agent_leem_policy_do_arquivo() {
-        static POLICY_ENV_LOCK: Mutex<()> = Mutex::new(());
         struct PolicyEnvGuard {
             _lock: std::sync::MutexGuard<'static, ()>,
             previous: Option<String>,
@@ -4638,7 +4636,7 @@ mod tests {
         }
 
         // W-18: JSON presente em AETHER_POLICY_PATH tem de chegar em AgentConfig.policy.
-        let lock = POLICY_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let lock = crate::test_env::env_test_lock();
         let path =
             std::env::temp_dir().join(format!("aether_w18_policy_{}.json", std::process::id()));
         let guard = PolicyEnvGuard {

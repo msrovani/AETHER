@@ -117,6 +117,7 @@ pub fn hitl_medium_required_with(policy: Option<&PolicyMemory>) -> bool {
     }
     policy
         .and_then(|p| p.get(HITL_MEDIUM_POLICY_KEY))
+        .filter(|e| e.authority > 0)
         .map(|e| parse_flag(&e.value))
         .unwrap_or(false)
 }
@@ -309,4 +310,41 @@ pub fn matrix_json() -> Json {
 /// Grava artefato da matriz (gate D-G style).
 pub fn write_matrix_artifact(path: impl AsRef<std::path::Path>) -> std::io::Result<()> {
     super::tools::fs::write_atomic(path.as_ref(), matrix_json().to_text().as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hitl_medium_rejeita_politica_com_authority_zero() {
+        let _lock = crate::test_env::env_test_lock();
+        let prev = std::env::var("AETHER_HITL_MEDIUM").ok();
+        std::env::remove_var("AETHER_HITL_MEDIUM");
+
+        let raw = r#"{"schema":"aether.policy_memory/1","entries":[
+            {"key":"risk.hitl_medium","value":"1","authority":0}
+        ]}"#;
+        let doc = Json::parse(raw).expect("json valido");
+        let mem_zero = PolicyMemory::from_json(&doc);
+        let enabled_zero = hitl_medium_required_with(Some(&mem_zero));
+
+        let mut mem_ok = PolicyMemory::new();
+        mem_ok.propose(HITL_MEDIUM_POLICY_KEY, "1");
+        let enabled_ok = hitl_medium_required_with(Some(&mem_ok));
+
+        match prev {
+            Some(v) => std::env::set_var("AETHER_HITL_MEDIUM", v),
+            None => std::env::remove_var("AETHER_HITL_MEDIUM"),
+        }
+
+        assert!(
+            !enabled_zero,
+            "authority=0 com value=\"1\" nao pode ativar hitl_medium"
+        );
+        assert!(
+            enabled_ok,
+            "authority=120 com value=\"1\" deve ativar hitl_medium"
+        );
+    }
 }

@@ -16,19 +16,24 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 AETHER_ROOT = Path(__file__).resolve().parent.parent
 GATEWAY_PY = Path(__file__).resolve().parent / "nsgdb_http_gateway.py"
 DEFAULT_URL = "http://127.0.0.1:8090/mcp"
-HEALTH_URL = "http://127.0.0.1:8090/health"
 START_WAIT_S = 12.0
 
 
-def gateway_ok() -> bool:
+def health_url_for(mcp_url: str) -> str:
+    u = urllib.parse.urlsplit(mcp_url)
+    return f"{u.scheme}://{u.netloc}/health"
+
+
+def gateway_ok(health_url: str) -> bool:
     try:
-        with urllib.request.urlopen(HEALTH_URL, timeout=1.0) as resp:
+        with urllib.request.urlopen(health_url, timeout=1.0) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return bool(data.get("ok"))
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
@@ -41,27 +46,28 @@ def start_gateway() -> None:
         creation = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS  # type: ignore[attr-defined]
     log = AETHER_ROOT / "target" / "nsgdb_http_gateway.stdout.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    out = log.open("a", encoding="utf-8")
-    subprocess.Popen(
-        [sys.executable, "-u", str(GATEWAY_PY)],
-        cwd=str(AETHER_ROOT),
-        stdout=out,
-        stderr=subprocess.STDOUT,
-        creationflags=creation,
-        close_fds=False,
-    )
+    with log.open("a", encoding="utf-8") as out:
+        subprocess.Popen(
+            [sys.executable, "-u", str(GATEWAY_PY)],
+            cwd=str(AETHER_ROOT),
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            creationflags=creation,
+            close_fds=False,
+        )
 
 
-def ensure_gateway() -> None:
-    if gateway_ok():
+def ensure_gateway(health_url: str) -> None:
+    if gateway_ok(health_url):
         return
     start_gateway()
     deadline = time.time() + START_WAIT_S
     while time.time() < deadline:
-        if gateway_ok():
+        if gateway_ok(health_url):
             return
         time.sleep(0.2)
-    raise RuntimeError("gateway nsgdb HTTP :8090 não subiu")
+    raise RuntimeError(f"gateway nsgdb HTTP ({health_url}) não subiu")
 
 
 def post_mcp(url: str, payload: dict) -> dict | None:
@@ -101,8 +107,9 @@ def main() -> int:
         except (AttributeError, ValueError):
             pass
     url = os.environ.get("NSGDB_MCP_URL", DEFAULT_URL)
+    health_url = health_url_for(url)
     try:
-        ensure_gateway()
+        ensure_gateway(health_url)
     except Exception as exc:  # noqa: BLE001
         sys.stderr.write(f"[nsgdb-stdio-proxy] {exc}\n")
         return 1
@@ -114,6 +121,11 @@ def main() -> int:
             msg = json.loads(line)
         except json.JSONDecodeError:
             err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
+            sys.stdout.write(json.dumps(err) + "\n")
+            sys.stdout.flush()
+            continue
+        if not isinstance(msg, dict):
+            err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
             sys.stdout.write(json.dumps(err) + "\n")
             sys.stdout.flush()
             continue
