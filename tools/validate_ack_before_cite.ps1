@@ -4,7 +4,7 @@
 # nao roda cargo. Usa a CLI como cliente do gateway (--url).
 param(
   [Alias("ForumPath")]
-  [string]$Forum = $env:AETHER_FORUM_PATH,
+  [string]$Forum = $(if ($env:AETHER_FORUM_PATH) { $env:AETHER_FORUM_PATH } else { "C:\Users\msrov\Desktop\forum aether.txt" }),
   [string]$Url = "http://127.0.0.1:8090/mcp",
   [string]$Cli = "target\debug\aether-sgdb.exe",
   [string]$Out = "target/ack_before_cite_report.json",

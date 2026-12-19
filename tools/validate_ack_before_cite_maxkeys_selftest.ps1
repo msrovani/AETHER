@@ -1,7 +1,7 @@
-# validate_ack_before_cite_maxkeys_selftest.ps1 - C-07e (2026-12-19)
-# Prova o CORTE SILENCIOSO do I-8 quando keys unicas > MaxKeys (Sort-Object -Unique + Select -First).
-# Sandbox em %TEMP% com forum SINTETICO e CLI falso (isola o corte do oraculo explain).
-# Canario: exit 1 se o corte silencioso NAO for detectado (ex.: se o I-8 for corrigido, atualize este teste).
+# validate_ack_before_cite_maxkeys_selftest.ps1 - C-07f (2026-12-19)
+# Prova o STOP do I-8 quando keys unicas > MaxKeys (C-07f): keys_truncated=true,
+# keys_unique_total=N e exit 1. Abaixo do teto, comportamento normal.
+# Canario: exit 1 se o STOP NAO for detectado.
 param(
     [string]$Root = "C:\Users\msrov\Documents\AETHER",
     [int]$MaxKeys = 300,
@@ -18,7 +18,7 @@ function Check([string]$n, [bool]$ok, [string]$d) {
     if ($ok) { "PASS $n $d" } else { $script:fail++; "FAIL $n $d" }
 }
 
-# CLI falso: responde como "key existe" sem tocar o gateway (o corte e o que se prova).
+# CLI falso: responde como "key existe" sem tocar o gateway (o STOP e o que se prova).
 $fakeCli = Join-Path $sand "fake-cli.cmd"
 [IO.File]::WriteAllText($fakeCli, "@echo off`r`necho ok`r`nexit /b 0`r`n", $enc)
 
@@ -33,21 +33,21 @@ function Run-Case([string]$name, [int]$nKeys) {
     powershell -NoProfile -ExecutionPolicy Bypass -File $tool -Forum $forum -Url "http://127.0.0.1:1/mcp" -Cli $fakeCli -Out $out -MaxKeys $MaxKeys | Out-Null
     $e = $LASTEXITCODE
     $j = Get-Content $out -Raw | ConvertFrom-Json
-    $dropped = $nKeys - [int]$j.keys_cited
-    $silent = ($dropped -gt 0) -and (-not ($j.PSObject.Properties.Name -contains "keys_truncated"))
-    return [pscustomobject]@{ exit = $e; cited = [int]$j.keys_cited; unique = $nKeys; dropped = $dropped; silent = $silent }
+    $truncated = [bool]$j.keys_truncated
+    $uniqueTotal = [int]$j.keys_unique_total
+    return [pscustomobject]@{ exit = $e; cited = [int]$j.keys_cited; unique = $nKeys; unique_total = $uniqueTotal; truncated = $truncated }
 }
 
-# caso A: 301 keys, MaxKeys 300 -> corte silencioso ESPERADO
+# caso A: 301 keys, MaxKeys 300 -> STOP ESPERADO
 $a = Run-Case "over" ($MaxKeys + $Over)
-Check "over/deteccao" (($a.cited -eq $MaxKeys) -and ($a.dropped -eq $Over) -and $a.silent) `
-    "unique=$($a.unique) cited=$($a.cited) dropped=$($a.dropped) silent=$($a.silent) (esperado cited=$MaxKeys dropped=$Over silent=True)"
+Check "over/stop" (($a.exit -eq 1) -and $a.truncated -and ($a.unique_total -eq ($MaxKeys + $Over)) -and ($a.cited -eq $MaxKeys)) `
+    "exit=$($a.exit) truncated=$($a.truncated) unique_total=$($a.unique_total) cited=$($a.cited) (esperado exit=1 truncated=True unique_total=$($MaxKeys + $Over) cited=$MaxKeys)"
 
-# caso B (controle): 299 keys, MaxKeys 300 -> SEM corte
+# caso B (controle): 299 keys, MaxKeys 300 -> sem STOP e sem ausentes
 $b = Run-Case "under" ($MaxKeys - 1)
-Check "under/controle" (($b.cited -eq ($MaxKeys - 1)) -and ($b.dropped -eq 0) -and (-not $b.silent)) `
-    "unique=$($b.unique) cited=$($b.cited) dropped=$($b.dropped) silent=$($b.silent) (esperado cited=$($MaxKeys - 1) dropped=0 silent=False)"
+Check "under/controle" (($b.exit -eq 0) -and (-not $b.truncated) -and ($b.unique_total -eq ($MaxKeys - 1)) -and ($b.cited -eq ($MaxKeys - 1))) `
+    "exit=$($b.exit) truncated=$($b.truncated) unique_total=$($b.unique_total) cited=$($b.cited) (esperado exit=0 truncated=False unique_total=$($MaxKeys - 1) cited=$($MaxKeys - 1))"
 
-if ($script:fail -gt 0) { "SELFTEST: $($script:fail) caso(s) divergente(s) - corte silencioso NAO detectado como esperado"; exit 1 }
-"SELFTEST: PASS (corte silencioso reproduzido e controle ok)"
+if ($script:fail -gt 0) { "SELFTEST: $($script:fail) caso(s) divergente(s) - STOP nao detectado como esperado"; exit 1 }
+"SELFTEST: PASS (STOP acima de MaxKeys e controle ok)"
 exit 0
