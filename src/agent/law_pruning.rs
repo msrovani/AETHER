@@ -273,7 +273,18 @@ pub fn invariant_verified_on(
     n: usize,
     node_cap: usize,
 ) -> bool {
+    invariant_verified_on_counted(inv, clauses, n, node_cap).0
+}
+
+/// Como [`invariant_verified_on`], devolvendo também os nós de DPLL gastos.
+pub fn invariant_verified_on_counted(
+    inv: &LinearInvariant,
+    clauses: &[Clause3],
+    n: usize,
+    node_cap: usize,
+) -> (bool, usize) {
     let k = inv.terms.len();
+    let mut nodes = 0usize;
     for bits in 0..(1u32 << k) {
         let mut val = 0i64;
         for (j, &(_, c)) in inv.terms.iter().enumerate() {
@@ -289,12 +300,13 @@ pub fn invariant_verified_on(
             let s = if bits >> j & 1 == 1 { 1 } else { -1 };
             probe.push(unit(v, s));
         }
-        let (r, _, _) = Dpll::new(&probe, n, node_cap).solve();
+        let (r, _, used) = Dpll::new(&probe, n, node_cap).solve();
+        nodes += used;
         if r != Search::Unsat {
-            return false;
+            return (false, nodes);
         }
     }
-    true
+    (true, nodes)
 }
 
 /// Ganho de poda por invariantes lineares.
@@ -359,6 +371,171 @@ pub fn measure_invariants(
         {
             rep.unsound += 1;
         }
+    }
+    rep
+}
+
+/// Braço de uma medição de invariantes lineares.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct InvariantArm {
+    /// Nós de busca por instância held-out.
+    pub search: Vec<usize>,
+    /// Nós gastos verificando os invariantes, por instância.
+    pub verify: Vec<usize>,
+    /// Invariantes testados.
+    pub checks: usize,
+    /// Invariantes confirmados.
+    pub verified: usize,
+    /// Instâncias resolvidas (SAT).
+    pub solved: usize,
+    /// Respostas inconsistentes (tem de ser 0).
+    pub unsound: usize,
+}
+
+impl InvariantArm {
+    /// Soma dos nós de busca.
+    pub fn search_total(&self) -> usize {
+        self.search.iter().sum()
+    }
+
+    /// Soma dos nós de verificação.
+    pub fn verify_total(&self) -> usize {
+        self.verify.iter().sum()
+    }
+
+    /// Busca + verificação.
+    pub fn total(&self) -> usize {
+        self.search_total() + self.verify_total()
+    }
+}
+
+/// Quatro braços sobre a mesma família held-out: plano, biblioteca durável,
+/// yoked (mesmo tamanho, variáveis permutadas) e fresh (descoberta na hora).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct InvariantArms {
+    /// DPLL direto.
+    pub plain: InvariantArm,
+    /// Invariantes aprendidos no treino.
+    pub library: InvariantArm,
+    /// Mesmo número de invariantes, variáveis permutadas.
+    pub yoked: InvariantArm,
+    /// Invariantes descobertos no testemunho da própria instância.
+    pub fresh: InvariantArm,
+    /// Invariantes descobertos no treino.
+    pub library_size: usize,
+}
+
+impl InvariantArms {
+    /// `(plano, biblioteca, yoked, fresh)` de nós de busca.
+    pub fn search_totals(&self) -> (usize, usize, usize, usize) {
+        (
+            self.plain.search_total(),
+            self.library.search_total(),
+            self.yoked.search_total(),
+            self.fresh.search_total(),
+        )
+    }
+
+    /// `(plano, biblioteca, yoked, fresh)` de busca + verificação.
+    pub fn totals(&self) -> (usize, usize, usize, usize) {
+        (
+            self.plain.total(),
+            self.library.total(),
+            self.yoked.total(),
+            self.fresh.total(),
+        )
+    }
+
+    /// A biblioteca é estritamente melhor que plano, yoked e fresh na busca.
+    pub fn go(&self) -> bool {
+        let (p, l, y, f) = self.search_totals();
+        l < p && l < y && l < f
+    }
+
+    /// A biblioteca é estritamente mais barata (busca + verificação) que
+    /// yoked e fresh.
+    pub fn total_go(&self) -> bool {
+        let (_, l, y, f) = self.totals();
+        l < y && l < f
+    }
+}
+
+fn measure_invariant_arm(
+    arm: &mut InvariantArm,
+    invs: &[LinearInvariant],
+    q: &[Clause3],
+    n: usize,
+    node_cap: usize,
+    plain: Search,
+) {
+    let mut verified = Vec::new();
+    let mut verify_nodes = 0usize;
+    for inv in invs {
+        let (ok, nodes) = invariant_verified_on_counted(inv, q, n, node_cap);
+        verify_nodes += nodes;
+        arm.checks += 1;
+        if ok {
+            verified.push(inv.clone());
+            arm.verified += 1;
+        }
+    }
+    let (r1, w1, n1) = Dpll::new(q, n, node_cap).with_invariants(&verified).solve();
+    arm.search.push(n1);
+    arm.verify.push(verify_nodes);
+    arm.solved += usize::from(r1 == Search::Sat);
+    if r1 == Search::Sat && !satisfies(q, &w1) {
+        arm.unsound += 1;
+    }
+    if (plain == Search::Sat && r1 == Search::Unsat)
+        || (plain == Search::Unsat && r1 == Search::Sat)
+    {
+        arm.unsound += 1;
+    }
+}
+
+/// Mede quatro braços de invariantes: biblioteca durável, yoked, fresh e plano.
+pub fn measure_invariant_arms(
+    instances: &[Vec<Clause3>],
+    n: usize,
+    train: usize,
+    node_cap: usize,
+    max_terms: usize,
+) -> InvariantArms {
+    assert!(train < instances.len(), "precisa de treino e held-out");
+    let mut witnesses = Vec::new();
+    for q in &instances[..train] {
+        let (r, w, _) = Dpll::new(q, n, node_cap).solve();
+        if r == Search::Sat {
+            witnesses.push(w);
+        }
+    }
+    let learned = discover_invariants(&witnesses, max_terms);
+    let perm: Vec<usize> = (0..n).map(|v| (v * 7 + 3) % n).collect();
+    let yoked: Vec<LinearInvariant> = learned
+        .iter()
+        .map(|inv| LinearInvariant {
+            terms: inv.terms.iter().map(|&(v, c)| (perm[v], c)).collect(),
+            rhs: inv.rhs,
+        })
+        .collect();
+    let mut rep = InvariantArms {
+        library_size: learned.len(),
+        ..Default::default()
+    };
+    for q in &instances[train..] {
+        let (r0, w0, n0) = Dpll::new(q, n, node_cap).solve();
+        rep.plain.search.push(n0);
+        rep.plain.solved += usize::from(r0 == Search::Sat);
+
+        measure_invariant_arm(&mut rep.library, &learned, q, n, node_cap, r0);
+        measure_invariant_arm(&mut rep.yoked, &yoked, q, n, node_cap, r0);
+
+        let fresh = if r0 == Search::Sat {
+            discover_invariants(std::slice::from_ref(&w0), max_terms)
+        } else {
+            Vec::new()
+        };
+        measure_invariant_arm(&mut rep.fresh, &fresh, q, n, node_cap, r0);
     }
     rep
 }
@@ -1020,6 +1197,56 @@ mod tests {
             .collect()
     }
 
+    /// Grupos "exatamente um de três" (codificação explícita) + ruído.
+    fn exactly_one_family(groups: usize, extra: usize, count: usize) -> Vec<Vec<Clause3>> {
+        let n = groups * 3;
+        let mut x = 0x1234_5678_9ABCu64;
+        let mut next = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        let mut out = Vec::with_capacity(count);
+        for _ in 0..count {
+            let mut q = Vec::new();
+            let mut star = vec![-1i8; n];
+            for g in 0..groups {
+                let (a, b, c) = (3 * g, 3 * g + 1, 3 * g + 2);
+                let pick = (next() as usize) % 3;
+                star[a + pick] = 1;
+                q.push(Clause3::new3(a, 1, b, 1, c, 1));
+                q.push(Clause3::new2(a, -1, b, -1));
+                q.push(Clause3::new2(a, -1, c, -1));
+                q.push(Clause3::new2(b, -1, c, -1));
+            }
+            let target = q.len() + extra;
+            while q.len() < target {
+                let a = (next() as usize) % n;
+                let mut b = (next() as usize) % n;
+                let mut c = (next() as usize) % n;
+                if a == b {
+                    b = (b + 1) % n;
+                }
+                if c == a || c == b {
+                    c = (c + 1) % n;
+                    if c == a || c == b {
+                        c = (c + 1) % n;
+                    }
+                }
+                let sa = if next() & 1 == 1 { 1 } else { -1 };
+                let sb = if next() & 1 == 1 { 1 } else { -1 };
+                let sc = if next() & 1 == 1 { 1 } else { -1 };
+                let clause = Clause3::new3(a, sa, b, sb, c, sc);
+                if clause.satisfied(&star) {
+                    q.push(clause);
+                }
+            }
+            out.push(q);
+        }
+        out
+    }
+
     #[test]
     fn curva_tem_series_do_mesmo_tamanho() {
         let fam = planted_family(12, 60, 6, 0xC0DE);
@@ -1103,5 +1330,24 @@ mod tests {
             ..Default::default()
         };
         assert!(arm.go(), "lei estritamente melhor que os dois controles");
+    }
+
+    #[test]
+    fn invariantes_tem_controles_e_zero_unsound() {
+        let groups = 4;
+        let n = groups * 3;
+        let fam = exactly_one_family(groups, 8, 10);
+        let rep = measure_invariant_arms(&fam, n, 5, LAW_NODE_CAP, 3);
+        assert!(
+            rep.library_size >= groups,
+            "não descobriu os grupos: {}",
+            rep.library_size
+        );
+        assert_eq!(rep.library.unsound, 0);
+        assert_eq!(rep.yoked.unsound, 0);
+        assert_eq!(rep.fresh.unsound, 0);
+        assert_eq!(rep.library.search.len(), 5);
+        assert_eq!(rep.fresh.search.len(), 5);
+        assert_eq!(rep, measure_invariant_arms(&fam, n, 5, LAW_NODE_CAP, 3));
     }
 }

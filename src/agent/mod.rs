@@ -194,12 +194,13 @@ pub use language::{
 };
 pub use law_distill::{distill, fit_law, DistillDecision, DistilledLaw, ExistingLaw};
 pub use law_pruning::{
-    discover_invariants, discover_permutation, invariant_verified_on, measure_curriculum,
-    measure_curriculum_arms, measure_curriculum_yoked, measure_family, measure_invariants,
+    discover_invariants, discover_permutation, invariant_verified_on,
+    invariant_verified_on_counted, measure_curriculum, measure_curriculum_arms,
+    measure_curriculum_yoked, measure_family, measure_invariant_arms, measure_invariants,
     measure_transfer, measure_transfer_with_support, search_nodes, variable_signatures,
-    CurriculumArms, CurriculumCurve, CurriculumReport, InvariantReport, LawLibrary, LawStat,
-    ObserveCost, PruneReport, TransferReport, VerifyCost, LAW_NODE_CAP, LAW_SUPPORT_MIN,
-    LAW_SUPPORT_MIN_CONSERVATIVE,
+    CurriculumArms, CurriculumCurve, CurriculumReport, InvariantArm, InvariantArms,
+    InvariantReport, LawLibrary, LawStat, ObserveCost, PruneReport, TransferReport, VerifyCost,
+    LAW_NODE_CAP, LAW_SUPPORT_MIN, LAW_SUPPORT_MIN_CONSERVATIVE,
 };
 pub use learner::{EpisodeRecord, Learner};
 pub use linucb::{goal_features, linucb_enabled, ContextualTools, LinUcb, LINUCB_DIM};

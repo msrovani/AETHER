@@ -17,6 +17,13 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   break-even do treino 16,6 instâncias; 0 falso-act/unsound. Coloração 3 cores
   (12 nós) NO-GO, pareado total lei×yoked 5/0/7. Detalhe em
   `docs/LLM_EDGE_ABLATION.md` §5.1.1.
+- **Invariantes lineares com controles (`measure_invariant_arms` +
+  `examples/invariant_arms_probe.rs`):** biblioteca durável, yoked, fresh e
+  plano na família exatamente-um (8 grupos, n=24, held-out 6). A busca empata em
+  `10,0` nos quatro braços, mas a biblioteca confirma 48 aplicações contra 0 do
+  yoked; o CNF já propaga a cardinalidade. Custo de verificação 33.588 (lei) vs
+  11.615 (yoked) vs 260.527 (fresh, 13.800 checagens). `0 unsound`,
+  determinístico → NO-GO de busca, documentado em §5.1.2.
 
 ### Corrigido
 

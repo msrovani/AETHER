@@ -140,6 +140,28 @@ custo (a biblioteca funciona como cache de leis já descobertas), não de um pri
 de busca melhor, e a margem é estreita depois de amortizar o treino. Não promove
 autoridade.
 
+### 5.1.2 Invariantes lineares: NO-GO de busca (2026-12-19)
+
+`examples/invariant_arms_probe.rs` compara quatro braços na família "exatamente
+um de três" (8 grupos, n=24, treino 6, held-out 6, `max_terms=3`):
+
+| Braço | Mediana (busca) | Verificação | Total | Checagens | Confirmados |
+|---|---:|---:|---:|---:|---:|
+| plano | 10,0 | 0 | 58 | 0 | 0 |
+| +lei | 10,0 | 33.588 | 33.646 | 762 | 48 |
+| yoked | 10,0 | 11.615 | 11.673 | 762 | 0 |
+| fresh | 10,0 | 260.527 | 260.585 | 13.800 | 48 |
+
+A biblioteca descobre 127 invariantes no treino e confirma 48 aplicações; o
+yoked não confirma nenhuma, então os invariantes são relevantes. Mesmo assim **a
+busca não muda**: o CNF do "exatamente um" já codifica a cardinalidade (ao menos
+um + pares negativos) e o invariante não acrescenta propagação. O custo é todo em
+verificação; o fresh explode em descoberta. `0 unsound`, 6/6 resolvidas, duas
+execuções bit-a-bit (`sha256 181FF17B…`).
+
+Leitura: invariantes lineares são certificado/compressão, não acelerador de busca
+nesta classe; a biblioteca durável segue como cache.
+
 ## 5.2 Reexecução 2026-12-18 (reduzida: 200 × 1 seed, Qwen em CPU)
 
 A corrida completa (200 × 5 seeds) não cabe nesta máquina (torch CPU; estourou 1 h).
