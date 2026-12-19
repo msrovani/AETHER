@@ -162,6 +162,29 @@ execuções bit-a-bit (`sha256 181FF17B…`).
 Leitura: invariantes lineares são certificado/compressão, não acelerador de busca
 nesta classe; a biblioteca durável segue como cache.
 
+### 5.1.3 Transferência G-ISO com controles (2026-12-19)
+
+`examples/transfer_arms_probe.rs` aprende 20 leis em 10 instâncias de A (3-SAT
+plantado, n=20, m=200), projeta por uma permutação conhecida nas 10 instâncias
+**held-out** de A (nunca vistas) e compara quatro braços:
+
+| Braço | Mediana | Busca | Sonda | Verificação | Total | Confirmadas |
+|---|---:|---:|---:|---:|---:|---:|
+| plano | 13,0 | 155 | 0 | 0 | 155 | 0 |
+| transferida | **7,0** | 73 | 0 | 2.907 | 2.980 | 195/200 |
+| yoked | 11,0 | 109 | 0 | 2.948 | 3.057 | 97/200 |
+| fresh | **7,0** | 73 | 5.886 | 2.847 | 8.806 | 195/195 |
+
+- Pareado de busca: transferida×yoked **10/0/0**; transferida×fresh **0/10/0**.
+- `0 unsound`, 10/10 resolvidas; sonda de treino em A: 5.668 nós (amortizada).
+- Veredito: busca estrita **NO-GO** (empata com fresh); custo total **GO**.
+
+Leitura: a transferência estrutural é real (bate o yoked em todas as instâncias,
+195/200 leis confirmadas em B held-out), mas não supera a sondagem fresca em
+busca; ela economiza a descoberta. É o terceiro mecanismo independente a
+confirmar a mesma leitura: biblioteca durável = cache de estrutura, não prior de
+busca.
+
 ## 5.2 Reexecução 2026-12-18 (reduzida: 200 × 1 seed, Qwen em CPU)
 
 A corrida completa (200 × 5 seeds) não cabe nesta máquina (torch CPU; estourou 1 h).

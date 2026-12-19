@@ -24,6 +24,12 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   yoked; o CNF já propaga a cardinalidade. Custo de verificação 33.588 (lei) vs
   11.615 (yoked) vs 260.527 (fresh, 13.800 checagens). `0 unsound`,
   determinístico → NO-GO de busca, documentado em §5.1.2.
+- **Transferência G-ISO com controles (`examples/transfer_arms_probe.rs`):**
+  20 leis aprendidas em A, projetadas em 10 instâncias held-out de A. Busca
+  mediana 7 (transferida) vs 13 (plano) vs 11 (yoked) vs 7 (fresh); pareado
+  transferida×yoked 10/0/0 e ×fresh 0/10/0; 195/200 leis confirmadas, 0 unsound.
+  Custo total 2.980 vs 3.057 (yoked) vs 8.806 (fresh). Busca estrita NO-GO,
+  custo total GO → §5.1.3.
 
 ### Corrigido
 
