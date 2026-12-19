@@ -367,8 +367,20 @@ calibração e avaliado na metade de teste: ECE cai de 0,1621 (escore antigo) pa
 consegue: ECE de teste 0,0309, mas nenhum limiar atinge ≤5% de falhas com ≥20
 respostas (as falhas dele vêm do plano, não do modelo). Artefato
 `data/aether_p5_planner.json` (schema 3, dois planejadores). P5 fecha no harness:
-planejamento GO, abstenção GO, T2. O artefato do plano
-(`aether_jepa_planner.json`) e o domínio incorporado seguem pendentes.
+planejamento GO, abstenção GO, T2.
+
+**Sonda no host incorporado (2026-12-19, `examples/jepa_planner_probe.rs`):** o
+mundo latente 2D (`carga`, `jitter`) foi **identificado por mínimos quadrados** de
+transições reais medidas pelo `HostTransducer` desta máquina, com ação = threads
+ocupadas; o plano de 3 passos foi enumerado no modelo e **executado no hardware**,
+com média de 3 repetições por alvo e baseline estático de mesma faixa. Em três
+execuções da configuração final: planejador **7/9** alvos contra **9/9** do
+baseline (o baseline nunca foi pior). O coeficiente de ação identificado fica em
+~0,004–0,009 de carga por thread, com sinal instável entre execuções, e o ruído de
+processos externos domina. Leitura: o domínio incorporado foi medido de verdade,
+mas o controle de carga do host é essencialmente estático; planejamento
+multi-passo não mostra vantagem. Artefatos `data/aether_jepa_planner.json` e
+`data/aether_jepa_planner_samples.csv`; é T2-probe, não gate.
 
 ### 6.6 P3 · Library learning sobre e-graphs (parcial)
 

@@ -1,0 +1,19 @@
+{
+  "schema":"aether.jepa_planner/1",
+  "tier":"T2-probe (host incorporado)",
+  "date":"2026-12-19",
+  "host":"ROCKY",
+  "steps":180,
+  "step_ms":30,
+  "actions":[0, 8, 16, 24, 32],
+  "horizon":3,
+  "samples_sha256":"a920d26855fa8602f1b71ab73a2f84a1d9804b774095bba14b716f9cca80739c",
+  "model":{"form":"z' = A z + B u + c (viés por centragem)","z":["carga","jitter_ms"],"A":[[0.371714,0.103345],[0.016485,-0.019062]],"B":[-0.008815,0.000728]},
+  "targets":[
+    {"target":0.2025,"planned_actions":[16, 16, 32],"predicted_load":0.2007,"measured_load":0.2051,"planner_success":true,"baseline_action":24,"baseline_measured":0.2046,"baseline_success":true},
+    {"target":0.2081,"planned_actions":[0, 32, 24],"predicted_load":0.2083,"measured_load":0.2053,"planner_success":true,"baseline_action":24,"baseline_measured":0.2063,"baseline_success":true},
+    {"target":0.5242,"planned_actions":[0, 0, 0],"predicted_load":0.5225,"measured_load":0.7081,"planner_success":false,"baseline_action":0,"baseline_measured":0.6059,"baseline_success":true}
+  ],
+  "summary":{"planner_hits":2,"baseline_hits":3,"targets":3,"reps":3},
+  "limitations":["sonda de hardware real: ruidosa e nao bit-a-bit","analise deterministica a partir das amostras gravadas","acao = threads ocupadas; estado = carga e jitter do transdutor"]
+}

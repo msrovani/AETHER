@@ -36,6 +36,11 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   20→99% (1,0) e 9,5→44,5% (2,0). Abstenção calibrada pelo resíduo online do
   prefixo (isotônica treino/teste): ECE 0,1621→0,0338, cobertura 79,6% com 3,3%
   de falhas no teste. `data/aether_p5_planner.json` schema 3.
+- **Sonda P5 no host incorporado (`examples/jepa_planner_probe.rs`):** mundo
+  latente 2D identificado por mínimos quadrados do `HostTransducer` real, ação =
+  threads ocupadas, plano de 3 passos executado no hardware. Planejador 7/9 alvos
+  vs 9/9 do baseline estático em três execuções; sem vantagem de planejamento.
+  Artefatos `data/aether_jepa_planner.json` e `..._samples.csv` (T2-probe).
 
 ### Corrigido
 
