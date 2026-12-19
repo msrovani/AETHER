@@ -396,6 +396,24 @@ referência `cpu_reference`. VRAM dos buffers < 2 MB.
 só propõe; o DPLL é a autoridade e nenhum certificado inválido passou.
 Artefato: `data/aether_r2_verify.json`.
 
+### 6.9 P6 · Benchmark de memória contínua do SGDB (medido; adaptação NO-GO)
+
+Rodado direto no servidor MCP, em escopo isolado `aether/bench` (64 entradas
+purgadas ao fim), com critérios declarados antes:
+
+| Eixo | Medida | Gate | Veredito |
+|---|---|---|---|
+| Retenção sob interferência (15 fatos + 45 distratores) | **15/15 = 1,0** | ≥ 0,8 | **GO** |
+| Adaptação (4 fatos reescritos) | **0/4** no top-1 | 100% | **NO-GO** |
+| Isolamento de escopo | **0 vazamentos** | = 0 | **GO** |
+| Determinismo | 2 recalls idênticos | sim | **GO** |
+
+Leitura: a memória retém e isola, mas o caminho default (ADD-only) não faz o
+valor novo vencer o antigo no recall. O `supersede` existe e é explícito
+(`curate op=supersede`); o benchmark mediu o comportamento **sem** ele. É o
+dilema estabilidade–plasticidade da literatura, agora com número: o próximo
+passo é um teste com supersede explícito e ranking de validade temporal.
+
 ---
 
 ## 7. Regressões
@@ -440,6 +458,7 @@ Metas com autoridade 120, host ROCKY, head `6241a8f`.
 | P3 | parcial (busca NO-GO) | e-graph comprime mais que a linha sintática; composição reduz 3,2% (<30%) |
 | R3 | parcial | 8 transformações; ECE 0,0047; `pass@1 = pass@2 = 600`; ARC livre segue fora |
 | R2 | fechada | kernel block-Gibbs GPU 6,8×; verificação certificada 1,508 vs 0,182 cert/ms (8,26×), 0 unsound |
+| P6 | parcial | retenção 1,0 e 0 vazamentos; adaptação default 0/4 (supersede explícito necessário) |
 | R1 | fechada (capacidade) | ≥16.384 padrões a erro 0; bacia honeycomb 0,00 segue aberta |
 | N6 | NO-GO | escore OOD novo; limiar sozinho não resolve |
 | P1–P6 | não iniciadas | onda 2, na ordem do plano |
