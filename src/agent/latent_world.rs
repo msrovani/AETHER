@@ -212,6 +212,67 @@ impl LatentWorld {
         }
         Some(out)
     }
+
+    /// Planeja em dois níveis com **subgoal contínuo**: o nível grosseiro não
+    /// escolhe macro-ações repetidas, e sim um ponto na reta
+    /// `z + t·(goal − z)` para `t` em `subgoal_steps`; o fino planeja até esse
+    /// ponto e vence o `t` que deixa o estado final mais perto do goal.
+    ///
+    /// Dosa valores intermediários (ex.: `t = 0,5`) em vez de saturar em uma
+    /// macro-ação repetida. Determinístico; empate mantém o primeiro `t`.
+    pub fn plan_hierarchical_subgoal(
+        &self,
+        z0: &[f32],
+        goal: &[f32],
+        horizon: usize,
+        stride: usize,
+        grid: &[f32],
+        lambda: f32,
+        subgoal_steps: &[f32],
+    ) -> Option<Vec<Vec<f32>>> {
+        if horizon == 0
+            || stride == 0
+            || stride > horizon
+            || grid.is_empty()
+            || subgoal_steps.is_empty()
+            || z0.len() != self.n
+            || goal.len() != self.n
+        {
+            return None;
+        }
+        let segments = horizon.div_ceil(stride);
+        let mut z = z0.to_vec();
+        let mut out = Vec::with_capacity(horizon);
+        for seg in 0..segments {
+            let steps = stride.min(horizon - seg * stride);
+            let mut best: Option<(f32, Vec<Vec<f32>>, Vec<f32>)> = None;
+            for &t in subgoal_steps {
+                if !(t.is_finite() && t > 0.0 && t <= 1.0) {
+                    continue;
+                }
+                let waypoint: Vec<f32> = z.iter().zip(goal).map(|(a, b)| a + t * (b - a)).collect();
+                let Some(fine) = self.plan(&z, &waypoint, steps, grid, lambda) else {
+                    continue;
+                };
+                let end = self.rollout(&z, &fine);
+                let err: f32 = end.iter().zip(goal).map(|(a, b)| (a - b) * (a - b)).sum();
+                let effort: f32 = lambda
+                    * fine
+                        .iter()
+                        .flat_map(|u| u.iter())
+                        .map(|x| x * x)
+                        .sum::<f32>();
+                let score = err + effort;
+                if best.as_ref().map_or(true, |(s, _, _)| score < *s) {
+                    best = Some((score, fine, end));
+                }
+            }
+            let (_, fine, end) = best?;
+            out.extend(fine);
+            z = end;
+        }
+        Some(out)
+    }
 }
 
 #[cfg(test)]
@@ -274,5 +335,60 @@ mod tests {
         assert!(w.plan_hierarchical(&[0.0, 0.0], &[0.1, 0.1], 6, 7, &grid, 0.0).is_none());
         assert!(w.plan_hierarchical(&[0.0], &[0.1, 0.1], 6, 2, &grid, 0.0).is_none());
         assert!(w.plan_hierarchical(&[0.0, 0.0], &[0.1, 0.1], 6, 2, &[], 0.0).is_none());
+    }
+
+    #[test]
+    fn subgoal_continuo_estende_e_aproxima() {
+        let w = world();
+        let z0 = [0.0f32, 0.0];
+        let goal = [0.5f32, -0.5];
+        let grid = [-1.0f32, 0.0, 1.0];
+        let steps = [0.25f32, 0.5, 0.75, 1.0];
+        let plan = w
+            .plan_hierarchical_subgoal(&z0, &goal, 15, 3, &grid, 0.01, &steps)
+            .expect("subgoal cabe no teto");
+        assert_eq!(plan.len(), 15);
+        let end = w.rollout(&z0, &plan);
+        assert!(
+            dist2(&end, &goal) < dist2(&z0, &goal),
+            "não aproximou: {end:?} vs {goal:?}"
+        );
+    }
+
+    #[test]
+    fn subgoal_continuo_e_deterministico() {
+        let w = world();
+        let run = || {
+            w.plan_hierarchical_subgoal(
+                &[0.1, -0.2],
+                &[0.4, -0.4],
+                9,
+                3,
+                &[-1.0, 1.0],
+                0.01,
+                &[0.3, 0.6, 1.0],
+            )
+        };
+        assert_eq!(run(), run());
+        assert!(run().is_some());
+    }
+
+    #[test]
+    fn subgoal_continuo_rejeita_entrada_invalida() {
+        let w = world();
+        let grid = [-1.0f32, 1.0];
+        let steps = [0.5f32, 1.0];
+        assert!(w
+            .plan_hierarchical_subgoal(&[0.0, 0.0], &[0.1, 0.1], 6, 2, &grid, 0.0, &[])
+            .is_none());
+        assert!(w
+            .plan_hierarchical_subgoal(&[0.0, 0.0], &[0.1, 0.1], 6, 2, &grid, 0.0, &[0.0])
+            .is_none());
+        assert!(w
+            .plan_hierarchical_subgoal(&[0.0, 0.0], &[0.1, 0.1], 6, 2, &grid, 0.0, &[1.5])
+            .is_none());
+        assert!(w
+            .plan_hierarchical_subgoal(&[0.0], &[0.1, 0.1], 6, 2, &grid, 0.0, &steps)
+            .is_none());
     }
 }

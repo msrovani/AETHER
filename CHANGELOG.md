@@ -30,6 +30,11 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   transferida×yoked 10/0/0 e ×fresh 0/10/0; 195/200 leis confirmadas, 0 unsound.
   Custo total 2.980 vs 3.057 (yoked) vs 8.806 (fresh). Busca estrita NO-GO,
   custo total GO → §5.1.3.
+- **P5 com subgoal contínuo (`LatentWorld::plan_hierarchical_subgoal`):** o
+  nível grosseiro escolhe um ponto na reta `z + t·(goal − z)` em vez de
+  macro-ações repetidas. No harness P5, sucesso 36,5→100% (descompasso 0),
+  20→99% (1,0) e 9,5→44,5% (2,0); ECE de abstenção 0,6612→0,1621, ainda NO-GO.
+  `data/aether_p5_planner.json` schema 2 com os dois planejadores.
 
 ### Corrigido
 

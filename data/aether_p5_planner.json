@@ -1,15 +1,31 @@
 {
-  "schema":"aether.p5_planner/1",
+  "schema":"aether.p5_planner/2",
   "tier":"T2",
   "horizon":16,
   "tasks_per_level":200,
-  "levels":[
-    {"mismatch":0,"mean_fidelity":0.000000,"mean_predicted_err":0.130707,"success_rate":0.3650},
-    {"mismatch":0.5,"mean_fidelity":0.003826,"mean_predicted_err":0.130170,"success_rate":0.2950},
-    {"mismatch":1,"mean_fidelity":0.018135,"mean_predicted_err":0.138337,"success_rate":0.2000},
-    {"mismatch":1.5,"mean_fidelity":0.034616,"mean_predicted_err":0.126811,"success_rate":0.1800},
-    {"mismatch":2,"mean_fidelity":0.067845,"mean_predicted_err":0.128205,"success_rate":0.0950}
-  ],
-  "calibration":{"model":"p=1/(1+erro_previsto)","ece":0.661163},
-  "abstention":{"tau":null,"coverage":0.000000,"failures":0,"answered":0,"failure_rate":0.000000}
+  "subgoal_steps":[0.2, 0.4, 0.6, 0.8, 1.0],
+  "planners":{
+    "macro": {
+      "levels":[
+        {"mismatch":0,"mean_fidelity":0.000000,"mean_predicted_err":0.130707,"success_rate":0.3650},
+        {"mismatch":0.5,"mean_fidelity":0.003826,"mean_predicted_err":0.130170,"success_rate":0.2950},
+        {"mismatch":1,"mean_fidelity":0.018135,"mean_predicted_err":0.138337,"success_rate":0.2000},
+        {"mismatch":1.5,"mean_fidelity":0.034616,"mean_predicted_err":0.126811,"success_rate":0.1800},
+        {"mismatch":2,"mean_fidelity":0.067845,"mean_predicted_err":0.128205,"success_rate":0.0950}
+      ],
+      "calibration":{"model":"p=1/(1+erro_previsto)","ece":0.661163},
+      "abstention":{"tau":null,"coverage":0.000000,"failures":0,"answered":0,"failure_rate":0.000000}
+    },
+    "subgoal": {
+      "levels":[
+        {"mismatch":0,"mean_fidelity":0.000000,"mean_predicted_err":0.000866,"success_rate":1.0000},
+        {"mismatch":0.5,"mean_fidelity":0.007171,"mean_predicted_err":0.000846,"success_rate":1.0000},
+        {"mismatch":1,"mean_fidelity":0.029808,"mean_predicted_err":0.000893,"success_rate":0.9900},
+        {"mismatch":1.5,"mean_fidelity":0.062697,"mean_predicted_err":0.000873,"success_rate":0.7500},
+        {"mismatch":2,"mean_fidelity":0.110699,"mean_predicted_err":0.000866,"success_rate":0.4450}
+      ],
+      "calibration":{"model":"p=1/(1+erro_previsto)","ece":0.162132},
+      "abstention":{"tau":null,"coverage":0.000000,"failures":0,"answered":0,"failure_rate":0.000000}
+    }
+  }
 }

@@ -340,6 +340,26 @@ por nível, modelo nominal, ambiente real com rotação crescente):
   abstenção ficam **NO-GO com número**. Não reabre sem desenho novo e nova
   medição. Artefato `data/aether_p5_planner.json`.
 
+**Subgoal contínuo (medido em 2026-12-19):** `LatentWorld::plan_hierarchical_subgoal`
+substitui a macro-ação repetida por um ponto na reta `z + t·(goal − z)` com
+`t ∈ {0,2; 0,4; 0,6; 0,8; 1,0}`, escolhido pelo erro final ao goal após cada
+segmento. No mesmo harness (200 tarefas por nível, tarefas idênticas para os dois
+planejadores):
+
+| Descompasso | Sucesso macro | Sucesso subgoal | Fidelidade macro / subgoal |
+|---:|---:|---:|---:|
+| 0,0 | 36,5% | **100,0%** | 0,0000 / 0,0000 |
+| 0,5 | 29,5% | **100,0%** | 0,0038 / 0,0072 |
+| 1,0 | 20,0% | **99,0%** | 0,0181 / 0,0298 |
+| 1,5 | 18,0% | **75,0%** | 0,0346 / 0,0627 |
+| 2,0 | 9,5% | **44,5%** | 0,0678 / 0,1107 |
+
+A metade de planejamento passa a bater o baseline com margem: o subgoal contínuo
+é a correção que o diagnóstico pedia. A abstenção continua **NO-GO**: o ECE cai
+de 0,6612 para **0,1621** (acima do teto 0,10) e nenhum limiar atinge ≤5% de
+falhas com ≥20 respostas. Artefato `data/aether_p5_planner.json` (schema 2, dois
+planejadores). P5 segue parcial: planejamento GO, abstenção NO-GO.
+
 ### 6.6 P3 · Library learning sobre e-graphs (parcial)
 
 `src/quasi_qi/egraph.rs` (T2): e-graph mínimo com union-find, hashcons,
@@ -461,7 +481,7 @@ Metas com autoridade 120, host ROCKY, head `6241a8f`.
 | P1 | fechada | `AdaptivePort`: 3→0 chamadas de backend (−100%), reset por tarefa |
 | P2 | fechada (NO-GO) | ordem latente não reduz nós (237→251); mecanismo sound e determinístico |
 | P4 | fechada (GO) | `max_product`: −32,5% em held-out, 0 unsound |
-| P5 | parcial (JEPA NO-GO) | `plan_hierarchical` estende o horizonte; comparação JEPA/abstenção NO-GO (ECE 0,66) |
+| P5 | parcial (planejamento GO, abstenção NO-GO) | subgoal contínuo sobe o sucesso (36,5→100% no descompasso 0; 9,5→44,5% em 2,0); abstenção ECE 0,1621 ainda NO-GO |
 | P3 | parcial (busca NO-GO) | e-graph comprime mais que a linha sintática; composição reduz 3,2% (<30%) |
 | R3 | parcial | 8 transformações; ECE 0,0047; `pass@1 = pass@2 = 600`; ARC livre segue fora |
 | R2 | fechada | kernel block-Gibbs GPU 6,8×; verificação certificada 1,508 vs 0,182 cert/ms (8,26×), 0 unsound |
