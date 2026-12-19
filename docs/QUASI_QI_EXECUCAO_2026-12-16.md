@@ -383,10 +383,11 @@ referência `cpu_reference`. VRAM dos buffers < 2 MB.
 | determinismo por semente | 2 corridas idênticas |
 | formas inválidas | recusadas |
 | bench 1024 partículas × 10 varreduras × n=64 | GPU **1.247 ms** · CPU **8.439 ms** · **6,8×** (RTX 3050) |
+| verificação certificada (2.048 partículas, 60 cláusulas) | GPU **1,508 cert/ms** · base sequencial **0,182 cert/ms** · **8,26×** · mesmos 428 certificados · **0 unsound** |
 
-**O que falta:** a parte do verificador (candidato → DPLL certificado e
-`certificados/ms` contra a base sequencial). O kernel e o speedup estão
-fechados; a integração com o verificador não.
+**R2 fechado:** o kernel e a integração com o verificador estão medidos. A GPU
+só propõe; o DPLL é a autoridade e nenhum certificado inválido passou.
+Artefato: `data/aether_r2_verify.json`.
 
 ---
 
@@ -431,7 +432,7 @@ Metas com autoridade 120, host ROCKY, head `6241a8f`.
 | P5 | parcial (JEPA NO-GO) | `plan_hierarchical` estende o horizonte; comparação JEPA/abstenção NO-GO (ECE 0,66) |
 | P3 | parcial | e-graph comprime mais que a linha sintática; falta ligar ao solver |
 | R3 | parcial | 8 transformações; ECE 0,0047; `pass@1 = pass@2 = 600`; ARC livre segue fora |
-| R2 | parcial | kernel block-Gibbs GPU 6,8× e determinístico; falta o verificador |
+| R2 | fechada | kernel block-Gibbs GPU 6,8×; verificação certificada 1,508 vs 0,182 cert/ms (8,26×), 0 unsound |
 | R1 | fechada (capacidade) | ≥16.384 padrões a erro 0; bacia honeycomb 0,00 segue aberta |
 | N6 | NO-GO | escore OOD novo; limiar sozinho não resolve |
 | P1–P6 | não iniciadas | onda 2, na ordem do plano |

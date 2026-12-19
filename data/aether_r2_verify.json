@@ -1,0 +1,12 @@
+{
+  "schema":"aether.r2_verify/1",
+  "instances":1,
+  "particles":2048,
+  "sweeps":10,
+  "block_vars":4,
+  "factors":60,
+  "clauses":60,
+  "gpu":{"certified":428,"refuted":1620,"unknown":0,"unsound":0,"total_ms":283.897500,"cert_per_ms":1.507586},
+  "cpu_base":{"certified":428,"refuted":1620,"unknown":0,"unsound":0,"total_ms":2345.737500,"cert_per_ms":0.182459},
+  "verdict":"GO"
+}
