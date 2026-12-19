@@ -125,3 +125,26 @@ O ortogonalizado colapsa: a margem semântica não era só correlação — a es
 de fase importa para o S-Hop. **Nenhum refinamento deu ganho líquido**; o
 transdutor semântico segue NO-GO em todos os eixos medidos.
 
+**3 · P6 · OOD por classe** (AUC de cada classe declarada contra o
+in-distribution, na sonda existente):
+
+| classe | AUC vs in |
+|---|---:|
+| random_latent | 1,000 |
+| uniform_noise | 1,000 |
+| foreign_concept | 0,999 |
+| heavy_noise | 0,994 |
+| **amplitude_x2** | **0,486** |
+
+`amplitude_x2` não é OOD para um escore por cosseno (escalar o vetor não muda
+o cosseno). É ela que domina o τ (0,6694) e derruba o suporte a 0,000. O piso
+furado é defeito do manifesto, não da capacidade: excluir classes invariantes
+por norma e recalibrar τ por classe é a mitigação.
+
+**4 · P7 · magnitude** (limite registrado): no `SemanticEdge` o score já usa o
+vetor real projetado (magnitude preservada); a perda de magnitude real está na
+memória de fase do PLH (`BVec`/`phase_language`), cujo contrato é do núcleo.
+Testá-la exige um modo magnitude-aware no núcleo, com gate de T0 próprio. A
+evidência externa (HRR real vs FHRR só-fase; memória fase-codificada com
+amplitude) sustenta a hipótese, mas não há teste barato fora do núcleo.
+

@@ -121,6 +121,26 @@ fn pct(mut v: Vec<u128>, p: f64) -> u128 {
     v[idx]
 }
 
+/// AUC de `pos` contra `neg` (pares, empates valem 0,5).
+fn auc2(pos: &[f64], neg: &[f64]) -> f64 {
+    if pos.is_empty() || neg.is_empty() {
+        return f64::NAN;
+    }
+    let mut acc = 0.0;
+    for p in pos {
+        for n in neg {
+            acc += if p > n {
+                1.0
+            } else if (p - n).abs() < 1e-12 {
+                0.5
+            } else {
+                0.0
+            };
+        }
+    }
+    acc / (pos.len() * neg.len()) as f64
+}
+
 // ---------------------------------------------------------------------------
 // E1: borda semântica sintética em 1024 dimensões
 // ---------------------------------------------------------------------------
@@ -814,13 +834,15 @@ fn sonda_e1_ood_declarado() {
         }
         let reject = prob.iter().filter(|p| **p < tau).count() as f64 / prob.len() as f64;
         assert!((0.0..=1.0).contains(&reject));
+        // P6: separabilidade da classe contra o in-distribution.
+        let class_auc = auc2(&in_measured, scores);
         lines.push(format!(
-            "{:<18} n={:<3} rejeicao={reject:.3}",
+            "{:<18} n={:<3} rejeicao={reject:.3} auc_vs_in={class_auc:.3}",
             class.name,
             prob.len()
         ));
         rows.push(format!(
-            "{{\"name\":\"{}\",\"n\":{},\"reject\":{reject:.6}}}",
+            "{{\"name\":\"{}\",\"n\":{},\"reject\":{reject:.6},\"auc_vs_in\":{class_auc:.6}}}",
             class.name,
             prob.len()
         ));
