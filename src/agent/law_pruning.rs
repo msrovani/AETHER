@@ -95,18 +95,55 @@ impl LawLibrary {
             });
         }
     }
+}
 
+/// Custo da descoberta de leis numa instância (*failed literal probing*).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ObserveCost {
+    /// Sondas DPLL executadas (duas por variável).
+    pub probes: usize,
+    /// Nós de DPLL gastos nas sondas.
+    pub nodes: usize,
+    /// Literais forçados aceitos na biblioteca.
+    pub discovered: usize,
+}
+
+/// Custo da verificação de uma biblioteca numa instância.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VerifyCost {
+    /// Leis candidatas testadas.
+    pub checks: usize,
+    /// Nós de DPLL gastos nas checagens.
+    pub nodes: usize,
+    /// Leis confirmadas (`F ∧ ¬lei` UNSAT).
+    pub verified: usize,
+}
+
+impl LawLibrary {
     /// Descobre literais forçados na instância (failed literal probing).
     ///
     /// Sound: se `F ∧ (v=s)` é UNSAT, então `F ⇒ v=¬s`.
     pub fn observe(&mut self, clauses: &[Clause3], n: usize, node_cap: usize) {
+        self.observe_counted(clauses, n, node_cap);
+    }
+
+    /// Como [`LawLibrary::observe`], devolvendo o custo em sondas e nós.
+    pub fn observe_counted(
+        &mut self,
+        clauses: &[Clause3],
+        n: usize,
+        node_cap: usize,
+    ) -> ObserveCost {
+        let mut cost = ObserveCost::default();
         for v in 0..n {
             let mut forced: Option<i8> = None;
             let mut both = false;
             for s in [1i8, -1i8] {
                 let mut probe = clauses.to_vec();
                 probe.push(unit(v, s));
-                let (r, _, _) = Dpll::new(&probe, n, node_cap).solve();
+                let (r, _, nodes) = Dpll::new(&probe, n, node_cap).solve();
+                cost.probes += 1;
+                cost.nodes += nodes;
                 if r == Search::Unsat {
                     if forced.is_some() {
                         both = true;
@@ -119,9 +156,11 @@ impl LawLibrary {
             if let Some(s) = forced {
                 if !both {
                     self.add(v, s);
+                    cost.discovered += 1;
                 }
             }
         }
+        cost
     }
 
     /// Mantém só leis com suporte ≥ `frac` das `instances` observadas.
@@ -133,16 +172,30 @@ impl LawLibrary {
     /// Leis **verificadas nesta instância** (`F ∧ ¬lei` UNSAT), prontas para
     /// acrescentar à busca.
     pub fn verified_on(&self, clauses: &[Clause3], n: usize, node_cap: usize) -> Vec<Clause3> {
+        self.verified_on_counted(clauses, n, node_cap).0
+    }
+
+    /// Como [`LawLibrary::verified_on`], devolvendo o custo em checagens e nós.
+    pub fn verified_on_counted(
+        &self,
+        clauses: &[Clause3],
+        n: usize,
+        node_cap: usize,
+    ) -> (Vec<Clause3>, VerifyCost) {
         let mut out = Vec::new();
+        let mut cost = VerifyCost::default();
         for l in &self.laws {
             let mut probe = clauses.to_vec();
             probe.push(unit(l.var, -l.sign));
-            let (r, _, _) = Dpll::new(&probe, n, node_cap).solve();
+            let (r, _, nodes) = Dpll::new(&probe, n, node_cap).solve();
+            cost.checks += 1;
+            cost.nodes += nodes;
             if r == Search::Unsat {
                 out.push(l.unit());
+                cost.verified += 1;
             }
         }
-        out
+        (out, cost)
     }
 }
 
@@ -416,12 +469,193 @@ impl CurriculumCurve {
         )
     }
 
-    /// Critério do plano: cauda com lei ≤ 0,7× sem lei, não pior que yoked,
-    /// sem inversões.
+    /// Critério do plano: cauda com lei ≤ 0,7× sem lei, **estritamente** melhor
+    /// que yoked, sem inversões. Empate com o controle é NO-GO (plano I1.1).
     pub fn go(&self) -> bool {
         let (w, o, y) = self.tail_means();
-        w <= 0.7 * o && w <= y && self.answer_flips == 0
+        w <= 0.7 * o && w < y && self.answer_flips == 0
     }
+}
+
+/// Curva de currículo com quatro braços e custo de verificação separado.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CurriculumArms {
+    /// Nós por episódio, DPLL plano.
+    pub plain: Vec<usize>,
+    /// Nós por episódio com a biblioteca real.
+    pub law: Vec<usize>,
+    /// Nós por episódio com a biblioteca yoked (mesmo tamanho).
+    pub yoked: Vec<usize>,
+    /// Nós por episódio com sondagem fresca da própria instância.
+    pub fresh: Vec<usize>,
+    /// Tamanho da biblioteca após cada episódio.
+    pub library_size: Vec<usize>,
+    /// Nós gastos verificando as leis reais, por episódio.
+    pub law_verify_nodes: Vec<usize>,
+    /// Nós gastos verificando as leis yoked, por episódio.
+    pub yoked_verify_nodes: Vec<usize>,
+    /// Nós gastos sondando a instância no braço fresh, por episódio.
+    pub fresh_probe_nodes: Vec<usize>,
+    /// Nós gastos verificando as leis descobertas no braço fresh, por episódio.
+    pub fresh_verify_nodes: Vec<usize>,
+    /// Leis reais verificadas no total.
+    pub law_verified: usize,
+    /// Leis yoked verificadas no total.
+    pub yoked_verified: usize,
+    /// Leis frescas verificadas no total.
+    pub fresh_verified: usize,
+    /// Instâncias resolvidas (SAT) no braço plano.
+    pub solved_plain: usize,
+    /// Instâncias resolvidas (SAT) no braço com a biblioteca real.
+    pub solved_law: usize,
+    /// Instâncias resolvidas (SAT) no braço yoked.
+    pub solved_yoked: usize,
+    /// Instâncias resolvidas (SAT) no braço fresh.
+    pub solved_fresh: usize,
+    /// Inversões de resposta entre o braço plano e o braço com lei.
+    pub answer_flips: usize,
+    /// Inversões de resposta entre o braço plano e o yoked.
+    pub yoked_flips: usize,
+    /// Inversões de resposta entre o braço plano e o fresh.
+    pub fresh_flips: usize,
+}
+
+impl CurriculumArms {
+    /// Médias da cauda `(plano, lei, yoked, fresh)`.
+    pub fn tail_means(&self) -> (f64, f64, f64, f64) {
+        let half = self.law.len() / 2;
+        let mean = |v: &[usize]| {
+            let s = &v[half..];
+            if s.is_empty() {
+                0.0
+            } else {
+                s.iter().sum::<usize>() as f64 / s.len() as f64
+            }
+        };
+        (
+            mean(&self.plain),
+            mean(&self.law),
+            mean(&self.yoked),
+            mean(&self.fresh),
+        )
+    }
+
+    /// Critério estrito: lei ≤ 0,7× plano e **estritamente** melhor que yoked
+    /// e fresh, sem inversões de resposta.
+    pub fn go(&self) -> bool {
+        let (p, l, y, f) = self.tail_means();
+        l <= 0.7 * p && l < y && l < f && self.answer_flips == 0
+    }
+
+    /// Somas da cauda de custo de aplicação `(plano, lei, yoked, fresh)`:
+    /// busca + verificação (e sondagem, no fresh). O custo de treino da
+    /// biblioteca fica de fora; é amortizado pelo chamador.
+    pub fn tail_totals(&self) -> (usize, usize, usize, usize) {
+        let half = self.law.len() / 2;
+        let sum = |v: &[usize]| v[half..].iter().sum::<usize>();
+        (
+            sum(&self.plain),
+            sum(&self.law) + sum(&self.law_verify_nodes),
+            sum(&self.yoked) + sum(&self.yoked_verify_nodes),
+            sum(&self.fresh) + sum(&self.fresh_probe_nodes) + sum(&self.fresh_verify_nodes),
+        )
+    }
+
+    /// Custo de aplicação da lei estritamente menor que yoked e fresh.
+    pub fn total_go(&self) -> bool {
+        let (_, l, y, f) = self.tail_totals();
+        l < y && l < f
+    }
+}
+
+/// Mede quatro braços por episódio: plano, biblioteca real, yoked e fresh.
+///
+/// O braço `fresh` sonda a própria instância a cada episódio (sem biblioteca
+/// durável): separa o ganho da **verificação por instância** do ganho do
+/// **reuso durável**. O yoked usa as mesmas leis em número, com variáveis
+/// permutadas e sinais sorteados.
+pub fn measure_curriculum_arms(
+    instances: &[Vec<Clause3>],
+    n: usize,
+    warmup: usize,
+    node_cap: usize,
+) -> CurriculumArms {
+    assert!(n > 0, "n tem de ser > 0");
+    let mut lib = LawLibrary::new();
+    let mut rep = CurriculumArms::default();
+    let perm: Vec<usize> = (0..n).map(|v| (v * 7 + 3) % n).collect();
+    let mut ystate = 0x7017_EDD1u64;
+    for (i, q) in instances.iter().enumerate() {
+        let (r0, _, n0) = Dpll::new(q, n, node_cap).solve();
+        rep.plain.push(n0);
+        rep.solved_plain += usize::from(r0 == Search::Sat);
+
+        let mut stats = Vec::with_capacity(lib.len());
+        for l in lib.laws() {
+            ystate ^= ystate << 13;
+            ystate ^= ystate >> 7;
+            ystate ^= ystate << 17;
+            stats.push(LawStat {
+                var: perm[l.var],
+                sign: if ystate & 1 == 1 { 1 } else { -1 },
+                support: l.support,
+            });
+        }
+        let yoked = LawLibrary::from_stats(stats);
+
+        if i < warmup {
+            rep.law.push(n0);
+            rep.law_verify_nodes.push(0);
+            rep.solved_law += usize::from(r0 == Search::Sat);
+        } else {
+            let (laws, cost) = lib.verified_on_counted(q, n, node_cap);
+            let mut q2 = q.clone();
+            q2.extend_from_slice(&laws);
+            let (r1, _, n1) = Dpll::new(&q2, n, node_cap).solve();
+            rep.law.push(n1);
+            rep.law_verify_nodes.push(cost.nodes);
+            rep.law_verified += cost.verified;
+            rep.solved_law += usize::from(r1 == Search::Sat);
+            if (r0 == Search::Sat && r1 == Search::Unsat)
+                || (r0 == Search::Unsat && r1 == Search::Sat)
+            {
+                rep.answer_flips += 1;
+            }
+        }
+
+        let (ylaws, ycost) = yoked.verified_on_counted(q, n, node_cap);
+        let mut q3 = q.clone();
+        q3.extend_from_slice(&ylaws);
+        let (r2, _, n2) = Dpll::new(&q3, n, node_cap).solve();
+        rep.yoked.push(n2);
+        rep.yoked_verify_nodes.push(ycost.nodes);
+        rep.yoked_verified += ycost.verified;
+        rep.solved_yoked += usize::from(r2 == Search::Sat);
+        if (r0 == Search::Sat && r2 == Search::Unsat) || (r0 == Search::Unsat && r2 == Search::Sat)
+        {
+            rep.yoked_flips += 1;
+        }
+
+        let mut fl = LawLibrary::new();
+        let ocost = fl.observe_counted(q, n, node_cap);
+        let (flaws, fcost) = fl.verified_on_counted(q, n, node_cap);
+        let mut q4 = q.clone();
+        q4.extend_from_slice(&flaws);
+        let (r3, _, n3) = Dpll::new(&q4, n, node_cap).solve();
+        rep.fresh.push(n3);
+        rep.fresh_probe_nodes.push(ocost.nodes);
+        rep.fresh_verify_nodes.push(fcost.nodes);
+        rep.fresh_verified += fcost.verified;
+        rep.solved_fresh += usize::from(r3 == Search::Sat);
+        if (r0 == Search::Sat && r3 == Search::Unsat) || (r0 == Search::Unsat && r3 == Search::Sat)
+        {
+            rep.fresh_flips += 1;
+        }
+
+        lib.observe(q, n, node_cap);
+        rep.library_size.push(lib.len());
+    }
+    rep
 }
 
 /// Mede a curva completa: ablação, biblioteca real e yoked por episódio.
@@ -830,5 +1064,44 @@ mod tests {
         let c = measure_curriculum_yoked(&fam, 8, 99, LAW_NODE_CAP);
         assert_eq!(c.with_library.len(), 4);
         assert!(c.tail_means().1.is_finite());
+    }
+
+    #[test]
+    fn custo_contado_concorda_com_o_nao_contado() {
+        let fam = planted_family(12, 60, 6, 0xC0DE);
+        let mut plain = LawLibrary::new();
+        let mut counted = LawLibrary::new();
+        for q in &fam[..3] {
+            plain.observe(q, 12, LAW_NODE_CAP);
+            let c = counted.observe_counted(q, 12, LAW_NODE_CAP);
+            assert_eq!(c.probes, 24, "duas sondas por variável");
+        }
+        assert_eq!(plain.laws(), counted.laws());
+
+        let q = &fam[3];
+        let (laws, cost) = counted.verified_on_counted(q, 12, LAW_NODE_CAP);
+        assert_eq!(laws, counted.verified_on(q, 12, LAW_NODE_CAP));
+        assert_eq!(cost.checks, counted.len());
+        assert_eq!(cost.verified, laws.len());
+    }
+
+    #[test]
+    fn empate_com_controle_e_no_go() {
+        let arm = CurriculumArms {
+            plain: vec![20; 4],
+            law: vec![10; 4],
+            yoked: vec![10; 4],
+            fresh: vec![12; 4],
+            ..Default::default()
+        };
+        assert!(!arm.go(), "empate com yoked tem de ser NO-GO");
+        let arm = CurriculumArms {
+            plain: vec![20; 4],
+            law: vec![10; 4],
+            yoked: vec![12; 4],
+            fresh: vec![12; 4],
+            ..Default::default()
+        };
+        assert!(arm.go(), "lei estritamente melhor que os dois controles");
     }
 }

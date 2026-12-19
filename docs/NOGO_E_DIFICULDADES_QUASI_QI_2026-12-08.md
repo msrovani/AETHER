@@ -62,8 +62,9 @@ explícito).
 8. A linguagem é o buraco declarado: o núcleo não tokeniza; conversa aberta,
    conhecimento de mundo, código arbitrário e instrução complexa sem schema
    continuam dependendo de um gerador na borda.
-9. Todo avanço precisa passar por **autoridade e quarentena** (60 hipótese,
-   96–120 agente/extraído, 255 só HITL). O próprio sistema não pode se promover a
+9. Todo avanço precisa passar por **autoridade e quarentena** (piso 96 de
+   quarentena; 120 teto autônomo; 128 corroborado; 200 verificado; 255 só HITL).
+   O próprio sistema não pode se promover a
    "QI": a certificação é externa e humana.
 10. Honestamente: o estado atual é o de um **organismo cognitivo verificável e
     estreito**, com tese de "no-tokens" válida no núcleo contínuo, mas sem
@@ -99,10 +100,12 @@ Estes foram implementados e reprovados com números. São os de maior peso.
 
 - **Fonte:** `CHANGELOG.md` §0.6.11; `docs/ABSTRACAO_CERTIFICADA.md` §11;
   memória `md/L3/mcp/1796695802541013`.
-- **Números:** n=16 — **20 vs 20 resolvidas**, **712 vs 248 nós** (CEGAR vs DPLL
-  direto); n=32 — **10 vs 10**, **3.312 vs 692 nós**. `ABSTRACAO_CERTIFICADA.md`
-  registra **716 vs 248** (2,9×) para n=16 — há uma divergência de 712/716 entre
-  documentos que precisa ser reconciliada no artefato.
+- **Números (remedição 2026-12-19, teste `cegar_sound_e_compara_com_dpll_direto`):**
+  n=16 — **20 vs 20 resolvidas**, **784 vs 248 nós** (CEGAR vs DPLL direto);
+  n=32 — **10 vs 10**, **3.838 vs 692 nós**. Os valores históricos de 712
+  (CHANGELOG §0.6.11, memória `md/L3/mcp/1796695802541013`) e 716
+  (`ABSTRACAO_CERTIFICADA.md` §11), e 3.312 para n=32, são de execuções
+  anteriores e não se reproduzem no código atual; o teste é a fonte de verdade.
 - **Variante estrutural pior:** `RelaxStrategy::VarSubset` — n=16 20/20 com
   **2.642 nós**; n=32 **8/10** com **5.646 nós**.
 - **Veredito:** sound (testemunho rechecado; UNSAT validado por DPLL com
@@ -514,7 +517,8 @@ necessário em domínio aberto. Nenhuma das três está provada hoje.
 
 - **Evidência:** `docs/POSICIONAMENTO_AETHER.md` §8 invariante 4;
   `AGENTS.md`; `docs/BUILD_MULTI_AGENT.md`.
-- **Regras:** hipótese 60; agente/extraído 96–120; ≥120/255 só HITL; memória
+- **Regras:** hipótese em quarentena 96; agente/extraído 96–120; 128 só com
+  corroboração; 255 só HITL; memória
   nunca vira instrução de sistema; o core não decide.
 - **Por que é dificuldade (e virtude):** a autonomia é limitada por desenho.
   Um "quasi-QI" que precisa de HITL para toda promoção durável não é autônomo;
@@ -523,13 +527,14 @@ necessário em domínio aberto. Nenhuma das três está provada hoje.
 ### D13. Escala de dados e de corpus
 
 - **Evidência:** `docs/AETHER_AGENT_ROADMAP.md` (205 fatos para whitening;
-  L2 Wikidata de 399–478 fatos; B2 com 100k sintéticos); `docs/F4_CLOSE_V3_HITL.md`
+  L2 Wikidata de 478 fatos/382 perguntas; B2 com 100k sintéticos); `docs/F4_CLOSE_V3_HITL.md`
   (865 linhas, 722 docs/142 queries); ACQ 100 com 50 fatos.
 - **Por que é dificuldade:** os gates são medidos em fixtures e corpora pequenos; a extrapolação para domínio aberto não está provada. O próprio B2 de 100k é "gerado localmente" a partir de chunks do repo, não um corpus externo independente.
-- **Inconsistência a reconciliar:** o L2 Wikidata aparece como **478 fatos/382
-  perguntas** no roadmap e como **399 fatos/398 perguntas** no CHANGELOG
-  §0.6.16. São versões ou contagens diferentes; o artefato atual
-  `data/l2_wikidata.jsonl` é a fonte de verdade.
+- **Inconsistência reconciliada (2026-12-19):** `data/l2_wikidata.jsonl` tem 861
+  linhas = 1 cabeçalho + **478 fatos + 382 perguntas** (`kind=fact|question`),
+  batendo com o roadmap. Os **399 fatos/398 perguntas** do CHANGELOG §0.6.16 são
+  a coleta original; o próprio CHANGELOG posterior registra "861 linhas mas só
+  478 fatos". O artefato é a fonte de verdade.
 
 ### D14. Robustez e dívida de engenharia
 
@@ -550,8 +555,9 @@ necessário em domínio aberto. Nenhuma das três está provada hoje.
   **retratado** porque a coleta original trazia um único continente, todas as
   respostas "África"); `docs/GATE_B2_BITS_F32_RERANK.md` (p999 ruidoso, não
   reivindicado; "p99 46 µs" era amostra única contaminada); a divergência
-  712/716 no CEGAR; as contagens do L2 Wikidata; a margem de whitening que muda
-  de sinal para typo.
+  712/716 no CEGAR (superseded pela remedição de 784 nós); as contagens do L2
+  Wikidata (reconciliadas em 478/382 pelo artefato); a margem de whitening que
+  muda de sinal para typo.
 - **Por que é dificuldade:** o caminho para uma alegação forte passa por várias alegações que caem. Outra IA deve tratar **todo número deste relatório como dependente de configuração e artefato**, e preferir o artefato versionado ao texto do doc quando divergirem.
 
 ---

@@ -188,7 +188,8 @@ próxima medição é uma família mais difícil.
 - **CEGAR por relaxações** (`RelaxationGenerator`, `cegar_solve`): sound
   (testemunho sempre rechecado em `q`; `Unsat` validado por DPLL com orçamento
   maior). Medido em 30 instâncias 3-SAT (n=16, cap=2.000): **20 vs 20**
-  resolvidas contra DPLL direto, mas **716 vs 248 nós** (2,9× mais caro).
+  resolvidas contra DPLL direto, mas **784 vs 248 nós** (3,2× mais caro;
+  remedição 2026-12-19 — o valor histórico 716 era de execução anterior).
   **NO-GO** para promoção: o kernel fica, a estratégia de abstração
   (subconjuntos aleatórios) precisa mudar. A alternativa estrutural
   (`RelaxStrategy::VarSubset`, projeção por subconjunto de variáveis) foi pior:

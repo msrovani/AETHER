@@ -108,6 +108,37 @@ tamanho de biblioteca, conhecimento irrelevante):
   treino 10 → 18 leis, 0,033 (**aceito**), mesma redução de nós;
 - 0 inversões de resposta; `run_id`/host/seed no artefato.
 
+### 5.1.1 Controle endurecido do E1 (2026-12-19)
+
+`examples/curriculum_harness.rs` (schema `aether.curriculum/4`) mede quatro braços
+por instância held-out: DPLL plano, biblioteca aprendida, **yoked** (mesmo número
+de leis, variáveis permutadas e sinais sorteados) e **fresh** (sondagem da própria
+instância, sem biblioteca durável). A família plantada tem n=24, m=200, treino de
+15 e held-out de 15 SAT + 12 UNSAT (bloco de 8 cláusulas sobre 3 variáveis).
+
+| Braço | Mediana (nós) | Busca | Verificação | Total |
+|---|---:|---:|---:|---:|
+| plano | 10,0 | 372 | 0 | 372 |
+| +lei | **7,0** | 216 | 8.418 | 8.634 |
+| yoked | 10,0 | 310 | 8.616 | 8.926 |
+| fresh | **7,0** | 240 | 23.281 | 23.521 |
+
+- Pareado de busca: lei×yoked **14/13/0**; lei×fresh **12/15/0**.
+- Pareado de total: lei×yoked **13/12/2**; lei×fresh **27/0/0**.
+- Treino da biblioteca: 13.294 nós → **break-even 24,1 instâncias** (27 medidas).
+- **0 falso-act**, **0 unsound**, 27/27 respostas corretas (inclui as 12 UNSAT).
+- Coloração 3 cores: **NO-GO** (busca 6,0 em todos os braços; MDL rejeitado;
+  break-even 8,6).
+- Probe do currículo (`examples/law_curriculum_probe.rs`, n=20): cauda
+  **15,50 → 8,10**, yoked **10,10**, fresh **8,10**; custo de cauda
+  2.994/3.056/8.884; **0 inversões**.
+
+Leitura: a poda sound por verificação é **GO**; a relevância das leis contra o
+yoked é **GO na família plantada**; contra o fresh a busca **empata** — o ganho é de
+custo (a biblioteca funciona como cache de leis já descobertas), não de um prior
+de busca melhor, e a margem é estreita depois de amortizar o treino. Não promove
+autoridade.
+
 ## 5.2 Reexecução 2026-12-18 (reduzida: 200 × 1 seed, Qwen em CPU)
 
 A corrida completa (200 × 5 seeds) não cabe nesta máquina (torch CPU; estourou 1 h).

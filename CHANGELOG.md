@@ -5,8 +5,25 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+### Adicionado
+
+- **Custo de lei instrumentado e E1 endurecido (`law_pruning`):**
+  `observe_counted`/`verified_on_counted` (sondas, checagens e nós),
+  `measure_curriculum_arms` (plano/lei/yoked/fresh por episódio) e critério
+  estrito (empate com controle = NO-GO). `curriculum_harness` schema
+  `aether.curriculum/4` mede mediana/média/p90, pareado e custo separado:
+  3-SAT plantado n=24 com 15 SAT + 12 UNSAT held-out, lei mediana 7 vs plano 10
+  e yoked 10; fresh empata em busca (7) mas custa 23.521 vs 8.634 nós;
+  break-even do treino 24,1 instâncias; 0 falso-act/unsound. Coloração 3 cores
+  NO-GO. Detalhe em `docs/LLM_EDGE_ABLATION.md` §5.1.1.
+
 ### Corrigido
 
+- **Reconciliação documental (`NOGO_E_DIFICULDADES_QUASI_QI_2026-12-08.md`):**
+  escada de autoridade real (96/120/128/200/255, sem nível 60); CEGAR remedido
+  em 784 vs 248 nós (n=16) e 3.838 vs 692 (n=32), superseding 712/716/3.312;
+  `data/l2_wikidata.jsonl` = 478 fatos/382 perguntas (os 399/398 eram a coleta
+  original).
 - **Probe Tema 4 (GPU):** seletor opt-in `AETHER_GPU_ADAPTER` para medir iGPU e
   dGPU na mesma máquina (helper único entre `device_with` e `caps_with`).
   Causas raiz medidas: o custo por blocos é afim com overhead fixo de submit
