@@ -192,6 +192,12 @@ fn main() {
             kind: e.kind.label().to_string(),
         })
         .collect();
+    // Só a fase 4 usa isto; run_b/run_a não recebem expected.
+    let expecteds: Vec<Option<String>> = manifest
+        .entries
+        .iter()
+        .map(|e| e.expected.clone())
+        .collect();
 
     // ------------------------------------------------------------------ fase 0
     // Índices e stores dos MESMOS fatos (nenhuma referência ao gate aqui).
@@ -252,6 +258,7 @@ fn main() {
     let mut answered_b = 0usize;
     let mut correct_b = 0usize;
     let mut correct_answerable = 0usize;
+    let mut false_act_expected = 0usize;
     let mut rows = Vec::new();
     for (i, q) in queries.iter().enumerate() {
         let gate_b = gate.answers.get(&q.qid).cloned().flatten();
@@ -267,6 +274,11 @@ fn main() {
         let fa = b.is_some() && *b != gate_b;
         if fa {
             false_act_gate_b += 1;
+        }
+        // false_act do esperado: respondeu fora da resposta esperada da consulta.
+        let fa_exp = b.is_some() && expecteds[i].as_deref() != b.as_deref();
+        if fa_exp {
+            false_act_expected += 1;
         }
         if b == &gate_b && gate_b.is_some() {
             correct_b += 1;
@@ -300,8 +312,10 @@ fn main() {
         )
     };
 
+    // `arm_b.false_act` = respondeu (B Some) fora da resposta esperada da consulta;
+    // `arm_b.false_act_vs_gate` = respondeu diferente do braço cleanup do gate.
     let artifact = format!(
-        "{{\n  \"schema\":\"aether.multihop_join_c01d/1\",\n  \"run_id\":\"{}\",\n  \"host\":\"{}\",\n  \"head\":\"{}\",\n  \"seeds\":\"0x1520\",\n  \"baseline_sha256\":\"{}\",\n  \"corpus_sha256\":\"{}\",\n  \"manifest_sha256\":\"{}\",\n  \"baseline_scope\":\"gate+corpus\",\n  \"gate_read_after_arms\":true,\n  \"n_facts\":{},\n  \"queries\":40,\n  \"answers_equal_gate\":{},\n  \"arm_a\":{{\"tuples\":{},\"p50_us\":{},\"p99_us\":{},\"correct_answerable\":{}}},\n  \"arm_b\":{{\"tuples\":{},\"p50_us\":{},\"p99_us\":{},\"answered\":{},\"correct\":{},\"false_act_vs_gate\":{}}},\n  \"tuple_ratio_b_over_a\":{:.4},\n  \"verdict\":{{\"H1\":\"{}\",\"H2\":\"N/A (sem GPU; braco C exige feature gpu)\"}},\n  \"rows\":[{}]\n}}\n",
+        "{{\n  \"schema\":\"aether.multihop_join_c01d/1\",\n  \"run_id\":\"{}\",\n  \"host\":\"{}\",\n  \"head\":\"{}\",\n  \"seeds\":\"0x1520\",\n  \"baseline_sha256\":\"{}\",\n  \"corpus_sha256\":\"{}\",\n  \"manifest_sha256\":\"{}\",\n  \"baseline_scope\":\"gate+corpus\",\n  \"gate_read_after_arms\":true,\n  \"n_facts\":{},\n  \"queries\":40,\n  \"answers_equal_gate\":{},\n  \"arm_a\":{{\"tuples\":{},\"p50_us\":{},\"p99_us\":{},\"correct_answerable\":{}}},\n  \"arm_b\":{{\"tuples\":{},\"p50_us\":{},\"p99_us\":{},\"answered\":{},\"correct\":{},\"false_act\":{},\"false_act_vs_gate\":{}}},\n  \"tuple_ratio_b_over_a\":{:.4},\n  \"verdict\":{{\"H1\":\"{}\",\"H2\":\"N/A (sem GPU; braco C exige feature gpu)\"}},\n  \"rows\":[{}]\n}}\n",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
@@ -322,6 +336,7 @@ fn main() {
         p99b,
         answered_b,
         correct_b,
+        false_act_expected,
         false_act_gate_b,
         ratio,
         h1,
