@@ -414,6 +414,13 @@ valor novo vencer o antigo no recall. O `supersede` existe e é explícito
 dilema estabilidade–plasticidade da literatura, agora com número: o próximo
 passo é um teste com supersede explícito e ranking de validade temporal.
 
+**Com supersede explícito (mesma data):** 10 fatos + 30 distratores, e
+`curate op=supersede` para 5 fatos reescritos. O top-1 devolveu o valor novo em
+**5/5 (100%)** → **GO no caminho explícito**. A leitura histórica
+(`historical=true`) continua auditável e o recall global não vê o escopo
+(0 vazamentos). Conclusão: a plasticidade existe e funciona; o que falta é o
+caminho default resolver conflito sozinho (ranking por validade temporal).
+
 ---
 
 ## 7. Regressões
@@ -458,7 +465,7 @@ Metas com autoridade 120, host ROCKY, head `6241a8f`.
 | P3 | parcial (busca NO-GO) | e-graph comprime mais que a linha sintática; composição reduz 3,2% (<30%) |
 | R3 | parcial | 8 transformações; ECE 0,0047; `pass@1 = pass@2 = 600`; ARC livre segue fora |
 | R2 | fechada | kernel block-Gibbs GPU 6,8×; verificação certificada 1,508 vs 0,182 cert/ms (8,26×), 0 unsound |
-| P6 | parcial | retenção 1,0 e 0 vazamentos; adaptação default 0/4 (supersede explícito necessário) |
+| P6 | parcial | retenção 1,0 e 0 vazamentos; supersede explícito 5/5 GO; default ADD-only 0/4 |
 | R1 | fechada (capacidade) | ≥16.384 padrões a erro 0; bacia honeycomb 0,00 segue aberta |
 | N6 | NO-GO | escore OOD novo; limiar sozinho não resolve |
 | P1–P6 | não iniciadas | onda 2, na ordem do plano |
