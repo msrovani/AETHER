@@ -114,21 +114,22 @@ tamanho de biblioteca, conhecimento irrelevante):
 por instância held-out: DPLL plano, biblioteca aprendida, **yoked** (mesmo número
 de leis, variáveis permutadas e sinais sorteados) e **fresh** (sondagem da própria
 instância, sem biblioteca durável). A família plantada tem n=24, m=200, treino de
-15 e held-out de 15 SAT + 12 UNSAT (bloco de 8 cláusulas sobre 3 variáveis).
+15 e held-out de 45 SAT + 12 UNSAT (bloco de 8 cláusulas sobre 3 variáveis).
 
 | Braço | Mediana (nós) | Busca | Verificação | Total |
 |---|---:|---:|---:|---:|
-| plano | 10,0 | 372 | 0 | 372 |
-| +lei | **7,0** | 216 | 8.418 | 8.634 |
-| yoked | 10,0 | 310 | 8.616 | 8.926 |
-| fresh | **7,0** | 240 | 23.281 | 23.521 |
+| plano | 18,0 | 1.054 | 0 | 1.054 |
+| +lei | **9,0** | 534 | 24.131 | 24.665 |
+| yoked | 15,0 | 852 | 24.391 | 25.243 |
+| fresh | **9,0** | 558 | 69.840 | 70.398 |
 
-- Pareado de busca: lei×yoked **14/13/0**; lei×fresh **12/15/0**.
-- Pareado de total: lei×yoked **13/12/2**; lei×fresh **27/0/0**.
-- Treino da biblioteca: 13.294 nós → **break-even 24,1 instâncias** (27 medidas).
-- **0 falso-act**, **0 unsound**, 27/27 respostas corretas (inclui as 12 UNSAT).
-- Coloração 3 cores: **NO-GO** (busca 6,0 em todos os braços; MDL rejeitado;
-  break-even 8,6).
+- Pareado de busca: lei×yoked **42/15/0**; lei×fresh **12/45/0**.
+- Pareado de total: lei×yoked **38/12/7**; lei×fresh **57/0/0**.
+- Treino da biblioteca: 13.294 nós → **break-even 16,6 instâncias** (57 medidas).
+- **0 falso-act**, **0 unsound**, 57/57 respostas corretas (inclui as 12 UNSAT).
+- Coloração 3 cores (12 nós, 12 held-out): plano 6,0 vs lei/yoked/fresh **5,0**;
+  MDL rejeitado; pareado total lei×yoked **5/0/7** → **NO-GO** (o ganho é da
+  verificação genérica, não da biblioteca).
 - Probe do currículo (`examples/law_curriculum_probe.rs`, n=20): cauda
   **15,50 → 8,10**, yoked **10,10**, fresh **8,10**; custo de cauda
   2.994/3.056/8.884; **0 inversões**.

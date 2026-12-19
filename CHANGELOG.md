@@ -12,10 +12,11 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
   `measure_curriculum_arms` (plano/lei/yoked/fresh por episódio) e critério
   estrito (empate com controle = NO-GO). `curriculum_harness` schema
   `aether.curriculum/4` mede mediana/média/p90, pareado e custo separado:
-  3-SAT plantado n=24 com 15 SAT + 12 UNSAT held-out, lei mediana 7 vs plano 10
-  e yoked 10; fresh empata em busca (7) mas custa 23.521 vs 8.634 nós;
-  break-even do treino 24,1 instâncias; 0 falso-act/unsound. Coloração 3 cores
-  NO-GO. Detalhe em `docs/LLM_EDGE_ABLATION.md` §5.1.1.
+  3-SAT plantado n=24 com 45 SAT + 12 UNSAT held-out, lei mediana 9 vs plano 18
+  e yoked 15; fresh empata em busca (9) mas custa 70.398 vs 24.665 nós;
+  break-even do treino 16,6 instâncias; 0 falso-act/unsound. Coloração 3 cores
+  (12 nós) NO-GO, pareado total lei×yoked 5/0/7. Detalhe em
+  `docs/LLM_EDGE_ABLATION.md` §5.1.1.
 
 ### Corrigido
 

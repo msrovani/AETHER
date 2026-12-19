@@ -29,14 +29,14 @@ use aether_engine::core::logic_pipeline::Clause3;
 
 const PLANTED_N: usize = 24;
 const PLANTED_M: usize = 200; // alta densidade: solução plantada única, biblioteca cheia
-const PLANTED_COUNT: usize = 30;
+const PLANTED_COUNT: usize = 60;
 const UNSAT_COUNT: usize = 12;
 const PLANTED_TRAIN: usize = 15;
 
-const COLOR_NODES: usize = 8;
-const COLOR_EDGES: usize = 4;
-const COLOR_COUNT: usize = 20;
-const COLOR_TRAIN: usize = 10;
+const COLOR_NODES: usize = 12;
+const COLOR_EDGES: usize = 6;
+const COLOR_COUNT: usize = 24;
+const COLOR_TRAIN: usize = 12;
 
 fn rng(seed: u64) -> impl FnMut() -> u64 {
     let mut x = seed | 1;
