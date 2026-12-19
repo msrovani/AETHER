@@ -7,10 +7,12 @@
 //! * `macro`: hierarquia por macro-ação repetida (desenho antigo);
 //! * `subgoal`: hierarquia por subgoal contínuo na reta `z + t·(goal − z)`.
 //!
-//! * fidelidade = `||z_modelo_H − z_real_H||²`;
-//! * sucesso = distância final ao objetivo abaixo do raio;
-//! * abstenção = limiar em erro previsto, escolhido na metade de calibração com
-//!   0 falhas, medido na metade de teste.
+//! Calibração: o erro previsto pelo modelo é ~0 mesmo quando o real degrada, então
+//! ele não pode ser o escore. O escore novo é o **resíduo online do prefixo**
+//! (`||z_modelo − z_real||²` nos primeiros passos), que é observável em
+//! implantação e cresce com o descompasso. A confiança é ajustada por isotônica
+//! na metade de calibração e avaliada na metade de teste; a abstenção escolhe o
+//! limiar só na calibração.
 //!
 //! Grava `data/aether_p5_planner.json`. T2 apenas.
 
@@ -22,6 +24,7 @@ const GRID: [f32; 3] = [-1.0, 0.0, 1.0];
 const SUBGOAL_STEPS: [f32; 5] = [0.2, 0.4, 0.6, 0.8, 1.0];
 const LAMBDA: f32 = 0.001;
 const SUCCESS_RADIUS2: f32 = 0.09; // 0,3²
+const PROBE_STEPS: usize = 4;
 const TASKS_PER_LEVEL: usize = 200;
 const LEVELS: [f32; 5] = [0.0, 0.5, 1.0, 1.5, 2.0];
 
@@ -42,19 +45,32 @@ fn real_step(a: [[f32; 2]; 2], z: [f32; 2], u: [f32; 2]) -> [f32; 2] {
     [x.tanh(), y.tanh()]
 }
 
-fn real_rollout(a: [[f32; 2]; 2], z0: [f32; 2], plan: &[Vec<f32>]) -> [f32; 2] {
-    let mut z = z0;
-    for u in plan {
-        z = real_step(
-            a,
-            z,
-            [
-                u.first().copied().unwrap_or(0.0),
-                u.get(1).copied().unwrap_or(0.0),
-            ],
-        );
+/// Executa no real e devolve `(final, resíduo² do prefixo)`; o resíduo compara
+/// o estado real com o que o modelo previa após cada ação.
+fn real_trace(
+    a: [[f32; 2]; 2],
+    model: &LatentWorld,
+    z0: [f32; 2],
+    plan: &[Vec<f32>],
+    probe: usize,
+) -> ([f32; 2], f32) {
+    let mut zr = z0;
+    let mut zm = z0.to_vec();
+    let mut next_z = [0.0f32; 2];
+    let mut resid = 0.0f32;
+    for (t, u) in plan.iter().enumerate() {
+        let uv = [
+            u.first().copied().unwrap_or(0.0),
+            u.get(1).copied().unwrap_or(0.0),
+        ];
+        zr = real_step(a, zr, uv);
+        model.step(&zm, &uv, &mut next_z);
+        zm.copy_from_slice(&next_z);
+        if t < probe {
+            resid += dist2(zr, [zm[0], zm[1]]);
+        }
     }
-    z
+    (zr, resid)
 }
 
 fn model_final(model: &LatentWorld, z0: [f32; 2], plan: &[Vec<f32>]) -> [f32; 2] {
@@ -85,6 +101,13 @@ impl Planner {
     }
 }
 
+#[derive(Clone, Copy)]
+struct TaskSample {
+    pred_err: f32,
+    prefix_res: f32,
+    ok: bool,
+}
+
 struct Level {
     mismatch: f32,
     mean_fidelity: f64,
@@ -92,14 +115,21 @@ struct Level {
     success: f64,
 }
 
-struct Eval {
-    levels: Vec<Level>,
-    ece: f64,
-    tau: Option<f32>,
+struct Calibration {
+    ece_old: f64,
+    ece_res_cal: f64,
+    ece_res_test: f64,
+    blocks: usize,
+    tau: Option<f64>,
     coverage: f64,
     failures: usize,
     answered: usize,
     failure_rate: f64,
+}
+
+struct Eval {
+    levels: Vec<Level>,
+    cal: Calibration,
 }
 
 /// ECE de `p` (probabilidade declarada de sucesso) contra `y`.
@@ -135,10 +165,111 @@ fn ece(p: &[f64], y: &[bool]) -> f64 {
     total
 }
 
+/// Isotônica (PAV) sobre `(escore, sucesso)`; devolve `(teto_do_bloco, média)`.
+fn isotonic_fit(points: &[(f32, bool)]) -> Vec<(f32, f64)> {
+    let mut pts: Vec<(f32, f64)> = points
+        .iter()
+        .map(|&(x, y)| (x, if y { 1.0 } else { 0.0 }))
+        .collect();
+    pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Blocos: (x_min, x_max, soma_y, contagem).
+    let mut blocks: Vec<(f32, f32, f64, usize)> = Vec::new();
+    for (x, y) in pts {
+        blocks.push((x, x, y, 1));
+        while blocks.len() >= 2 {
+            let (a, b) = (blocks[blocks.len() - 2], blocks[blocks.len() - 1]);
+            if a.2 / a.3 as f64 <= b.2 / b.3 as f64 {
+                break;
+            }
+            blocks.pop();
+            blocks.pop();
+            blocks.push((a.0, b.1, a.2 + b.2, a.3 + b.3));
+        }
+    }
+    blocks
+        .into_iter()
+        .map(|(_, hi, sy, c)| (hi, sy / c as f64))
+        .collect()
+}
+
+fn isotonic_apply(blocks: &[(f32, f64)], x: f32) -> f64 {
+    for &(hi, m) in blocks {
+        if x <= hi {
+            return m;
+        }
+    }
+    blocks.last().map(|b| b.1).unwrap_or(0.0)
+}
+
+fn calibrate(samples: &[TaskSample]) -> Calibration {
+    let cal: Vec<&TaskSample> = samples.iter().step_by(2).collect();
+    let test: Vec<&TaskSample> = samples.iter().skip(1).step_by(2).collect();
+
+    let old_p: Vec<f64> = samples
+        .iter()
+        .map(|s| 1.0 / (1.0 + f64::from(s.pred_err)))
+        .collect();
+    let old_y: Vec<bool> = samples.iter().map(|s| s.ok).collect();
+    let ece_old = ece(&old_p, &old_y);
+
+    // Escore: menor resíduo = maior confiança (isotônica exige ordem crescente).
+    let fit: Vec<(f32, bool)> = cal.iter().map(|s| (-s.prefix_res, s.ok)).collect();
+    let blocks = isotonic_fit(&fit);
+    let p_cal: Vec<f64> = cal
+        .iter()
+        .map(|s| isotonic_apply(&blocks, -s.prefix_res))
+        .collect();
+    let y_cal: Vec<bool> = cal.iter().map(|s| s.ok).collect();
+    let p_test: Vec<f64> = test
+        .iter()
+        .map(|s| isotonic_apply(&blocks, -s.prefix_res))
+        .collect();
+    let y_test: Vec<bool> = test.iter().map(|s| s.ok).collect();
+
+    let mut cand: Vec<f64> = p_cal.clone();
+    cand.sort_by(f64::total_cmp);
+    cand.dedup();
+    let mut tau = None;
+    for t in cand {
+        let answered = p_cal.iter().filter(|&&p| p >= t).count();
+        let fails = p_cal
+            .iter()
+            .zip(&y_cal)
+            .filter(|(&p, &ok)| p >= t && !ok)
+            .count();
+        if answered >= 20 && fails as f64 / answered as f64 <= 0.05 {
+            tau = Some(t);
+            break;
+        }
+    }
+    let (answered, failures) = match tau {
+        Some(t) => {
+            let answered = p_test.iter().filter(|&&p| p >= t).count();
+            let failures = p_test
+                .iter()
+                .zip(&y_test)
+                .filter(|(&p, &ok)| p >= t && !ok)
+                .count();
+            (answered, failures)
+        }
+        None => (0, 0),
+    };
+    Calibration {
+        ece_old,
+        ece_res_cal: ece(&p_cal, &y_cal),
+        ece_res_test: ece(&p_test, &y_test),
+        blocks: blocks.len(),
+        tau,
+        coverage: answered as f64 / test.len().max(1) as f64,
+        failures,
+        answered,
+        failure_rate: failures as f64 / answered.max(1) as f64,
+    }
+}
+
 fn measure(model: &LatentWorld, planner: Planner) -> Eval {
     let mut seed = 0x5EED_2026u64;
-    // (fidelidade, erro previsto, sucesso) de todas as tarefas.
-    let mut pooled: Vec<(f32, f32, bool)> = Vec::new();
+    let mut samples: Vec<TaskSample> = Vec::new();
     let mut levels = Vec::new();
     for mismatch in LEVELS {
         let rot = 0.2 * mismatch;
@@ -157,14 +288,18 @@ fn measure(model: &LatentWorld, planner: Planner) -> Eval {
                 continue;
             };
             let mf = model_final(model, z0, &plan);
-            let rf = real_rollout(a_real, z0, &plan);
+            let (rf, prefix_res) = real_trace(a_real, model, z0, &plan, PROBE_STEPS);
             let pred_err = dist2(mf, goal);
             let fidelity = dist2(mf, rf);
             let ok = dist2(rf, goal) < SUCCESS_RADIUS2;
             fid += f64::from(fidelity);
             pred += f64::from(pred_err);
             wins += usize::from(ok);
-            pooled.push((fidelity, pred_err, ok));
+            samples.push(TaskSample {
+                pred_err,
+                prefix_res,
+                ok,
+            });
         }
         let n = TASKS_PER_LEVEL as f64;
         levels.push(Level {
@@ -174,47 +309,9 @@ fn measure(model: &LatentWorld, planner: Planner) -> Eval {
             success: wins as f64 / n,
         });
     }
-
-    // Calibração: p_sucesso = 1/(1 + erro previsto), declarado antes de medir.
-    let p: Vec<f64> = pooled
-        .iter()
-        .map(|(_, e, _)| 1.0 / (1.0 + f64::from(*e)))
-        .collect();
-    let y: Vec<bool> = pooled.iter().map(|(_, _, ok)| *ok).collect();
-    let ece_all = ece(&p, &y);
-
-    // Abstenção: maior limiar de erro previsto com ≤5% de falhas e ≥20 respostas
-    // na metade de calibração (par); medido na metade ímpar.
-    let cal: Vec<(f32, f32, bool)> = pooled.iter().copied().step_by(2).collect();
-    let test: Vec<(f32, f32, bool)> = pooled.iter().copied().skip(1).step_by(2).collect();
-    let mut candidates: Vec<f32> = cal.iter().map(|(_, e, _)| *e).collect();
-    candidates.sort_by(f32::total_cmp);
-    let mut tau = f32::NEG_INFINITY;
-    for t in candidates {
-        let answered_cal = cal.iter().filter(|(_, e, _)| *e <= t).count();
-        let fails_cal = cal.iter().filter(|(_, e, ok)| *e <= t && !*ok).count();
-        if answered_cal >= 20 && fails_cal as f64 / answered_cal as f64 <= 0.05 {
-            tau = t;
-        }
-    }
-    let mut answered = 0usize;
-    let mut failures = 0usize;
-    for (_, e, ok) in &test {
-        if *e <= tau {
-            answered += 1;
-            if !*ok {
-                failures += 1;
-            }
-        }
-    }
     Eval {
         levels,
-        ece: ece_all,
-        tau: tau.is_finite().then_some(tau),
-        coverage: answered as f64 / test.len().max(1) as f64,
-        failures,
-        answered,
-        failure_rate: failures as f64 / answered.max(1) as f64,
+        cal: calibrate(&samples),
     }
 }
 
@@ -230,17 +327,21 @@ fn eval_json(e: &Eval) -> String {
         })
         .collect();
     let tau = e
+        .cal
         .tau
         .map(|t| format!("{t:.6}"))
         .unwrap_or_else(|| "null".to_string());
     format!(
-        "{{\n      \"levels\":[\n        {}\n      ],\n      \"calibration\":{{\"model\":\"p=1/(1+erro_previsto)\",\"ece\":{:.6}}},\n      \"abstention\":{{\"tau\":{tau},\"coverage\":{:.6},\"failures\":{},\"answered\":{},\"failure_rate\":{:.6}}}\n    }}",
+        "{{\n      \"levels\":[\n        {}\n      ],\n      \"calibration\":{{\"model\":\"isotônica(resíduo online do prefixo)\",\"ece_old\":{:.6},\"ece_res_cal\":{:.6},\"ece_res_test\":{:.6},\"blocks\":{}}},\n      \"abstention\":{{\"tau\":{tau},\"coverage\":{:.6},\"failures\":{},\"answered\":{},\"failure_rate\":{:.6}}}\n    }}",
         levels.join(",\n        "),
-        e.ece,
-        e.coverage,
-        e.failures,
-        e.answered,
-        e.failure_rate
+        e.cal.ece_old,
+        e.cal.ece_res_cal,
+        e.cal.ece_res_test,
+        e.cal.blocks,
+        e.cal.coverage,
+        e.cal.failures,
+        e.cal.answered,
+        e.cal.failure_rate
     )
 }
 
@@ -260,23 +361,23 @@ fn main() {
             s.mean_fidelity
         );
     }
-    println!(
-        "calibração ECE: macro {:.4} · subgoal {:.4}",
-        macro_eval.ece, subgoal_eval.ece
-    );
     for (name, e) in [("macro", &macro_eval), ("subgoal", &subgoal_eval)] {
         println!(
-            "abstenção {name}: τ={:?} · cobertura {:.1}% · falhas {}/{} · ECE {:.4}",
-            e.tau,
-            100.0 * e.coverage,
-            e.failures,
-            e.answered,
-            e.ece
+            "calibração {name}: ECE antigo {:.4} · resíduo cal {:.4} · resíduo teste {:.4} · blocos {}",
+            e.cal.ece_old, e.cal.ece_res_cal, e.cal.ece_res_test, e.cal.blocks
+        );
+        println!(
+            "abstenção {name}: τ={:?} · cobertura {:.1}% · falhas {}/{} · taxa {:.3}",
+            e.cal.tau,
+            100.0 * e.cal.coverage,
+            e.cal.failures,
+            e.cal.answered,
+            e.cal.failure_rate
         );
     }
 
     let json = format!(
-        "{{\n  \"schema\":\"aether.p5_planner/2\",\n  \"tier\":\"T2\",\n  \"horizon\":{HORIZON},\n  \"tasks_per_level\":{TASKS_PER_LEVEL},\n  \"subgoal_steps\":{SUBGOAL_STEPS:?},\n  \"planners\":{{\n    \"macro\": {},\n    \"subgoal\": {}\n  }}\n}}\n",
+        "{{\n  \"schema\":\"aether.p5_planner/3\",\n  \"tier\":\"T2\",\n  \"horizon\":{HORIZON},\n  \"tasks_per_level\":{TASKS_PER_LEVEL},\n  \"subgoal_steps\":{SUBGOAL_STEPS:?},\n  \"probe_steps\":{PROBE_STEPS},\n  \"planners\":{{\n    \"macro\": {},\n    \"subgoal\": {}\n  }}\n}}\n",
         eval_json(&macro_eval),
         eval_json(&subgoal_eval)
     );

@@ -33,8 +33,9 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 - **P5 com subgoal contínuo (`LatentWorld::plan_hierarchical_subgoal`):** o
   nível grosseiro escolhe um ponto na reta `z + t·(goal − z)` em vez de
   macro-ações repetidas. No harness P5, sucesso 36,5→100% (descompasso 0),
-  20→99% (1,0) e 9,5→44,5% (2,0); ECE de abstenção 0,6612→0,1621, ainda NO-GO.
-  `data/aether_p5_planner.json` schema 2 com os dois planejadores.
+  20→99% (1,0) e 9,5→44,5% (2,0). Abstenção calibrada pelo resíduo online do
+  prefixo (isotônica treino/teste): ECE 0,1621→0,0338, cobertura 79,6% com 3,3%
+  de falhas no teste. `data/aether_p5_planner.json` schema 3.
 
 ### Corrigido
 

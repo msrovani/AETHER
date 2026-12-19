@@ -355,10 +355,20 @@ planejadores):
 | 2,0 | 9,5% | **44,5%** | 0,0678 / 0,1107 |
 
 A metade de planejamento passa a bater o baseline com margem: o subgoal contínuo
-é a correção que o diagnóstico pedia. A abstenção continua **NO-GO**: o ECE cai
-de 0,6612 para **0,1621** (acima do teto 0,10) e nenhum limiar atinge ≤5% de
-falhas com ≥20 respostas. Artefato `data/aether_p5_planner.json` (schema 2, dois
-planejadores). P5 segue parcial: planejamento GO, abstenção NO-GO.
+é a correção que o diagnóstico pedia.
+
+**Calibração pelo resíduo online (medido em 2026-12-19):** o erro previsto pelo
+modelo é ~0 mesmo quando o real degrada (0,00087 em todos os níveis), então ele
+não serve de escore. O escore novo é o resíduo `||z_modelo − z_real||²` nos 4
+primeiros passos (observável em implantação), ajustado por isotônica na metade de
+calibração e avaliado na metade de teste: ECE cai de 0,1621 (escore antigo) para
+**0,0338**. A abstenção escolhe o limiar só na calibração e, no teste, cobre
+**79,6%** com **13/398 = 3,3%** de falhas (critério ≤5%). O planejador macro não
+consegue: ECE de teste 0,0309, mas nenhum limiar atinge ≤5% de falhas com ≥20
+respostas (as falhas dele vêm do plano, não do modelo). Artefato
+`data/aether_p5_planner.json` (schema 3, dois planejadores). P5 fecha no harness:
+planejamento GO, abstenção GO, T2. O artefato do plano
+(`aether_jepa_planner.json`) e o domínio incorporado seguem pendentes.
 
 ### 6.6 P3 · Library learning sobre e-graphs (parcial)
 
@@ -481,7 +491,7 @@ Metas com autoridade 120, host ROCKY, head `6241a8f`.
 | P1 | fechada | `AdaptivePort`: 3→0 chamadas de backend (−100%), reset por tarefa |
 | P2 | fechada (NO-GO) | ordem latente não reduz nós (237→251); mecanismo sound e determinístico |
 | P4 | fechada (GO) | `max_product`: −32,5% em held-out, 0 unsound |
-| P5 | parcial (planejamento GO, abstenção NO-GO) | subgoal contínuo sobe o sucesso (36,5→100% no descompasso 0; 9,5→44,5% em 2,0); abstenção ECE 0,1621 ainda NO-GO |
+| P5 | fechada no harness (GO) | subgoal contínuo: sucesso 36,5→100% (descompasso 0), 9,5→44,5% (2,0); abstenção por resíduo online ECE 0,0338, 79,6% de cobertura com 3,3% de falhas |
 | P3 | parcial (busca NO-GO) | e-graph comprime mais que a linha sintática; composição reduz 3,2% (<30%) |
 | R3 | parcial | 8 transformações; ECE 0,0047; `pass@1 = pass@2 = 600`; ARC livre segue fora |
 | R2 | fechada | kernel block-Gibbs GPU 6,8×; verificação certificada 1,508 vs 0,182 cert/ms (8,26×), 0 unsound |

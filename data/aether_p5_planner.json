@@ -1,9 +1,10 @@
 {
-  "schema":"aether.p5_planner/2",
+  "schema":"aether.p5_planner/3",
   "tier":"T2",
   "horizon":16,
   "tasks_per_level":200,
   "subgoal_steps":[0.2, 0.4, 0.6, 0.8, 1.0],
+  "probe_steps":4,
   "planners":{
     "macro": {
       "levels":[
@@ -13,7 +14,7 @@
         {"mismatch":1.5,"mean_fidelity":0.034616,"mean_predicted_err":0.126811,"success_rate":0.1800},
         {"mismatch":2,"mean_fidelity":0.067845,"mean_predicted_err":0.128205,"success_rate":0.0950}
       ],
-      "calibration":{"model":"p=1/(1+erro_previsto)","ece":0.661163},
+      "calibration":{"model":"isotônica(resíduo online do prefixo)","ece_old":0.661163,"ece_res_cal":0.012453,"ece_res_test":0.030899,"blocks":13},
       "abstention":{"tau":null,"coverage":0.000000,"failures":0,"answered":0,"failure_rate":0.000000}
     },
     "subgoal": {
@@ -24,8 +25,8 @@
         {"mismatch":1.5,"mean_fidelity":0.062697,"mean_predicted_err":0.000873,"success_rate":0.7500},
         {"mismatch":2,"mean_fidelity":0.110699,"mean_predicted_err":0.000866,"success_rate":0.4450}
       ],
-      "calibration":{"model":"p=1/(1+erro_previsto)","ece":0.162132},
-      "abstention":{"tau":null,"coverage":0.000000,"failures":0,"answered":0,"failure_rate":0.000000}
+      "calibration":{"model":"isotônica(resíduo online do prefixo)","ece_old":0.162132,"ece_res_cal":0.000000,"ece_res_test":0.033752,"blocks":308},
+      "abstention":{"tau":0.666667,"coverage":0.796000,"failures":13,"answered":398,"failure_rate":0.032663}
     }
   }
 }
