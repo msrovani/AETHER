@@ -148,3 +148,51 @@ Testá-la exige um modo magnitude-aware no núcleo, com gate de T0 próprio. A
 evidência externa (HRR real vs FHRR só-fase; memória fase-codificada com
 amplitude) sustenta a hipótese, mas não há teste barato fora do núcleo.
 
+### Rodada 2026-12-19 · P6 · mitigação do OOD por classe (sonda, não promove)
+
+Sonda `sonda_e1_ood_por_classe` em `tests/e1_e3_curriculum_gate.rs` (v2; não
+altera o gate nem `data/e1_ood_manifest.json`). Pré-registro: excluir a classe
+invariante por norma (`kind == "amplitude"`; AUC 0,486 na v1), Platt na
+calibração, τ agrupado sem a invariante e τ por classe; GO mitigação se
+rejeição ≥ 0,95 em toda classe não invariante, falso-ato = 0, suporte ≥ 0,90 e
+ECE ≤ 0,05.
+
+| Medida | v1 (pool com amplitude_x2) | v2 (sem a invariante) |
+|---|---:|---:|
+| τ | 0,6694 | 0,5000 |
+| rejeição OOD por classe | 1,000 em todas | 1,000 nas 4 não invariantes (τ agrupado e τ por classe) |
+| falso-ato | 0 | 0 |
+| **suporte** | **0,000** | **0,833** |
+| ECE | 0,1484 | 0,1962 |
+| AUC vs in (`amplitude_x2`) | 0,486 | 0,486 (excluída) |
+
+**Veredito: NO-GO no critério pré-registrado** (suporte 0,833 < 0,90; ECE
+0,1962 > 0,05). Ganho real: o suporte sai de 0,000 para 0,833 e o falso-ato
+fica 0; o piso furado era mesmo o manifesto. O que resta não é separabilidade
+OOD (AUC ≈ 1 em todas as classes), é a **calibração do Platt** (ECE
+0,1962, τ no piso 0,5): 5/30 in-dist caem abaixo de 0,5. Próximo passo único:
+calibração com 2 features (score + margem) ou por classe, medindo o mesmo
+trio. Artefato: `target/e1_ood_class_probe.json` →
+`data/aether_e1_ood_class_probe.json` (+ meta).
+
+### Rodada 2026-12-19 · P6 · Platt 2-features (sonda v3, não promove)
+
+Sonda `sonda_e1_ood_2feat` em `tests/e1_e3_curriculum_gate.rs`. Mesmo
+manifesto, seeds, metades e exclusão de `amplitude` da v2. Platt
+`p = σ(a·score + c·margin + b)` só na calibração. Critério igual ao da v2.
+
+| Medida | v2 (Platt 1-D) | v3 (score+margem) |
+|---|---:|---:|
+| suporte | 0,833 | **0,883** |
+| ECE | 0,1962 | **0,1584** |
+| falso-ato | 0 | 0 |
+| rejeição (4 classes) | 1,000 | 1,000 |
+| τ pool | 0,5000 | 0,5000 |
+
+**Veredito: NO-GO** (suporte 0,883 < 0,90; ECE 0,1584 > 0,05). A margem
+ajuda, mas não fecha o piso. Diagnóstico posterior: nenhum p OOD de
+calibração chega a 0,5 (máximos 0,355 / 0,347 / 0,296 / 0,362). O
+`τ_pool = 0,500001` vem do piso `fold(0.5)` herdado da regra do gate, não
+de OOD mal separado. Artefato:
+`target/e1_ood_2feat_probe.json` → `data/aether_e1_ood_2feat_probe.json`
+(+ meta). Gate E1 intocado.

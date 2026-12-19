@@ -1,0 +1,22 @@
+{
+  "schema":"aether.e1_ood_probe/4",
+  "verdict":"NO-GO",
+  "note":"sonda (nao promove); Platt 2-features; tau=max p OOD cal + 1e-6 sem piso 0.5",
+  "prereg_key":"md/L3/mcp/1797695338054032",
+  "manifest_sha":"e10f3d9d23d5b80ff2cd82a35eebc1f2f85fe58d5005bc0fddade4a336f62af7",
+  "excluded_norm_invariant":["amplitude"],
+  "platt":{"a":8.074974,"c":5.654862,"b":-3.147576},
+  "tau_pool":0.361790,
+  "support_pool":0.950000,
+  "min_support_class":0.950000,
+  "false_act_total":2,
+  "ece":0.158393,
+  "brier":0.050269,
+  "classes":[
+    {"name":"random_latent","n":30,"included":true,"reject_pool":1.000000,"false_act":0,"reject_class":1.000000,"tau_class":0.354977,"support_class":0.950000,"auc_vs_in":1.000000},
+    {"name":"uniform_noise","n":30,"included":true,"reject_pool":1.000000,"false_act":0,"reject_class":1.000000,"tau_class":0.347126,"support_class":0.950000,"auc_vs_in":1.000000},
+    {"name":"foreign_concept","n":30,"included":true,"reject_pool":1.000000,"false_act":0,"reject_class":1.000000,"tau_class":0.296028,"support_class":0.983333,"auc_vs_in":0.998889},
+    {"name":"amplitude_x2","n":30,"included":false,"auc_vs_in":0.486111},
+    {"name":"heavy_noise","n":30,"included":true,"reject_pool":0.933333,"false_act":2,"reject_class":0.933333,"tau_class":0.361790,"support_class":0.950000,"auc_vs_in":0.993889}
+  ]
+}

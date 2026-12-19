@@ -44,8 +44,9 @@ pub fn load_dec_view() -> DecView {
                 .map(str::to_string)
         })
         .unwrap_or_else(|| "vega-u-0.8b AND gemma-prose".into());
+    let policy = crate::agent::policy::load_from_env();
     DecView {
-        status: DecTomadaStatus::from_env(),
+        status: DecTomadaStatus::from_env_with(policy.as_ref()),
         upgrade,
         catalog_lines,
         engine_label,

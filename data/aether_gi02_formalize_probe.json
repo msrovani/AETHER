@@ -1,0 +1,662 @@
+{
+  "schema": "aether.gi02_formalize_probe/1",
+  "probe": "GI-02 acao 3 formalizacao verbal -> restricao tipada",
+  "promotes_gate": false,
+  "authority_cap": 120,
+  "model": "qwen3-embedding-0.6b",
+  "model_id": "Qwen/Qwen3-Embedding-0.6B",
+  "native_dim": 1024,
+  "dim": 768,
+  "n_cal": 16,
+  "n_test": 48,
+  "n_reject": 6,
+  "n_texts_embedded": 70,
+  "ms_per_text": 854.794,
+  "tau_pool": 0.054689,
+  "loo_errors": [
+    {
+      "text": "Qual é a capital do Brasil?",
+      "label": "ask.capital",
+      "top1": "ask.moeda",
+      "margin": 0.027344
+    },
+    {
+      "text": "Qual é a moeda do Brasil?",
+      "label": "ask.moeda",
+      "top1": "ask.capital",
+      "margin": 0.054688
+    },
+    {
+      "text": "Qual é a população do Brasil?",
+      "label": "ask.populacao",
+      "top1": "ask.capital",
+      "margin": 0.042969
+    },
+    {
+      "text": "Quem é o presidente do Brasil?",
+      "label": "ask.presidente",
+      "top1": "ask.capital",
+      "margin": 0.03125
+    },
+    {
+      "text": "O que a memória sabe sobre o Brasil?",
+      "label": "recall",
+      "top1": "ask.populacao",
+      "margin": 0.003906
+    },
+    {
+      "text": "Recupere os fatos sobre Portugal.",
+      "label": "recall",
+      "top1": "ask.continente",
+      "margin": 0.003906
+    }
+  ],
+  "embedding": {
+    "accepted_correct": 42,
+    "accepted_wrong": 2,
+    "abstained": 4,
+    "accuracy_over_test": 0.875,
+    "coverage": 0.916667,
+    "false_act": 5,
+    "reject_accepted": 3,
+    "margin_correct_min": 0.097656,
+    "margin_correct_max": 0.386719,
+    "margin_wrong_max": 0.130859
+  },
+  "lexical_baseline": {
+    "correct": 31,
+    "wrong": 0,
+    "abstained": 17,
+    "accuracy_over_test": 0.645833,
+    "reject_accepted": 0,
+    "keywords": {
+      "ask.capital": [
+        "capital"
+      ],
+      "ask.idioma": [
+        "idioma",
+        "lingua"
+      ],
+      "ask.moeda": [
+        "moeda",
+        "dinheiro"
+      ],
+      "ask.populacao": [
+        "populacao",
+        "habitantes"
+      ],
+      "ask.presidente": [
+        "presidente",
+        "governante"
+      ],
+      "ask.continente": [
+        "continente"
+      ],
+      "recall": [
+        "memoria",
+        "recupere",
+        "lembrar",
+        "lembre"
+      ],
+      "verify": [
+        "verifique",
+        "verifica",
+        "confira",
+        "valide"
+      ]
+    }
+  },
+  "gain_over_lexical": 0.229167,
+  "criteria": {
+    "a_accuracy_ge_0.75": true,
+    "b_false_act_eq_0": false,
+    "c_gain_ge_0.20": true
+  },
+  "verdict": "NO-GO",
+  "per_class": [
+    {
+      "class": "ask.capital",
+      "n": 6,
+      "accepted_correct": 4,
+      "accepted_wrong": 0,
+      "abstained": 2,
+      "min_margin": 0.015625,
+      "max_margin": 0.230469
+    },
+    {
+      "class": "ask.idioma",
+      "n": 6,
+      "accepted_correct": 4,
+      "accepted_wrong": 1,
+      "abstained": 1,
+      "min_margin": 0.042969,
+      "max_margin": 0.222656
+    },
+    {
+      "class": "ask.moeda",
+      "n": 6,
+      "accepted_correct": 5,
+      "accepted_wrong": 0,
+      "abstained": 1,
+      "min_margin": 0.039062,
+      "max_margin": 0.214844
+    },
+    {
+      "class": "ask.populacao",
+      "n": 6,
+      "accepted_correct": 6,
+      "accepted_wrong": 0,
+      "abstained": 0,
+      "min_margin": 0.121094,
+      "max_margin": 0.265625
+    },
+    {
+      "class": "ask.presidente",
+      "n": 6,
+      "accepted_correct": 6,
+      "accepted_wrong": 0,
+      "abstained": 0,
+      "min_margin": 0.136719,
+      "max_margin": 0.193359
+    },
+    {
+      "class": "ask.continente",
+      "n": 6,
+      "accepted_correct": 6,
+      "accepted_wrong": 0,
+      "abstained": 0,
+      "min_margin": 0.132812,
+      "max_margin": 0.271484
+    },
+    {
+      "class": "recall",
+      "n": 6,
+      "accepted_correct": 5,
+      "accepted_wrong": 1,
+      "abstained": 0,
+      "min_margin": 0.058594,
+      "max_margin": 0.236328
+    },
+    {
+      "class": "verify",
+      "n": 6,
+      "accepted_correct": 6,
+      "accepted_wrong": 0,
+      "abstained": 0,
+      "min_margin": 0.226562,
+      "max_margin": 0.386719
+    }
+  ],
+  "reject_rows": [
+    {
+      "text": "Me ajuda com isso.",
+      "top1": "verify",
+      "margin": 0.021484,
+      "accepted": false
+    },
+    {
+      "text": "Faz aquilo que combinamos.",
+      "top1": "verify",
+      "margin": 0.126953,
+      "accepted": true
+    },
+    {
+      "text": "Resolve esse problema aí.",
+      "top1": "verify",
+      "margin": 0.164062,
+      "accepted": true
+    },
+    {
+      "text": "Quero algo melhor.",
+      "top1": "ask.capital",
+      "margin": 0.041016,
+      "accepted": false
+    },
+    {
+      "text": "Cuida disso para mim.",
+      "top1": "ask.capital",
+      "margin": 0.009766,
+      "accepted": false
+    },
+    {
+      "text": "Vê se dá para melhorar.",
+      "top1": "verify",
+      "margin": 0.0625,
+      "accepted": true
+    }
+  ],
+  "test_rows": [
+    {
+      "text": "Onde fica a sede do governo da França?",
+      "label": "ask.capital",
+      "top1": "ask.capital",
+      "top2": "ask.presidente",
+      "margin": 0.044922,
+      "accepted": false,
+      "correct": true
+    },
+    {
+      "text": "Qual cidade é a capital da Argentina?",
+      "label": "ask.capital",
+      "top1": "ask.capital",
+      "top2": "ask.moeda",
+      "margin": 0.203125,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Preciso saber a capital do Japão.",
+      "label": "ask.capital",
+      "top1": "ask.capital",
+      "top2": "ask.moeda",
+      "margin": 0.015625,
+      "accepted": false,
+      "correct": true
+    },
+    {
+      "text": "Qual é a capital do Canadá?",
+      "label": "ask.capital",
+      "top1": "ask.capital",
+      "top2": "ask.moeda",
+      "margin": 0.230469,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Diga qual cidade é a capital do Egito.",
+      "label": "ask.capital",
+      "top1": "ask.capital",
+      "top2": "ask.moeda",
+      "margin": 0.173828,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual a capital da Austrália?",
+      "label": "ask.capital",
+      "top1": "ask.capital",
+      "top2": "ask.moeda",
+      "margin": 0.175781,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Que idioma eles falam na França?",
+      "label": "ask.idioma",
+      "top1": "ask.idioma",
+      "top2": "ask.continente",
+      "margin": 0.222656,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual é a língua oficial da Alemanha?",
+      "label": "ask.idioma",
+      "top1": "ask.idioma",
+      "top2": "ask.moeda",
+      "margin": 0.042969,
+      "accepted": false,
+      "correct": true
+    },
+    {
+      "text": "Como as pessoas se comunicam no Japão?",
+      "label": "ask.idioma",
+      "top1": "ask.moeda",
+      "top2": "ask.idioma",
+      "margin": 0.130859,
+      "accepted": true,
+      "correct": false
+    },
+    {
+      "text": "Qual idioma é usado no Canadá?",
+      "label": "ask.idioma",
+      "top1": "ask.idioma",
+      "top2": "ask.moeda",
+      "margin": 0.179688,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual língua predomina na Argentina?",
+      "label": "ask.idioma",
+      "top1": "ask.idioma",
+      "top2": "ask.continente",
+      "margin": 0.097656,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Que idioma falam no Egito?",
+      "label": "ask.idioma",
+      "top1": "ask.idioma",
+      "top2": "ask.capital",
+      "margin": 0.177734,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual moeda circula na França?",
+      "label": "ask.moeda",
+      "top1": "ask.moeda",
+      "top2": "ask.idioma",
+      "margin": 0.177734,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual é o meio de pagamento oficial da Alemanha?",
+      "label": "ask.moeda",
+      "top1": "ask.moeda",
+      "top2": "ask.continente",
+      "margin": 0.109375,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual é a moeda oficial do Canadá?",
+      "label": "ask.moeda",
+      "top1": "ask.moeda",
+      "top2": "ask.capital",
+      "margin": 0.214844,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Que moeda usam na Argentina?",
+      "label": "ask.moeda",
+      "top1": "ask.moeda",
+      "top2": "ask.continente",
+      "margin": 0.207031,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual moeda corrente no Egito?",
+      "label": "ask.moeda",
+      "top1": "ask.moeda",
+      "top2": "ask.continente",
+      "margin": 0.160156,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual é o dinheiro de Portugal?",
+      "label": "ask.moeda",
+      "top1": "ask.moeda",
+      "top2": "ask.continente",
+      "margin": 0.039062,
+      "accepted": false,
+      "correct": true
+    },
+    {
+      "text": "Quantas pessoas moram na França?",
+      "label": "ask.populacao",
+      "top1": "ask.populacao",
+      "top2": "ask.capital",
+      "margin": 0.265625,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual o número de habitantes da Alemanha?",
+      "label": "ask.populacao",
+      "top1": "ask.populacao",
+      "top2": "ask.continente",
+      "margin": 0.240234,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Quantos habitantes vivem no Japão?",
+      "label": "ask.populacao",
+      "top1": "ask.populacao",
+      "top2": "ask.moeda",
+      "margin": 0.121094,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual é a população da Argentina?",
+      "label": "ask.populacao",
+      "top1": "ask.populacao",
+      "top2": "ask.capital",
+      "margin": 0.21875,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Quantas pessoas há no Canadá?",
+      "label": "ask.populacao",
+      "top1": "ask.populacao",
+      "top2": "ask.capital",
+      "margin": 0.21875,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual o tamanho da população do Egito?",
+      "label": "ask.populacao",
+      "top1": "ask.populacao",
+      "top2": "ask.continente",
+      "margin": 0.179688,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Quem governa a França atualmente?",
+      "label": "ask.presidente",
+      "top1": "ask.presidente",
+      "top2": "ask.capital",
+      "margin": 0.193359,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual é o presidente da Argentina?",
+      "label": "ask.presidente",
+      "top1": "ask.presidente",
+      "top2": "ask.capital",
+      "margin": 0.171875,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Quem está na presidência do Egito?",
+      "label": "ask.presidente",
+      "top1": "ask.presidente",
+      "top2": "ask.continente",
+      "margin": 0.150391,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual o chefe de Estado do Canadá?",
+      "label": "ask.presidente",
+      "top1": "ask.presidente",
+      "top2": "ask.capital",
+      "margin": 0.15625,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Quem comanda o governo do Japão?",
+      "label": "ask.presidente",
+      "top1": "ask.presidente",
+      "top2": "ask.moeda",
+      "margin": 0.136719,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual é o presidente da Alemanha?",
+      "label": "ask.presidente",
+      "top1": "ask.presidente",
+      "top2": "ask.continente",
+      "margin": 0.152344,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "O Brasil está em que continente?",
+      "label": "ask.continente",
+      "top1": "ask.continente",
+      "top2": "ask.idioma",
+      "margin": 0.238281,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual continente abriga a França?",
+      "label": "ask.continente",
+      "top1": "ask.continente",
+      "top2": "ask.idioma",
+      "margin": 0.228516,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Em que continente se localiza o Japão?",
+      "label": "ask.continente",
+      "top1": "ask.continente",
+      "top2": "ask.moeda",
+      "margin": 0.132812,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "A Argentina pertence a qual continente?",
+      "label": "ask.continente",
+      "top1": "ask.continente",
+      "top2": "ask.capital",
+      "margin": 0.199219,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "De que continente o Egito faz parte?",
+      "label": "ask.continente",
+      "top1": "ask.continente",
+      "top2": "recall",
+      "margin": 0.271484,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Qual continente tem o Canadá?",
+      "label": "ask.continente",
+      "top1": "ask.continente",
+      "top2": "ask.capital",
+      "margin": 0.259766,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Procure informações guardadas sobre a França.",
+      "label": "recall",
+      "top1": "recall",
+      "top2": "ask.capital",
+      "margin": 0.236328,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "O que temos registrado sobre o Japão?",
+      "label": "recall",
+      "top1": "ask.moeda",
+      "top2": "recall",
+      "margin": 0.058594,
+      "accepted": true,
+      "correct": false
+    },
+    {
+      "text": "Busque na memória fatos da Argentina.",
+      "label": "recall",
+      "top1": "recall",
+      "top2": "ask.continente",
+      "margin": 0.152344,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Recupere o que foi aprendido sobre o Egito.",
+      "label": "recall",
+      "top1": "recall",
+      "top2": "verify",
+      "margin": 0.214844,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Consulte os fatos armazenados sobre o Canadá.",
+      "label": "recall",
+      "top1": "recall",
+      "top2": "ask.populacao",
+      "margin": 0.210938,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Traga o que já sabemos da Alemanha.",
+      "label": "recall",
+      "top1": "recall",
+      "top2": "ask.capital",
+      "margin": 0.144531,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Cheque se a restrição vale para todos.",
+      "label": "verify",
+      "top1": "verify",
+      "top2": "ask.moeda",
+      "margin": 0.236328,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Valide se o resultado está correto.",
+      "label": "verify",
+      "top1": "verify",
+      "top2": "recall",
+      "margin": 0.322266,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Teste se a condição foi satisfeita.",
+      "label": "verify",
+      "top1": "verify",
+      "top2": "recall",
+      "margin": 0.386719,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Confirme se a lei se aplica aqui.",
+      "label": "verify",
+      "top1": "verify",
+      "top2": "recall",
+      "margin": 0.302734,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Verifica se o invariante continua verdadeiro.",
+      "label": "verify",
+      "top1": "verify",
+      "top2": "ask.continente",
+      "margin": 0.341797,
+      "accepted": true,
+      "correct": true
+    },
+    {
+      "text": "Assegure que a propriedade foi mantida.",
+      "label": "verify",
+      "top1": "verify",
+      "top2": "recall",
+      "margin": 0.226562,
+      "accepted": true,
+      "correct": true
+    }
+  ]
+}

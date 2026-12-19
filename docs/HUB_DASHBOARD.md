@@ -18,6 +18,8 @@ Superfície única de lab/usuário nesta fase (egui/eframe, feature `dashboard` 
 
 Single-flight global: um job por vez em Lab/Testes IA. Console IA usa HTTP próprio (single-flight interno).
 
+Jobs que invocam `cargo` (`src/dashboard/jobs.rs` + `src/dashboard/cargo_cmd.rs`): se `AETHER_CARGO_TOOLCHAIN` estiver definido, usa `+<valor>`; se `RUSTUP_TOOLCHAIN` já estiver no ambiente, respeita o operador; em Windows sem `link.exe`, cai para `+nightly-x86_64-pc-windows-gnu` (ou `+stable-x86_64-pc-windows-gnu` se a nightly GNU faltar). Isso evita o `exit 101` / `winapi` documentado no fechamento da Onda 0.
+
 ## Layout
 
 | Região | Conteúdo |
@@ -53,7 +55,7 @@ Tema: slate + teal (lab). Host report é relido do JSON após o job (sem re-sond
 | Rodar Demo Q3 notoken | `cargo test --test onda0_q3_roteiro_gate --features agent` → `target/onda0/onda0_q3_roteiro_report.json` (veredito, `false_act`, cobertura T1/T2/T3, certificados SAT/QUBO, escopo e item de quarentena na fila `T-HITL`, sem LLM) |
 | Regenerar USO | `python tools/transplant_uso.py` → `target/aether_transplant_uso.json` |
 | Usabilidade API | `cargo test --release --features api --test api_eval` → `target/aether_api_eval.json` |
-| Test drive agente | `aether-agent ask` Brasil/capital + Atlântida/capital → `target/aether_agent_drive.json` |
+| Test drive agente | `aether-agent ask` Brasil/capital + Atlântida/capital → `target/aether_agent_drive.json`. Abstain da CLI sai com código 1; o job grava o JSON mesmo assim. |
 
 ### Console IA
 

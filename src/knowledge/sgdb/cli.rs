@@ -334,6 +334,23 @@ fn discover_aether_root() -> Option<PathBuf> {
     None
 }
 
+/// `canonicalize` no Windows devolve `\\?\C:\...`. O PowerShell 5.1 com
+/// RemoteSigned recusa `-File` nesse prefixo; Join-Path trata o drive como nulo.
+fn launcher_path_for_stdio(path: PathBuf) -> PathBuf {
+    let canon = path.canonicalize().unwrap_or(path);
+    #[cfg(windows)]
+    {
+        let text = canon.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+    }
+    canon
+}
+
 fn discover_mcp_launcher() -> Option<PathBuf> {
     let root = discover_aether_root()?;
     let win = root
@@ -347,13 +364,13 @@ fn discover_mcp_launcher() -> Option<PathBuf> {
         .join("scripts")
         .join("mcp-server.sh");
     if cfg!(windows) && win.is_file() {
-        return win.canonicalize().ok().or(Some(win));
+        return Some(launcher_path_for_stdio(win));
     }
     if sh.is_file() {
-        return sh.canonicalize().ok().or(Some(sh));
+        return Some(launcher_path_for_stdio(sh));
     }
     if win.is_file() {
-        return win.canonicalize().ok().or(Some(win));
+        return Some(launcher_path_for_stdio(win));
     }
     None
 }
@@ -1744,5 +1761,22 @@ mod tests {
         assert_eq!(code, EXIT_OK, "{text}");
         assert!(text.contains("\"delivered\":1"));
         assert!(!path.exists(), "outbox não foi drenado");
+    }
+
+    #[test]
+    fn launcher_path_strip_extended_prefix() {
+        let normal = PathBuf::from(r"C:\normal\a.ps1");
+        assert_eq!(launcher_path_for_stdio(normal.clone()), normal);
+        #[cfg(windows)]
+        {
+            assert_eq!(
+                launcher_path_for_stdio(PathBuf::from(r"\\?\C:\foo\bar.ps1")),
+                PathBuf::from(r"C:\foo\bar.ps1")
+            );
+            assert_eq!(
+                launcher_path_for_stdio(PathBuf::from(r"\\?\UNC\srv\share\a.ps1")),
+                PathBuf::from(r"\\srv\share\a.ps1")
+            );
+        }
     }
 }

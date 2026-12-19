@@ -100,3 +100,10 @@ cargo test --release --features api --test usability_ai_usage_gate -- --nocaptur
 
 O gate regrava `target/usability_comparison.json` e imprime
 `Bloco D: SKIPPED (NixAIOS/JARBAS fora deste repositorio)`.
+
+> **Nota (2026-12-19, W-07):** o campo `generated` do JSON é um literal fixo
+> (`2026-12-13`) no template do gate (`tests/usability_ai_usage_gate.rs:144`), e o
+> arquivo só é escrito no fim do teste (`:793`), depois dos asserts. Ou seja:
+> gate PASS ≠ JSON fresco; se o gate falhar (ex.: p99.9 basal), o JSON não é
+> regravado. Não editar o JSON à mão para "parecer fresco" (W-28 retornou
+> BLOCKED: regenerar exige editar o teste, fora do escopo de W-28).

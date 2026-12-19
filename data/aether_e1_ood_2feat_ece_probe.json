@@ -1,0 +1,18 @@
+{
+  "schema":"aether.e1_ood_probe/5",
+  "verdict":"GO",
+  "note":"sonda (nao promove); diagnostico ECE Platt 2-feat + temperature scaling na calibracao",
+  "prereg_key":"md/L3/mcp/1797695789888046",
+  "manifest_sha":"e10f3d9d23d5b80ff2cd82a35eebc1f2f85fe58d5005bc0fddade4a336f62af7",
+  "excluded_norm_invariant":["amplitude"],
+  "platt":{"a":8.074974,"c":5.654862,"b":-3.147576},
+  "baseline":{"ece_cal":0.172599,"ece_test":0.158393,"brier_cal":0.043999,"brier_test":0.050269,"nll_cal":0.208576,"nll_test":0.215022,"in_p":{"mean":0.707064,"min":0.275061,"max":0.927320},"ood_p":{"mean":0.121067,"min":0.042653,"max":0.388349},"bins_test":[{"bin":0,"n":58,"mean_p":0.074882,"mean_y":0.000000,"gap":0.074882},{"bin":1,"n":53,"mean_p":0.143960,"mean_y":0.000000,"gap":0.143960},{"bin":2,"n":7,"mean_p":0.251181,"mean_y":0.142857,"gap":0.108324},{"bin":3,"n":5,"mean_p":0.342818,"mean_y":0.400000,"gap":0.057182},{"bin":4,"n":4,"mean_p":0.439407,"mean_y":1.000000,"gap":0.560593},{"bin":5,"n":9,"mean_p":0.545897,"mean_y":1.000000,"gap":0.454103},{"bin":6,"n":8,"mean_p":0.648294,"mean_y":1.000000,"gap":0.351706},{"bin":7,"n":12,"mean_p":0.751413,"mean_y":1.000000,"gap":0.248587},{"bin":8,"n":21,"mean_p":0.850836,"mean_y":1.000000,"gap":0.149164},{"bin":9,"n":3,"mean_p":0.921636,"mean_y":1.000000,"gap":0.078364}]},
+  "temperature":{"t":0.1900,"nll_cal":0.043020,"nll_test":0.127928,"ece_cal":0.021907,"ece_test":0.049093,"brier_test":0.034243,"in_p":{"mean":0.849602,"min":0.006057,"max":0.999998},"ood_p":{"mean":0.001559,"min":0.000000,"max":0.083875},"tau_pool":0.047999,"support":0.950000,"false_act":2,"bins_test":[{"bin":0,"n":123,"mean_p":0.001913,"mean_y":0.024390,"gap":0.022477},{"bin":1,"n":2,"mean_p":0.145974,"mean_y":1.000000,"gap":0.854026},{"bin":2,"n":1,"mean_p":0.242097,"mean_y":1.000000,"gap":0.757903},{"bin":3,"n":1,"mean_p":0.394444,"mean_y":1.000000,"gap":0.605556},{"bin":6,"n":5,"mean_p":0.639037,"mean_y":1.000000,"gap":0.360963},{"bin":7,"n":2,"mean_p":0.750532,"mean_y":1.000000,"gap":0.249468},{"bin":8,"n":2,"mean_p":0.858976,"mean_y":1.000000,"gap":0.141024},{"bin":9,"n":44,"mean_p":0.990574,"mean_y":1.000000,"gap":0.009426}]},
+  "classes":[
+    {"name":"random_latent","included":true,"false_act_t":0},
+    {"name":"uniform_noise","included":true,"false_act_t":0},
+    {"name":"foreign_concept","included":true,"false_act_t":0},
+    {"name":"amplitude_x2","included":false},
+    {"name":"heavy_noise","included":true,"false_act_t":2}
+  ]
+}

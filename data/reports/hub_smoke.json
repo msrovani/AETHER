@@ -1,6 +1,6 @@
 ﻿{
     "schema":  "aether.hub_smoke/v1",
-    "date":  "2026-11-21",
+    "date":  "2026-12-19",
     "cargo_check":  "ok",
     "checks":  [
                    {

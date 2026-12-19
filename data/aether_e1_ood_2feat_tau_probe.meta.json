@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_e1_ood_2feat_tau_probe.json",
+  "sha256": "25bd172eecb4034c1188f7eaf2e69d4de2e6cb1a019f555e37ca6df611367a6a",
+  "source": "target/e1_ood_2feat_tau_probe.json",
+  "date": "2026-12-19",
+  "host": "ROCKY",
+  "head": "b0b7f07",
+  "authority": 120,
+  "note": "sonda P6 v4 tau=max p OOD cal + 1e-6 sem piso 0.5: NO-GO pre-registrado (suporte 0,950; ECE 0,1584; falso-ato 2 em heavy_noise; rejeicao heavy_noise 0,933). Nao promove gate E1."
+}

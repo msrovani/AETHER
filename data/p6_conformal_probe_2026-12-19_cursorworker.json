@@ -1,0 +1,307 @@
+{
+  "schema": "aether.p6_conformal_probe_prereg/1",
+  "probe": "sonda_p6_conformal_gi02",
+  "agente": "Cursor-worker",
+  "eixo": "GI-02",
+  "fase": "pre-registro+implementacao+transcricao",
+  "promotes_gate": false,
+  "authority": 120,
+  "host": "ROCKY",
+  "head": "b0b7f07",
+  "versao": "0.9.14",
+  "timestamp_host": "2026-12-19 13:37 UTC-3",
+  "prereg_key": "md/L3/mcp/1797698239658134",
+  "claim_key": "md/L3/mcp/1797698239634133",
+  "claim_w16_key": "md/L3/mcp/1797707257916230",
+  "medida_key": "md/L3/mcp/1797705456913173",
+  "pergunta": "Algum limiar conformal grupo-condicional (Mondrian), adaptacao semi-bandit so na calibracao, ou selecao por pseudo-scores mata os 2 falso-ato de heavy_noise da P6 v4 sem reduzir o suporte in-dist abaixo de 0.950?",
+  "hipotese": "Os 2 falso-ato da v4 estao em heavy_noise com p >= tau_pool 0.361790. Como tau_class heavy_noise da v4 ja e 0.361790 e reject_class ja e 0.933, Mondrian-max por classe do manifesto e hipotese fraca (risco pre-declarado). Um grupo operacional em (score, margin), um limiar semi-bandit congelado apos a cal, ou um pseudo-score escolhido so na cal pode separar esses 2 pontos sem derrubar suporte. Literatura em quarentena: hipotese, nao evidencia.",
+  "medida": {
+    "quando": "2026-12-19 15:37:27 UTC-3; transcricao W-16 a partir de target/p6_conformal_gi02.json; este worker nao remede",
+    "dono_medicao": "opencode",
+    "fila": "serial, somente apos target/ livre; este worker nao roda cargo",
+    "metricas": [
+      "false_act_heavy_noise",
+      "false_act_total",
+      "support_pool",
+      "ece_platt_t1",
+      "reject_por_classe_incluida",
+      "curva_risco_cobertura_vs_v4",
+      "curva_risco_cobertura_vs_T019_comparador"
+    ]
+  },
+  "artefato": "data/p6_conformal_probe_2026-12-19_cursorworker.json",
+  "seed": {
+    "in_dist_rng": "0x00D_2026",
+    "foreign_world": "0xE1_F0E1",
+    "manifesto": "data/e1_ood_manifest.json",
+    "manifest_sha": "e10f3d9d23d5b80ff2cd82a35eebc1f2f85fe58d5005bc0fddade4a336f62af7",
+    "heavy_noise_seed": "0xd0005",
+    "heavy_noise_samples": 60,
+    "heavy_noise_noise": 1.0,
+    "split": "metade cal / metade teste; teste lido uma vez",
+    "estocastico_extra": false,
+    "cinco_seeds_se_estocastico": true
+  },
+  "decisao": "NOGO",
+  "justificativa": "W-16 transcreve a medida 15:37:27 (target/p6_conformal_gi02.json sha256 7d19a1165c20c89a027b7c2ddec1f8b51b28986b8249f18efe1a63b1a09c5dfc; key md/L3/mcp/1797705456913173). GO operacional exigia false_act_heavy_noise=0 E false_act_total=0 E support>=0.950. A Mondrian diagnostico: support 0.950000 false_act_total 2 false_act_heavy_noise 2. A Mondrian operacional: support 0.950000 false_act_total 6 false_act_heavy_noise 3. B semi-bandit: support 0.950000 false_act_total 2 false_act_heavy_noise 2. C pseudo-scores 1-p tau 0.522059: support 0.866667 false_act_total 0 false_act_heavy_noise 0. ECE Platt T=1 0.158393. braco_escolhido=nenhum. go_operacional=false. go_p6_completo=false. Nenhum braco cumpre false_act=0 E support>=0.950. C mata falso-ato e cai suporte abaixo de 0.950. ECE 0.158393 impede GO_P6_completo. UNKNOWN != GO. Sonda nao promove gate E1. T=0.19 permanece fora do gate.",
+  "nao_fazer": [
+    "nao remedir P6 v4",
+    "nao afinar T",
+    "T=0.19 fora do gate E1",
+    "nao ligar EmbedPort no T0 nem na API",
+    "nao alterar pisos G1-G7 nem fold 0.5 do gate E1",
+    "nao promover tau N5",
+    "nao inventar GO"
+  ],
+  "embedport": {
+    "status": "BANCADA / NAO LIGADA",
+    "api_borda": "src/api/mod.rs:4178 text_to_phases = FNV-1a + xorshift",
+    "keys": [
+      "md/L3/mcp/1797697969415119",
+      "md/L3/mcp/1797698123688122"
+    ],
+    "nota": "P6 usa embeddings sinteticas do gate e1_e3; EmbedPort nao entra neste probe."
+  },
+  "baseline_congelado": {
+    "p6_v3": {
+      "artefato": "data/aether_e1_ood_2feat_probe.json",
+      "veredito": "NO-GO",
+      "tau_pool": 0.500001,
+      "support_pool": 0.883333,
+      "ece": 0.158393,
+      "false_act_total": 0,
+      "nota": "piso fold 0.5 mata falso-ato e derruba suporte; nao reabrir como GO"
+    },
+    "p6_v4": {
+      "artefato": "data/aether_e1_ood_2feat_tau_probe.json",
+      "meta": "data/aether_e1_ood_2feat_tau_probe.meta.json",
+      "sha256": "25bd172eecb4034c1188f7eaf2e69d4de2e6cb1a019f555e37ca6df611367a6a",
+      "prereg_key": "md/L3/mcp/1797695338054032",
+      "resultado_key": "md/L3/mcp/1797695670312044",
+      "veredito": "NO-GO",
+      "platt": { "a": 8.074974, "c": 5.654862, "b": -3.147576 },
+      "tau_pool": 0.361790,
+      "support_pool": 0.950000,
+      "ece": 0.158393,
+      "brier": 0.050269,
+      "false_act_total": 2,
+      "heavy_noise": {
+        "n_teste": 30,
+        "false_act": 2,
+        "reject_pool": 0.933333,
+        "reject_class": 0.933333,
+        "tau_class": 0.361790,
+        "support_class": 0.950000,
+        "auc_vs_in": 0.993889
+      },
+      "outras_classes_incluidas_false_act": 0,
+      "amplitude_excluida_auc": 0.486111
+    },
+    "ece_T019_comparador_fora_do_gate": {
+      "artefato": "data/aether_e1_ood_2feat_ece_probe.json",
+      "sha256": "481ea5373e0d14cb991cec9696936fa4ec120df996cd475df05613937b78080a",
+      "prereg_key": "md/L3/mcp/1797695789888046",
+      "resultado_key": "md/L3/mcp/1797696711782083",
+      "ece_test_T": 0.049093,
+      "support": 0.950000,
+      "false_act": 2,
+      "tau_pool_T": 0.047999,
+      "nota": "GO so no criterio ECE daquela sonda. T=0.19 NAO entra no gate E1 e NAO e mecanismo deste probe."
+    }
+  },
+  "protocolo_congelado": {
+    "platt": "2-feat score+margin da v4, T=1, fit SO na metade de calibracao",
+    "platt_params_v4": { "a": 8.074974, "c": 5.654862, "b": -3.147576 },
+    "classes_incluidas": ["random_latent", "uniform_noise", "foreign_concept", "heavy_noise"],
+    "classe_excluida": "amplitude_x2",
+    "ece": "Calibration 10 bins, in-dist teste + OOD teste incluido; Platt T=1; independente de tau",
+    "regra_acto": "Act sse p >= tau; senao Abstain/rejeita",
+    "suporte": "fracao in-dist teste com p >= tau",
+    "false_act": "contagem OOD teste incluido com p >= tau",
+    "proibido_no_teste": [
+      "escolher tau",
+      "escolher pseudo-score",
+      "atualizar semi-bandit",
+      "usar rotulo da metade de teste"
+    ]
+  },
+  "literatura": {
+    "status": "QUARENTENA",
+    "fonte_primaria_lida_neste_turno": false,
+    "rotulo": "principio matematico transferido",
+    "mecanismos_briefing": [
+      "Mondrian / grupo-condicional (MACI)",
+      "adaptacao conformal semi-bandit online",
+      "selecao via pseudo-scores (trocabilidade)"
+    ],
+    "nota": "Briefing do gestor nao e GO. Paper nao lido neste repositorio nao conta como evidencia."
+  },
+  "bracos": [
+    {
+      "id": "A_mondrian",
+      "nome": "Mondrian / grupo-condicional",
+      "tau": "max p da metade de calibracao do grupo + 1e-6, SEM piso 0.5",
+      "grupo_diagnostico": "classe declarada no manifesto (rotulo de geracao; indisponivel em producao)",
+      "grupo_operacional": "particao em (score, margin) ajustada SO na calibracao; teste sem rotulo de classe",
+      "risco_pre_declarado": "Na v4, tau_class heavy_noise = tau_pool = 0.361790 e reject_class = reject_pool = 0.933. Mondrian-max por classe do manifesto tende a repetir os 2 falso-ato. O braco mede mesmo assim; falha prevista nao autoriza afrouxar criterio."
+    },
+    {
+      "id": "B_semi_bandit",
+      "nome": "semi-bandit conformal",
+      "atualizacao": "somente no stream da metade de calibracao, com rotulo cal in-dist vs OOD",
+      "congelar": "antes de ler a metade de teste",
+      "proibido": "atualizar limiar com rotulo ou score da metade de teste"
+    },
+    {
+      "id": "C_pseudo_scores",
+      "nome": "pseudo-scores",
+      "candidatos_congelados": [
+        "1 - p",
+        "-margin",
+        "-(score + margin)",
+        "-(score * margin)"
+      ],
+      "escolha": "SO na calibracao: menor false_act_cal com suporte_cal >= 0.95; empate = ordem da lista",
+      "teste": "lido uma vez com o escore e o tau congelados"
+    }
+  ],
+  "alpha_conformal_se_quantil": 0.05,
+  "criterio": {
+    "GO_operacional": {
+      "false_act_heavy_noise": 0,
+      "false_act_total": 0,
+      "support_min": 0.95,
+      "support_piso_p6": 0.9,
+      "nao_cair_suporte_vs_v4": true,
+      "nota": "Missao: matar 2 falso-ato heavy_noise SEM cair suporte (v4 suporte 0.950)."
+    },
+    "GO_P6_completo": {
+      "exige": "GO_operacional E ECE <= 0.05 com Platt T=1",
+      "nota": "ECE e independente de tau. Limiar sozinho nao reivindica ECE <= 0.05 se ECE permanecer 0.158393. T=0.19 continua fora do gate."
+    },
+    "GO_fronteira_alternativa_despacho": {
+      "exige": "fronteira risco-cobertura estritamente dominante sobre v4 E sobre o comparador T=0.19, reportando ambos",
+      "nao_promove": "T=0.19 ao gate"
+    },
+    "NOGO": "qualquer falha do criterio reivindicado; ECE 0.1584 com Platt T=1 impede GO_P6_completo mesmo se false_act cair a 0",
+    "UNKNOWN": "estado do pre-registro antes da medida; apos W-16 a decisao e NOGO"
+  },
+  "resultado": {
+    "quando_medicao": "2026-12-19 15:37:27 UTC-3",
+    "artefato_medicao": "target/p6_conformal_gi02.json",
+    "sha256_artefato": "7d19a1165c20c89a027b7c2ddec1f8b51b28986b8249f18efe1a63b1a09c5dfc",
+    "medida_key": "md/L3/mcp/1797705456913173",
+    "false_act_heavy_noise": {
+      "A_mondrian_diagnostico": 2,
+      "A_mondrian_operacional": 3,
+      "B_semi_bandit": 2,
+      "C_pseudo_scores": 0
+    },
+    "false_act_total": {
+      "A_mondrian_diagnostico": 2,
+      "A_mondrian_operacional": 6,
+      "B_semi_bandit": 2,
+      "C_pseudo_scores": 0
+    },
+    "support_pool": {
+      "A_mondrian_diagnostico": 0.950000,
+      "A_mondrian_operacional": 0.950000,
+      "B_semi_bandit": 0.950000,
+      "C_pseudo_scores": 0.866667
+    },
+    "ece": 0.158393,
+    "brier": 0.050269,
+    "braco_escolhido": "nenhum",
+    "go_operacional": false,
+    "go_p6_completo": false,
+    "veredito": "NO-GO",
+    "nota": "Nenhum braco escolhido: GO exigia false_act=0 E support>=0.950. A diag/B repetem os 2 falso-ato da v4 com suporte 0.950. A operacional piora para 6 falso-ato. C zera falso-ato e cai suporte a 0.866667.",
+    "bracos": [
+      {
+        "id": "A_mondrian_diagnostico",
+        "tau_note": "tau_in=0.361790 (max tau_class)",
+        "support": 0.950000,
+        "false_act_total": 2,
+        "false_act_heavy_noise": 2,
+        "ece_platt_t1": 0.158393,
+        "go_operacional": false
+      },
+      {
+        "id": "A_mondrian_operacional",
+        "tau_note": "med_score=0.166847 med_margin=0.049221",
+        "support": 0.950000,
+        "false_act_total": 6,
+        "false_act_heavy_noise": 3,
+        "ece_platt_t1": 0.158393,
+        "go_operacional": false
+      },
+      {
+        "id": "B_semi_bandit",
+        "tau_note": "tau_stream_frozen=0.361790 tau_conformal_alpha05=0.055405",
+        "support": 0.950000,
+        "false_act_total": 2,
+        "false_act_heavy_noise": 2,
+        "ece_platt_t1": 0.158393,
+        "go_operacional": false,
+        "tau": 0.361790
+      },
+      {
+        "id": "C_pseudo_scores",
+        "tau_note": "escolhido=1-p tau=0.522059 false_act_cal=0 support_cal=0.950000",
+        "support": 0.866667,
+        "false_act_total": 0,
+        "false_act_heavy_noise": 0,
+        "ece_platt_t1": 0.158393,
+        "go_operacional": false,
+        "selected": "1-p",
+        "tau": 0.522059
+      }
+    ]
+  },
+  "sonda_codigo": "examples/p6_conformal_gi02.rs",
+  "comando_medicao": "cargo run --release --example p6_conformal_gi02 --features agent",
+  "artefato_medicao": "target/p6_conformal_gi02.json",
+  "implementacao": {
+    "quando": "2026-12-19 15:31 UTC-3",
+    "gate_e1_alterado": false,
+    "t019_promovido": false,
+    "v4_remedida": false,
+    "embedport_ligado": false,
+    "nota": "Codigo escrito. Medicao 15:37:27 NO-GO transcrita em W-16. decisao=NOGO. Sem remedir.",
+    "compilacao_dev": {
+      "quando": "2026-12-19 15:33 UTC-3",
+      "comando": "cargo build --example p6_conformal_gi02 --features agent",
+      "ok": true,
+      "binario": "target/debug/examples/p6_conformal_gi02.exe",
+      "sha256_fonte": "4e18aa7031c6236bd20ce061b520ded95e6175cd0bcf684ed60fa73c5f2af903",
+      "medido": true
+    },
+    "transcricao_w16": {
+      "quando": "2026-12-19 16:07 UTC-3",
+      "agente": "Cursor-worker",
+      "claim_key": "md/L3/mcp/1797707257916230",
+      "fonte": "target/p6_conformal_gi02.json",
+      "sha256_fonte": "7d19a1165c20c89a027b7c2ddec1f8b51b28986b8249f18efe1a63b1a09c5dfc",
+      "cargo": false,
+      "remedido": false
+    }
+  },
+  "o_que_falta_medir": [],
+  "o_que_falta": [
+    "nao promover GO; sonda isolada nao entra no gate E1",
+    "nao promover T=0.19",
+    "EmbedPort permanece bancada; W-21 so depois deste NO-GO transcrito"
+  ],
+  "hits_evidencia": [
+    "md/L3/mcp/1797695670312044",
+    "md/L3/mcp/1797696711782083",
+    "md/L3/mcp/1797695338054032",
+    "md/L3/mcp/1797697969415119",
+    "md/L3/mcp/1797698123688122",
+    "md/L3/mcp/1797698239658134",
+    "md/L3/mcp/1797705259718171",
+    "md/L3/mcp/1797705456913173",
+    "md/L3/mcp/1797707257916230"
+  ]
+}

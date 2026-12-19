@@ -41,8 +41,24 @@ pub fn remaining() -> u64 {
         .saturating_sub(USED.load(Ordering::Relaxed))
 }
 
+#[cfg(feature = "ablation-hooks")]
+fn gabd_ablation_off() -> bool {
+    std::env::var("AETHER_ABL_GABD")
+        .map(|v| v == "off")
+        .unwrap_or(false)
+}
+
+#[cfg(not(feature = "ablation-hooks"))]
+const fn gabd_ablation_off() -> bool {
+    false
+}
+
 /// True se há orçamento para uma sonda nova.
 pub fn has_probe_budget() -> bool {
+    // Hook de ablação (GI-03/W-27): compilado apenas com `--features ablation-hooks`.
+    if gabd_ablation_off() {
+        return false;
+    }
     remaining() > 0
 }
 

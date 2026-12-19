@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_e1_ood_2feat_ece_probe.json",
+  "sha256": "481ea5373e0d14cb991cec9696936fa4ec120df996cd475df05613937b78080a",
+  "source": "target/e1_ood_2feat_ece_probe.json",
+  "date": "2026-12-19",
+  "host": "ROCKY",
+  "head": "b0b7f07",
+  "authority": 120,
+  "note": "sonda P6 ECE Platt 2-feat + temperature scaling T=0.19 so na calibracao: GO pre-registrado no criterio ECE (ece_test_T 0.0491 <= 0.05). Baseline ece_cal 0.1726 / ece_test 0.1584. tau reaplicado: suporte 0.950, falso-ato 2 em heavy_noise. Nao promove gate E1."
+}

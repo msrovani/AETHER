@@ -40,7 +40,7 @@ O hub Windows `aether-dashboard` (`--features dashboard,m4,agent`) foi compilado
   2. Navegação para aba **`Testes IA`** (`Console IA` fora da demo conforme decisão HITL `b`).
   3. Painel **`Demo Onda 0 — Roteiro Q3 notoken (T1 · T2 · T3 · G4)`** visível com `schema=onda0.q3_roteiro_report.v1 · llm_used=false`.
   4. Clique em **`Rodar Demo Q3 notoken`** → **`job · Done`** (`job concluído · Demo Q3 notoken`), fila **`T-HITL`** atualizada ao vivo.
-- **Nota operacional (máquinas sem MSVC Build Tools):** ao lançar o hub sem `RUSTUP_TOOLCHAIN` definido, o `cargo test` filho usa o toolchain default (MSVC) e falha ao compilar `winapi` (`exit 101`). Em máquinas sem MSVC, lançar o hub com:
+- **Nota operacional (máquinas sem MSVC Build Tools):** ao lançar o hub sem `RUSTUP_TOOLCHAIN` definido, o `cargo test` filho usava o toolchain default (MSVC) e falhava ao compilar `winapi` (`exit 101`). O hub agora seleciona `+nightly-x86_64-pc-windows-gnu` sozinho quando `link.exe` falta (`src/dashboard/cargo_cmd.rs`). Continua válido forçar o ambiente:
   ```powershell
   $env:RUSTUP_TOOLCHAIN = "nightly-x86_64-pc-windows-gnu"
   .\scripts\cargo.ps1 run --bin aether-dashboard --features dashboard,m4,agent

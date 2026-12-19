@@ -27,7 +27,9 @@ cargo run --bin aether-sgdb -- recall gate --k 5 --json
 # com DB dedicado em `.nsgdb/memory.db` (não o DB do Cursor MCP).
 cargo run --bin aether-sgdb -- doctor
 
-# Alternativa HTTP (se houver bridge MCP):
+# Alternativa HTTP (gateway local = único writer; várias IDEs = clientes):
+#   powershell -NoProfile -File tools/nsgdb_http_gateway.ps1
+#   docs/NSGDB_KNOWLEDGE_LIBRARY.md
 AETHER_SGDB_URL=http://127.0.0.1:8090/mcp cargo run --bin aether-sgdb -- doctor
 ```
 
@@ -423,3 +425,5 @@ cargo run --example sgdb_roundtrip
 | `tests/api_sgdb.rs` | borda HTTP usando o SGDB (stored/offline/source) |
 | `AGENTS.md` | ritual de 3 passos para qualquer agente de IA |
 | `examples/sgdb_roundtrip.rs` | demonstração |
+| `tools/nsgdb_http_gateway.py` | único writer HTTP do DB dedicado (`:8090/mcp`) |
+| `docs/NSGDB_KNOWLEDGE_LIBRARY.md` | config por IDE e prova concorrente |

@@ -11,15 +11,9 @@ use std::process::{Child, Command};
 use std::time::Duration;
 
 fn daemon_bin() -> PathBuf {
-    let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    p.push("target");
-    p.push("release");
-    p.push(if cfg!(windows) {
-        "aether-daemon.exe"
-    } else {
-        "aether-daemon"
-    });
-    p
+    // Cargo constrói o binário para o perfil corrente e publica o caminho:
+    // não presumir `target/release` (teste em debug quebrava com panic no spawn).
+    PathBuf::from(env!("CARGO_BIN_EXE_aether-daemon"))
 }
 
 fn spawn_daemon(port: u16) -> Child {

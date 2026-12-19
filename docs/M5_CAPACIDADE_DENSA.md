@@ -80,3 +80,32 @@ energia menor). O modo não altera o default do M5.
 2. Testar padrões estruturados/harmônicos e oclusão de 40%.
 3. Decidir se o M5 ganha um modo denso opt-in (`T2`) com orçamento declarado.
 4. Só integrar ao `T0` se houver forma esparsa que caiba em 81 µs.
+
+## 8. R1 durável (2026-12-19)
+
+Artefato `data/aether_m5_capacity.json` (schema `aether.m5_capacity/1`),
+exemplo `examples/m5_capacity_probe.rs`. Critério pré-registrado do R1
+(`docs/QUASI_QI_PLANO_2026-12-16.md` §7): capacidade > 1024 com erro < 0,15 rad,
+custo declarado e bacia medida.
+
+| P | taxa (3 seeds × 4 alvos) | erro médio | ms/recall (debug) |
+|---:|---:|---:|---:|
+| 512 | 1,000 | 0,0000 rad | 714 |
+| 1024 | 1,000 | 0,0000 rad | 1551 |
+| 2048 | 1,000 | 0,0000 rad | 2516 |
+
+- **Capacidade = 2048** (maior testada que passa; não é o limite).
+- Bacia em P=2048: oclusão 1/2 → taxa 1,000 · 1/8 → 1,000.
+- Joelho de `λ` em P=1024: taxa 1,000 em λ=8/32/64/128 (erro 0,0083 só em λ=8).
+- Determinístico (mesma config duas vezes).
+
+**Veredito R1: GO literal** (> 1024). Ressalvas: a latência acima é de build
+*debug* e **não** é número de release nem entra em ranking; a tabela de custo do
+§3 é release. Capacidade é "maior testada que passa", não o teto teórico.
+
+**Errata (2026-12-19 15:45):** este artefato foi gravado por engano sobre
+`data/aether_m5_capacity.json`, que **já existia** e registrava
+`sweep [128, 512, 1024, 2048, 4096, 8192, 16384]` com `max_patterns_recalled =
+16384`. O original foi restaurado do git; a medição acima vive em
+`data/aether_m5_capacity_probe_2026-12-19.json` e **não amplia** a capacidade já
+registrada (2048 < 16384). O R1 já tinha artefato durável mais forte.

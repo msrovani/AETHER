@@ -137,6 +137,17 @@ e a suíte completa (`cargo test --no-fail-fast`) continua com as mesmas falhas 
 Demais suítes (lib 594/594, `gpu_boundary_gate`, `t0_envelope_gate`, `properties_gate`,
 `onda0_q3_roteiro_gate`) passam.
 
+### Re-verificação 2026-12-19 (HEAD `b0b7f07`, working tree com edições alheias)
+
+| Teste | Estado medido hoje | Observação |
+|---|---|---|
+| `agent_cli` (`cli_agent_ask_abstem_e_demo`, `cli_agent_teach_e_sat`) | **PASS 2/2** | O teste já aceita `propose`/`cite`; a causa descrita acima não reproduz. |
+| `daemon_federation_gate` (2) | **PASS 2/2** | Corrigido o caminho fixo `target/release` → `env!("CARGO_BIN_EXE_aether-daemon")` (o spawn dava panic quando o binário não estava no perfil corrente). Federação real observada: `R(LAN)=0.975 peers=1`. |
+| `usability_ai_usage_gate` | **PASS em janela de menor carga** | Falhou antes (`p99.9 Basal = 17.087 µs > 16.667 µs`) com dezenas de builds concorrentes; re-medido a ~15 % de carga: **1/1 PASS sem mudança** ⇒ a falha era carga, não regressão. |
+| `m5_high_order_gate` | **FALHA só de cauda (p99)** | Capacidade 4/4 (K=12..32), ruído 1,0/1,0 com 2 iterações, 0 allocs, determinístico. Em menor carga: `p50=14,2 µs` (OK), `p99=1.054,3 µs` (limiar 50 µs) por preempção do SO. Decisão master B: asserts estritos, sem melhor-de-3; limiar não alterado. |
+| `e1_e3_curriculum_gate` | **FALHA só de latência sob carga** | Sondas 4/4 PASS; gate funcional OK (E3 redução 86,4%, 50/50 tarefas, 0 unsound, E1 ECE 0,2045 = NO-GO esperado) mas `p50=68,1 µs` (limiar 50 µs) sob carga. |
+| `phase5_hardware` | **9/10, falha só de latência** | `t12_bam_d256`: recall 1,0, SNR 7,79, 0 allocs, melhor-de-64 `p50=6,147 µs` vs orçamento 5 µs; `t12_bam_d160_vs_fhrr` PASS. Re-medido 3× com carga ~23%: p50 = 6,3 / 22,4 / 22,5 µs (melhor-de-64 9,4–13,9 µs). O orçamento de 5 µs não é atingido neste host nem com carga baixa ⇒ descompasso orçamento × hardware, não regressão funcional. Revisitar o orçamento é decisão HITL. |
+
 ## Pendências
 
 - [ ] **Corrigir os 9 testes acima** (prioridade: `agent_cli` e `usability_ai_usage_gate`, que tocam o núcleo).

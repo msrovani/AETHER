@@ -12,8 +12,9 @@ use crate::core::knowledge_bridge_f1::ScopeId;
 
 use super::executor::{Execution, ToolExecutor};
 use super::learner::{EpisodeRecord, Learner};
-use super::linucb::{linucb_enabled, ContextualTools};
+use super::linucb::{linucb_enabled_with, ContextualTools};
 use super::planner::{PlanStep, Planner};
+use super::policy::PolicyMemory;
 use super::registry::ToolRegistry;
 use super::self_model::SelfModel;
 use super::telemetry::{goal_label, EpisodeTrace, StepTrace};
@@ -72,6 +73,8 @@ pub struct ToolAgent {
     linucb: Option<ContextualTools>,
     /// Replay de episódios verificados (A6).
     learner: Learner,
+    /// Política durável aplicada ao gate HITL (A7); `None` = só env.
+    policy: Option<PolicyMemory>,
 }
 
 impl std::fmt::Debug for ToolAgent {
@@ -108,6 +111,7 @@ impl ToolAgent {
             undo_backend: None,
             linucb: None,
             learner: Learner::from_env(),
+            policy: cfg.policy.clone(),
         };
         agent.maybe_enable_linucb();
         agent
@@ -126,13 +130,26 @@ impl ToolAgent {
             undo_backend: None,
             linucb: None,
             learner: Learner::from_env(),
+            policy: None,
         };
         agent.maybe_enable_linucb();
         agent
     }
 
+    /// Injeta política durável (gate HITL Medium lê `risk.hitl_medium`;
+    /// opt-in do LinUCB lê `agent.linucb`).
+    pub fn with_policy(mut self, policy: PolicyMemory) -> Self {
+        self.policy = Some(policy);
+        self.maybe_enable_linucb();
+        self
+    }
+
     fn maybe_enable_linucb(&mut self) {
-        if !linucb_enabled() {
+        if !linucb_enabled_with(self.policy.as_ref()) {
+            self.linucb = None;
+            return;
+        }
+        if self.linucb.is_some() {
             return;
         }
         let names = self.registry.names();
@@ -403,7 +420,9 @@ impl ToolAgent {
                 rationale = "orçamento insuficiente: hold".to_string();
                 continue;
             }
-            let execution = self.executor.execute(&mut self.registry, &step, goal, ctx);
+            let execution =
+                self.executor
+                    .execute(&mut self.registry, &step, goal, ctx, self.policy.as_ref());
             match execution {
                 Ok(execution) => {
                     used.push(step.tool);

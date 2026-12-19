@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_e1_ood_2feat_probe.json",
+  "sha256": "db03e31609dca588f9f70f74538ddf7b8bda1738d4ee78baac0dfa86c6a8cfcd",
+  "source": "target/e1_ood_2feat_probe.json",
+  "date": "2026-12-19",
+  "host": "ROCKY",
+  "head": "b0b7f07",
+  "authority": 120,
+  "note": "sonda P6 v3 Platt 2-features score+margin: NO-GO pre-registrado (suporte 0,883; ECE 0,1584; falso-ato 0; rejeicao 1,000). Nao promove gate E1."
+}

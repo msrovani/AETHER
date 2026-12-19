@@ -129,6 +129,8 @@ crypto = ["dep:ed25519-dalek"]
 embed = []
 mmap = []
 sandbox = []
+# Hooks de ablação por env var (GI-03/W-27); default off para zero syscall em produção.
+ablation-hooks = []
 
 [dependencies]
 # X2 (UB-08): assinatura Ed25519 in-process. Opt-in pela feature `crypto`;
@@ -232,6 +234,12 @@ required-features = ["m1"]
 name = "adaptive_gpu_cache_probe"
 path = "examples/adaptive_gpu_cache_probe.rs"
 required-features = ["gpu"]
+
+# GI-02: sonda conformal P6 isolada (não promove o gate E1).
+[[example]]
+name = "p6_conformal_gi02"
+path = "examples/p6_conformal_gi02.rs"
+required-features = ["agent"]
 
 [[bench]]
 name = "organism"

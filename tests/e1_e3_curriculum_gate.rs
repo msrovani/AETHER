@@ -863,6 +863,497 @@ fn sonda_e1_ood_declarado() {
 }
 
 // ---------------------------------------------------------------------------
+// Sonda v2: OOD por classe (mitigacao P6; nao promove)
+// ---------------------------------------------------------------------------
+//
+// Pre-registro desta sonda (escrito antes da corrida):
+// - mesmo manifesto, mesmas seeds, mesmas metades da `sonda_e1_ood_declarado`;
+// - classes invariantes por norma (`kind == "amplitude"`) saem do pool OOD:
+//   o escore e cosseno e escalar o vetor nao muda o cosseno (AUC 0,486 na v1);
+// - Platt ajustado so na calibracao (in-dist cal + OOD cal das classes nao
+//   invariantes);
+// - tau agrupado: maior p OOD de todas as classes nao invariantes na
+//   calibracao + 1e-6 (mesma regra do gate, sem a classe invariante);
+// - tau por classe: maior p OOD da propria classe na calibracao + 1e-6;
+// - metade de teste lida uma vez; artefato `target/e1_ood_class_probe.json`.
+//
+// Criterio pre-registrado (sonda, nao gate):
+// - GO mitigacao: rejeicao >= 0,95 em toda classe nao invariante com tau
+//   agrupado, falso-ato = 0 em toda classe, suporte >= 0,90 e ECE <= 0,05;
+// - caso contrario: NO-GO.
+#[test]
+#[ignore = "sonda exploratoria (nao promove gate); rode com -- --ignored"]
+fn sonda_e1_ood_por_classe() {
+    let (manifest_text, classes) = load_ood_manifest();
+    let mut h = CanonicalHasher::new();
+    h.feed_str("e1-ood-manifest/1");
+    h.feed_str(&manifest_text);
+    let manifest_hash: String = h.finish().iter().map(|b| format!("{b:02x}")).collect();
+
+    let (world, edge, _supports, _rng) = fit_edge();
+    let foreign = SemanticWorld::new(0xE1_F0E1);
+    let mut rng = 0x00D_2026u64;
+
+    let mut cal_scores = Vec::new();
+    let mut cal_labels = Vec::new();
+    let mut in_measured = Vec::new();
+    for i in 0..120 {
+        let c = (next_u64(&mut rng) as usize) % CONCEPTS;
+        let score = f64::from(
+            edge.recall(&world.concept_sample(c, 0.1, &mut rng))
+                .expect("recall")
+                .score,
+        );
+        if i < 60 {
+            cal_scores.push(score);
+            cal_labels.push(true);
+        } else {
+            in_measured.push(score);
+        }
+    }
+    let mut cal_by_class: Vec<Vec<f64>> = Vec::with_capacity(classes.len());
+    let mut measured: Vec<Vec<f64>> = Vec::with_capacity(classes.len());
+    for class in &classes {
+        let norm_invariant = class.kind == "amplitude";
+        let mut rng = class.seed | 1;
+        let half = class.samples / 2;
+        let mut cal_c = Vec::new();
+        let mut kept = Vec::new();
+        for i in 0..class.samples {
+            let sample = ood_sample(class, &world, &foreign, i, &mut rng);
+            let score = f64::from(edge.recall(&sample).expect("recall").score);
+            if i < half {
+                cal_c.push(score);
+                if !norm_invariant {
+                    cal_scores.push(score);
+                    cal_labels.push(false);
+                }
+            } else {
+                kept.push(score);
+            }
+        }
+        cal_by_class.push(cal_c);
+        measured.push(kept);
+    }
+
+    let platt = Platt::fit(&cal_scores, &cal_labels);
+    let tau_pool = cal_scores
+        .iter()
+        .zip(&cal_labels)
+        .filter(|(_, y)| !**y)
+        .map(|(s, _)| platt.prob(*s))
+        .fold(0.5f64, f64::max)
+        + 1e-6;
+    let support_pool = in_measured
+        .iter()
+        .filter(|s| platt.prob(**s) >= tau_pool)
+        .count() as f64
+        / in_measured.len() as f64;
+
+    let mut cal = Calibration::new();
+    for s in &in_measured {
+        cal.observe(platt.prob(*s), true);
+    }
+    let mut rows: Vec<String> = Vec::new();
+    let mut lines: Vec<String> = Vec::new();
+    let mut all_ok = support_pool >= 0.90;
+    let mut min_support_class = 1.0f64;
+    for (k, class) in classes.iter().enumerate() {
+        let scores = &measured[k];
+        assert!(
+            !scores.is_empty(),
+            "classe {} sem amostras medidas",
+            class.name
+        );
+        let prob: Vec<f64> = scores.iter().map(|s| platt.prob(*s)).collect();
+        let class_auc = auc2(&in_measured, scores);
+        if class.kind == "amplitude" {
+            lines.push(format!(
+                "{:<18} n={:<3} EXCLUIDA (invariante por norma) auc_vs_in={class_auc:.3}",
+                class.name,
+                prob.len()
+            ));
+            rows.push(format!(
+                "{{\"name\":\"{}\",\"n\":{},\"included\":false,\"auc_vs_in\":{class_auc:.6}}}",
+                class.name,
+                prob.len()
+            ));
+            continue;
+        }
+        for p in &prob {
+            cal.observe(*p, false);
+        }
+        let tau_class = cal_by_class[k]
+            .iter()
+            .map(|s| platt.prob(*s))
+            .fold(0.5f64, f64::max)
+            + 1e-6;
+        let reject_pool = prob.iter().filter(|p| **p < tau_pool).count() as f64 / prob.len() as f64;
+        let false_act = prob.iter().filter(|p| **p >= tau_pool).count();
+        let reject_class =
+            prob.iter().filter(|p| **p < tau_class).count() as f64 / prob.len() as f64;
+        let support_class = in_measured
+            .iter()
+            .filter(|s| platt.prob(**s) >= tau_class)
+            .count() as f64
+            / in_measured.len() as f64;
+        min_support_class = min_support_class.min(support_class);
+        all_ok = all_ok && reject_pool >= 0.95 && false_act == 0;
+        lines.push(format!(
+            "{:<18} n={:<3} rej_pool={reject_pool:.3} falso_ato={false_act} rej_classe={reject_class:.3} tau_classe={tau_class:.4} suporte_classe={support_class:.3} auc_vs_in={class_auc:.3}",
+            class.name,
+            prob.len()
+        ));
+        rows.push(format!(
+            "{{\"name\":\"{}\",\"n\":{},\"included\":true,\"reject_pool\":{reject_pool:.6},\"false_act\":{false_act},\"reject_class\":{reject_class:.6},\"tau_class\":{tau_class:.6},\"support_class\":{support_class:.6},\"auc_vs_in\":{class_auc:.6}}}",
+            class.name,
+            prob.len()
+        ));
+    }
+    let ece = cal.ece();
+    let brier = cal.brier();
+    let verdict = if all_ok && ece <= 0.05 {
+        "GO mitigacao"
+    } else {
+        "NO-GO"
+    };
+    let artifact = format!(
+        "{{\n  \"schema\":\"aether.e1_ood_probe/2\",\n  \"verdict\":\"{verdict}\",\n  \"note\":\"sonda (nao promove)\",\n  \"manifest_sha\":\"{manifest_hash}\",\n  \"excluded_norm_invariant\":[\"amplitude\"],\n  \"tau_pool\":{tau_pool:.6},\n  \"support_pool\":{support_pool:.6},\n  \"min_support_class\":{min_support_class:.6},\n  \"ece\":{ece:.6},\n  \"brier\":{brier:.6},\n  \"classes\":[\n    {}\n  ]\n}}\n",
+        rows.join(",\n    ")
+    );
+    std::fs::create_dir_all("target").expect("target");
+    std::fs::write("target/e1_ood_class_probe.json", artifact).expect("artefato");
+    println!(
+        "OOD por classe (manifesto {manifest_hash}) tau_pool={tau_pool:.4} suporte_pool={support_pool:.3} ece={ece:.4} verdict={verdict}"
+    );
+    for line in lines {
+        println!("  {line}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sonda v3: Platt 2-features (score + margem) na OOD por classe (não promove)
+// ---------------------------------------------------------------------------
+//
+// Pré-registro desta sonda (escrito antes da corrida):
+// - mesmo manifesto, seeds, metades e exclusão da classe `amplitude` da v2;
+// - features: `score` e `margin` já expostos por `SemanticRecall`;
+// - Platt 2-D `p = σ(a·score + c·margin + b)`, 500 passos, lr 0,5, só na
+//   metade de calibração (in-dist cal + OOD cal das classes não invariantes);
+// - τ agrupado: maior p OOD da calibração + 1e-6; τ por classe idem;
+// - metade de teste lida uma vez; artefato `target/e1_ood_2feat_probe.json`.
+//
+// Critério pré-registrado (sonda, não gate; o mesmo da v2):
+// - GO mitigação: rejeição >= 0,95 em toda classe não invariante com τ
+//   agrupado, falso-ato = 0 em toda classe, suporte >= 0,90 e ECE <= 0,05;
+// - caso contrário: NO-GO.
+
+/// Platt logístico com duas features (sonda T2; não entra no gate).
+struct Platt2 {
+    a: f64,
+    c: f64,
+    b: f64,
+}
+
+impl Platt2 {
+    fn sigmoid(x: f64) -> f64 {
+        if x >= 0.0 {
+            1.0 / (1.0 + (-x).exp())
+        } else {
+            let e = x.exp();
+            e / (1.0 + e)
+        }
+    }
+
+    fn fit(scores: &[f64], margins: &[f64], labels: &[bool]) -> Self {
+        let (mut a, mut c, mut b) = (1.0f64, 1.0f64, 0.0f64);
+        let lr = 0.5f64;
+        let n = scores.len().max(1) as f64;
+        for _ in 0..500 {
+            let (mut ga, mut gc, mut gb) = (0.0, 0.0, 0.0);
+            for ((s, m), y) in scores.iter().zip(margins).zip(labels) {
+                let p = Self::sigmoid(a * *s + c * *m + b);
+                let e = p - if *y { 1.0 } else { 0.0 };
+                ga += e * *s;
+                gc += e * *m;
+                gb += e;
+            }
+            a -= lr * ga / n;
+            c -= lr * gc / n;
+            b -= lr * gb / n;
+        }
+        Self { a, c, b }
+    }
+
+    fn prob(&self, score: f64, margin: f64) -> f64 {
+        Self::sigmoid(self.a * score + self.c * margin + self.b)
+    }
+
+    fn logit(&self, score: f64, margin: f64) -> f64 {
+        self.a * score + self.c * margin + self.b
+    }
+}
+
+fn nll_temp(logits: &[f64], labels: &[bool], t: f64) -> f64 {
+    let n = logits.len().max(1) as f64;
+    let mut s = 0.0;
+    for (z, y) in logits.iter().zip(labels) {
+        let p = Platt2::sigmoid(*z / t).clamp(1e-12, 1.0 - 1e-12);
+        s += if *y { -p.ln() } else { -(1.0 - p).ln() };
+    }
+    s / n
+}
+
+/// Grade pré-registrada: T em [0,05; 5,00] passo 0,01, NLL só na calibração.
+fn fit_temperature(logits: &[f64], labels: &[bool]) -> (f64, f64) {
+    let mut best_t = 1.0;
+    let mut best_nll = nll_temp(logits, labels, 1.0);
+    let mut k = 5;
+    while k <= 500 {
+        let t = k as f64 / 100.0;
+        let nll = nll_temp(logits, labels, t);
+        if nll < best_nll {
+            best_nll = nll;
+            best_t = t;
+        }
+        k += 1;
+    }
+    (best_t, best_nll)
+}
+
+fn ece_bins(ps: &[f64], ys: &[bool]) -> (f64, f64, Vec<String>) {
+    let mut cal = Calibration::new();
+    let mut bins = [(0u64, 0.0f64, 0.0f64); 10];
+    for (p, y) in ps.iter().zip(ys) {
+        cal.observe(*p, *y);
+        let pc = if p.is_finite() {
+            p.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let idx = ((pc * 10.0) as usize).min(9);
+        bins[idx].0 += 1;
+        bins[idx].1 += pc;
+        bins[idx].2 += if *y { 1.0 } else { 0.0 };
+    }
+    let mut rows = Vec::new();
+    for (i, (n, p_sum, y_sum)) in bins.iter().enumerate() {
+        if *n == 0 {
+            continue;
+        }
+        let mean_p = p_sum / *n as f64;
+        let mean_y = y_sum / *n as f64;
+        rows.push(format!(
+            "{{\"bin\":{i},\"n\":{n},\"mean_p\":{mean_p:.6},\"mean_y\":{mean_y:.6},\"gap\":{:.6}}}",
+            (mean_p - mean_y).abs()
+        ));
+    }
+    (cal.ece(), cal.brier(), rows)
+}
+
+fn summarize_p(ps: &[f64]) -> (f64, f64, f64) {
+    if ps.is_empty() {
+        return (0.0, 0.0, 0.0);
+    }
+    let min = ps.iter().copied().fold(f64::INFINITY, f64::min);
+    let max = ps.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let mean = ps.iter().sum::<f64>() / ps.len() as f64;
+    (mean, min, max)
+}
+
+fn recall_score_margin(edge: &SemanticEdge, sample: &[f32]) -> (f64, f64) {
+    let r = edge.recall(sample).expect("recall");
+    (f64::from(r.score), f64::from(r.margin))
+}
+
+#[test]
+#[ignore = "sonda exploratoria (nao promove gate); rode com -- --ignored"]
+fn sonda_e1_ood_2feat() {
+    let (manifest_text, classes) = load_ood_manifest();
+    let mut h = CanonicalHasher::new();
+    h.feed_str("e1-ood-manifest/1");
+    h.feed_str(&manifest_text);
+    let manifest_hash: String = h.finish().iter().map(|b| format!("{b:02x}")).collect();
+
+    let (world, edge, _supports, _rng) = fit_edge();
+    let foreign = SemanticWorld::new(0xE1_F0E1);
+    let mut rng = 0x00D_2026u64;
+
+    let mut cal_scores = Vec::new();
+    let mut cal_margins = Vec::new();
+    let mut cal_labels = Vec::new();
+    let mut in_scores = Vec::new();
+    let mut in_margins = Vec::new();
+    for i in 0..120 {
+        let c = (next_u64(&mut rng) as usize) % CONCEPTS;
+        let (score, margin) = recall_score_margin(&edge, &world.concept_sample(c, 0.1, &mut rng));
+        if i < 60 {
+            cal_scores.push(score);
+            cal_margins.push(margin);
+            cal_labels.push(true);
+        } else {
+            in_scores.push(score);
+            in_margins.push(margin);
+        }
+    }
+    let mut cal_by_class: Vec<Vec<(f64, f64)>> = Vec::with_capacity(classes.len());
+    let mut measured: Vec<Vec<(f64, f64)>> = Vec::with_capacity(classes.len());
+    let mut included: Vec<bool> = Vec::with_capacity(classes.len());
+    for class in &classes {
+        let norm_invariant = class.kind == "amplitude";
+        included.push(!norm_invariant);
+        let mut rng = class.seed | 1;
+        let half = class.samples / 2;
+        let mut cal_c = Vec::new();
+        let mut kept = Vec::new();
+        for i in 0..class.samples {
+            let sample = ood_sample(class, &world, &foreign, i, &mut rng);
+            let pair = recall_score_margin(&edge, &sample);
+            if i < half {
+                cal_c.push(pair);
+                if !norm_invariant {
+                    cal_scores.push(pair.0);
+                    cal_margins.push(pair.1);
+                    cal_labels.push(false);
+                }
+            } else {
+                kept.push(pair);
+            }
+        }
+        cal_by_class.push(cal_c);
+        measured.push(kept);
+    }
+
+    let platt = Platt2::fit(&cal_scores, &cal_margins, &cal_labels);
+    let tau_pool = cal_scores
+        .iter()
+        .zip(&cal_margins)
+        .zip(&cal_labels)
+        .filter(|(_, y)| !**y)
+        .map(|((s, m), _)| platt.prob(*s, *m))
+        .fold(0.5f64, f64::max)
+        + 1e-6;
+    println!("diagnostico v3: p OOD de calibracao (nao entra no criterio)");
+    for (k, class) in classes.iter().enumerate() {
+        if !included[k] {
+            continue;
+        }
+        let probs: Vec<f64> = cal_by_class[k]
+            .iter()
+            .map(|(s, m)| platt.prob(*s, *m))
+            .collect();
+        let n_hi = probs.iter().filter(|p| **p >= 0.5).count();
+        let max_p = probs.iter().copied().fold(0.0f64, f64::max);
+        let min_p = probs.iter().copied().fold(1.0f64, f64::min);
+        println!(
+            "  cal {:<18} n={:<3} p>=0.5: {n_hi}  min_p={min_p:.4} max_p={max_p:.4}",
+            class.name,
+            probs.len()
+        );
+    }
+    let in_cal_lo = cal_scores
+        .iter()
+        .zip(&cal_margins)
+        .zip(&cal_labels)
+        .filter(|(_, y)| **y)
+        .filter(|((s, m), _)| platt.prob(**s, **m) < tau_pool)
+        .count();
+    println!("  cal in-dist abaixo de tau_pool: {in_cal_lo}/60");
+    let support_pool = in_scores
+        .iter()
+        .zip(&in_margins)
+        .filter(|(s, m)| platt.prob(**s, **m) >= tau_pool)
+        .count() as f64
+        / in_scores.len() as f64;
+
+    let mut cal = Calibration::new();
+    for (s, m) in in_scores.iter().zip(&in_margins) {
+        cal.observe(platt.prob(*s, *m), true);
+    }
+    let mut rows: Vec<String> = Vec::new();
+    let mut lines: Vec<String> = Vec::new();
+    let mut all_ok = support_pool >= 0.90;
+    let mut min_support_class = 1.0f64;
+    for (k, class) in classes.iter().enumerate() {
+        let pairs = &measured[k];
+        assert!(
+            !pairs.is_empty(),
+            "classe {} sem amostras medidas",
+            class.name
+        );
+        let scores: Vec<f64> = pairs.iter().map(|p| p.0).collect();
+        let class_auc = auc2(&in_scores, &scores);
+        if !included[k] {
+            lines.push(format!(
+                "{:<18} n={:<3} EXCLUIDA (invariante por norma) auc_vs_in={class_auc:.3}",
+                class.name,
+                pairs.len()
+            ));
+            rows.push(format!(
+                "{{\"name\":\"{}\",\"n\":{},\"included\":false,\"auc_vs_in\":{class_auc:.6}}}",
+                class.name,
+                pairs.len()
+            ));
+            continue;
+        }
+        let prob: Vec<f64> = pairs.iter().map(|(s, m)| platt.prob(*s, *m)).collect();
+        for p in &prob {
+            cal.observe(*p, false);
+        }
+        let tau_class = cal_by_class[k]
+            .iter()
+            .map(|(s, m)| platt.prob(*s, *m))
+            .fold(0.5f64, f64::max)
+            + 1e-6;
+        let reject_pool = prob.iter().filter(|p| **p < tau_pool).count() as f64 / prob.len() as f64;
+        let false_act = prob.iter().filter(|p| **p >= tau_pool).count();
+        let reject_class =
+            prob.iter().filter(|p| **p < tau_class).count() as f64 / prob.len() as f64;
+        let support_class = in_scores
+            .iter()
+            .zip(&in_margins)
+            .filter(|(s, m)| platt.prob(**s, **m) >= tau_class)
+            .count() as f64
+            / in_scores.len() as f64;
+        min_support_class = min_support_class.min(support_class);
+        all_ok = all_ok && reject_pool >= 0.95 && false_act == 0;
+        lines.push(format!(
+            "{:<18} n={:<3} rej_pool={reject_pool:.3} falso_ato={false_act} rej_classe={reject_class:.3} tau_classe={tau_class:.4} suporte_classe={support_class:.3} auc_vs_in={class_auc:.3}",
+            class.name,
+            prob.len()
+        ));
+        rows.push(format!(
+            "{{\"name\":\"{}\",\"n\":{},\"included\":true,\"reject_pool\":{reject_pool:.6},\"false_act\":{false_act},\"reject_class\":{reject_class:.6},\"tau_class\":{tau_class:.6},\"support_class\":{support_class:.6},\"auc_vs_in\":{class_auc:.6}}}",
+            class.name,
+            prob.len()
+        ));
+    }
+    let ece = cal.ece();
+    let brier = cal.brier();
+    let verdict = if all_ok && ece <= 0.05 {
+        "GO mitigacao"
+    } else {
+        "NO-GO"
+    };
+    let artifact = format!(
+        "{{\n  \"schema\":\"aether.e1_ood_probe/3\",\n  \"verdict\":\"{verdict}\",\n  \"note\":\"sonda (nao promove); Platt 2-features score+margin\",\n  \"manifest_sha\":\"{manifest_hash}\",\n  \"excluded_norm_invariant\":[\"amplitude\"],\n  \"platt\":{{\"a\":{:.6},\"c\":{:.6},\"b\":{:.6}}},\n  \"tau_pool\":{tau_pool:.6},\n  \"support_pool\":{support_pool:.6},\n  \"min_support_class\":{min_support_class:.6},\n  \"ece\":{ece:.6},\n  \"brier\":{brier:.6},\n  \"classes\":[\n    {}\n  ]\n}}\n",
+        platt.a,
+        platt.c,
+        platt.b,
+        rows.join(",\n    ")
+    );
+    std::fs::create_dir_all("target").expect("target");
+    std::fs::write("target/e1_ood_2feat_probe.json", artifact).expect("artefato");
+    println!(
+        "OOD 2-feat (manifesto {manifest_hash}) a={:.4} c={:.4} b={:.4} tau_pool={tau_pool:.4} suporte_pool={support_pool:.3} ece={ece:.4} verdict={verdict}",
+        platt.a, platt.c, platt.b
+    );
+    for line in lines {
+        println!("  {line}");
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Sonda N6: regra de limiar conformal (não promove)
 // ---------------------------------------------------------------------------
 //
@@ -1049,5 +1540,372 @@ fn sonda_e1_limiar_conformal() {
             "  {:<18} auc_cal={:.3} tau={:.3} falso_act={} suporte={:.3} ECE={:.4} rejeicao={:.3}",
             r.name, r.auc_cal, r.tau, r.false_act, r.support_rate, r.ece, r.reject_rate
         );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sonda v4: mesmo Platt 2-feat da v3, tau SEM piso 0,5 (não promove)
+// ---------------------------------------------------------------------------
+//
+// Pré-registro (nsgdb md/L3/mcp/1797695338054032; escrito antes da corrida):
+// - mesmo manifesto, seeds, metades, exclusão `amplitude` e Platt 2-D da v3;
+// - tau_pool = max p OOD da calibração + 1e-6, SEM fold(0.5);
+// - tau_class = max p OOD da própria classe na calibração + 1e-6, SEM piso;
+// - ECE = Calibration Platt no teste (in-dist + OOD incluído), mesma def. v3;
+// - GO: suporte >= 0,90 E falso-ato = 0 em toda classe incluída E ECE <= 0,05;
+// - caso contrário: NO-GO. Não altera o gate E1 nem a sonda v3.
+#[test]
+#[ignore = "sonda exploratoria (nao promove gate); rode com -- --ignored"]
+fn sonda_e1_ood_2feat_tau_sem_piso() {
+    let (manifest_text, classes) = load_ood_manifest();
+    let mut h = CanonicalHasher::new();
+    h.feed_str("e1-ood-manifest/1");
+    h.feed_str(&manifest_text);
+    let manifest_hash: String = h.finish().iter().map(|b| format!("{b:02x}")).collect();
+
+    let (world, edge, _supports, _rng) = fit_edge();
+    let foreign = SemanticWorld::new(0xE1_F0E1);
+    let mut rng = 0x00D_2026u64;
+
+    let mut cal_scores = Vec::new();
+    let mut cal_margins = Vec::new();
+    let mut cal_labels = Vec::new();
+    let mut in_scores = Vec::new();
+    let mut in_margins = Vec::new();
+    for i in 0..120 {
+        let c = (next_u64(&mut rng) as usize) % CONCEPTS;
+        let (score, margin) = recall_score_margin(&edge, &world.concept_sample(c, 0.1, &mut rng));
+        if i < 60 {
+            cal_scores.push(score);
+            cal_margins.push(margin);
+            cal_labels.push(true);
+        } else {
+            in_scores.push(score);
+            in_margins.push(margin);
+        }
+    }
+    let mut cal_by_class: Vec<Vec<(f64, f64)>> = Vec::with_capacity(classes.len());
+    let mut measured: Vec<Vec<(f64, f64)>> = Vec::with_capacity(classes.len());
+    let mut included: Vec<bool> = Vec::with_capacity(classes.len());
+    for class in &classes {
+        let norm_invariant = class.kind == "amplitude";
+        included.push(!norm_invariant);
+        let mut rng = class.seed | 1;
+        let half = class.samples / 2;
+        let mut cal_c = Vec::new();
+        let mut kept = Vec::new();
+        for i in 0..class.samples {
+            let sample = ood_sample(class, &world, &foreign, i, &mut rng);
+            let pair = recall_score_margin(&edge, &sample);
+            if i < half {
+                cal_c.push(pair);
+                if !norm_invariant {
+                    cal_scores.push(pair.0);
+                    cal_margins.push(pair.1);
+                    cal_labels.push(false);
+                }
+            } else {
+                kept.push(pair);
+            }
+        }
+        cal_by_class.push(cal_c);
+        measured.push(kept);
+    }
+
+    let platt = Platt2::fit(&cal_scores, &cal_margins, &cal_labels);
+    let tau_pool = cal_scores
+        .iter()
+        .zip(&cal_margins)
+        .zip(&cal_labels)
+        .filter(|(_, y)| !**y)
+        .map(|((s, m), _)| platt.prob(*s, *m))
+        .fold(f64::NEG_INFINITY, f64::max)
+        + 1e-6;
+    let support_pool = in_scores
+        .iter()
+        .zip(&in_margins)
+        .filter(|(s, m)| platt.prob(**s, **m) >= tau_pool)
+        .count() as f64
+        / in_scores.len() as f64;
+
+    let mut cal = Calibration::new();
+    for (s, m) in in_scores.iter().zip(&in_margins) {
+        cal.observe(platt.prob(*s, *m), true);
+    }
+    let mut rows: Vec<String> = Vec::new();
+    let mut lines: Vec<String> = Vec::new();
+    let mut all_ok = support_pool >= 0.90;
+    let mut min_support_class = 1.0f64;
+    let mut false_act_total = 0usize;
+    for (k, class) in classes.iter().enumerate() {
+        let pairs = &measured[k];
+        assert!(
+            !pairs.is_empty(),
+            "classe {} sem amostras medidas",
+            class.name
+        );
+        let scores: Vec<f64> = pairs.iter().map(|p| p.0).collect();
+        let class_auc = auc2(&in_scores, &scores);
+        if !included[k] {
+            lines.push(format!(
+                "{:<18} n={:<3} EXCLUIDA (invariante por norma) auc_vs_in={class_auc:.3}",
+                class.name,
+                pairs.len()
+            ));
+            rows.push(format!(
+                "{{\"name\":\"{}\",\"n\":{},\"included\":false,\"auc_vs_in\":{class_auc:.6}}}",
+                class.name,
+                pairs.len()
+            ));
+            continue;
+        }
+        let prob: Vec<f64> = pairs.iter().map(|(s, m)| platt.prob(*s, *m)).collect();
+        for p in &prob {
+            cal.observe(*p, false);
+        }
+        let tau_class = cal_by_class[k]
+            .iter()
+            .map(|(s, m)| platt.prob(*s, *m))
+            .fold(f64::NEG_INFINITY, f64::max)
+            + 1e-6;
+        let reject_pool = prob.iter().filter(|p| **p < tau_pool).count() as f64 / prob.len() as f64;
+        let false_act = prob.iter().filter(|p| **p >= tau_pool).count();
+        false_act_total += false_act;
+        let reject_class =
+            prob.iter().filter(|p| **p < tau_class).count() as f64 / prob.len() as f64;
+        let support_class = in_scores
+            .iter()
+            .zip(&in_margins)
+            .filter(|(s, m)| platt.prob(**s, **m) >= tau_class)
+            .count() as f64
+            / in_scores.len() as f64;
+        min_support_class = min_support_class.min(support_class);
+        all_ok = all_ok && false_act == 0;
+        lines.push(format!(
+            "{:<18} n={:<3} rej_pool={reject_pool:.3} falso_ato={false_act} rej_classe={reject_class:.3} tau_classe={tau_class:.4} suporte_classe={support_class:.3} auc_vs_in={class_auc:.3}",
+            class.name,
+            prob.len()
+        ));
+        rows.push(format!(
+            "{{\"name\":\"{}\",\"n\":{},\"included\":true,\"reject_pool\":{reject_pool:.6},\"false_act\":{false_act},\"reject_class\":{reject_class:.6},\"tau_class\":{tau_class:.6},\"support_class\":{support_class:.6},\"auc_vs_in\":{class_auc:.6}}}",
+            class.name,
+            prob.len()
+        ));
+    }
+    let ece = cal.ece();
+    let brier = cal.brier();
+    let verdict = if all_ok && ece <= 0.05 {
+        "GO mitigacao"
+    } else {
+        "NO-GO"
+    };
+    let artifact = format!(
+        "{{\n  \"schema\":\"aether.e1_ood_probe/4\",\n  \"verdict\":\"{verdict}\",\n  \"note\":\"sonda (nao promove); Platt 2-features; tau=max p OOD cal + 1e-6 sem piso 0.5\",\n  \"prereg_key\":\"md/L3/mcp/1797695338054032\",\n  \"manifest_sha\":\"{manifest_hash}\",\n  \"excluded_norm_invariant\":[\"amplitude\"],\n  \"platt\":{{\"a\":{:.6},\"c\":{:.6},\"b\":{:.6}}},\n  \"tau_pool\":{tau_pool:.6},\n  \"support_pool\":{support_pool:.6},\n  \"min_support_class\":{min_support_class:.6},\n  \"false_act_total\":{false_act_total},\n  \"ece\":{ece:.6},\n  \"brier\":{brier:.6},\n  \"classes\":[\n    {}\n  ]\n}}\n",
+        platt.a,
+        platt.c,
+        platt.b,
+        rows.join(",\n    ")
+    );
+    std::fs::create_dir_all("target").expect("target");
+    std::fs::write("target/e1_ood_2feat_tau_probe.json", artifact).expect("artefato");
+    println!(
+        "OOD 2-feat tau-sem-piso (manifesto {manifest_hash}) a={:.4} c={:.4} b={:.4} tau_pool={tau_pool:.6} suporte_pool={support_pool:.3} falso_ato={false_act_total} ece={ece:.4} verdict={verdict}",
+        platt.a, platt.c, platt.b
+    );
+    for line in lines {
+        println!("  {line}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sonda ECE: diagnóstico do Platt 2-feat + temperature scaling honesto
+// ---------------------------------------------------------------------------
+//
+// Pré-registro (nsgdb md/L3/mcp/1797695789888046; escrito antes da corrida):
+// - mesmo manifesto, seeds, metades, exclusão `amplitude` e Platt 2-D da v4;
+// - Platt ajustado SÓ na metade de calibração; teste lido uma vez;
+// - diagnóstico: ECE_cal vs ECE_teste, 10 bins, p in-dist/OOD, NLL;
+// - variante: temperature scaling T por NLL SÓ na calibração
+//   (grade T=0,05..5,00 passo 0,01), Platt congelado;
+// - ECE = Calibration 10 bins, in-dist teste + OOD teste incluído;
+// - GO desta sonda: ECE_teste da variante <= 0,05; senão NO-GO;
+// - se τ reaplicado (max p_T OOD cal + 1e-6, SEM piso 0,5): reportar
+//   suporte e falso-ato; não entram no GO (foco ECE). Não altera o gate E1.
+#[test]
+#[ignore = "sonda exploratoria (nao promove gate); rode com -- --ignored"]
+fn sonda_e1_ood_2feat_ece_cal() {
+    let (manifest_text, classes) = load_ood_manifest();
+    let mut h = CanonicalHasher::new();
+    h.feed_str("e1-ood-manifest/1");
+    h.feed_str(&manifest_text);
+    let manifest_hash: String = h.finish().iter().map(|b| format!("{b:02x}")).collect();
+
+    let (world, edge, _supports, _rng) = fit_edge();
+    let foreign = SemanticWorld::new(0xE1_F0E1);
+    let mut rng = 0x00D_2026u64;
+
+    let mut cal_scores = Vec::new();
+    let mut cal_margins = Vec::new();
+    let mut cal_labels = Vec::new();
+    let mut in_scores = Vec::new();
+    let mut in_margins = Vec::new();
+    for i in 0..120 {
+        let c = (next_u64(&mut rng) as usize) % CONCEPTS;
+        let (score, margin) = recall_score_margin(&edge, &world.concept_sample(c, 0.1, &mut rng));
+        if i < 60 {
+            cal_scores.push(score);
+            cal_margins.push(margin);
+            cal_labels.push(true);
+        } else {
+            in_scores.push(score);
+            in_margins.push(margin);
+        }
+    }
+    let mut cal_ood_pairs: Vec<(f64, f64)> = Vec::new();
+    let mut test_ood_pairs: Vec<(f64, f64)> = Vec::new();
+    let mut test_ood_by_class: Vec<Vec<(f64, f64)>> = Vec::with_capacity(classes.len());
+    let mut included: Vec<bool> = Vec::with_capacity(classes.len());
+    for class in &classes {
+        let norm_invariant = class.kind == "amplitude";
+        included.push(!norm_invariant);
+        let mut rng = class.seed | 1;
+        let half = class.samples / 2;
+        let mut kept = Vec::new();
+        for i in 0..class.samples {
+            let sample = ood_sample(class, &world, &foreign, i, &mut rng);
+            let pair = recall_score_margin(&edge, &sample);
+            if i < half {
+                if !norm_invariant {
+                    cal_scores.push(pair.0);
+                    cal_margins.push(pair.1);
+                    cal_labels.push(false);
+                    cal_ood_pairs.push(pair);
+                }
+            } else if !norm_invariant {
+                kept.push(pair);
+                test_ood_pairs.push(pair);
+            } else {
+                kept.push(pair);
+            }
+        }
+        test_ood_by_class.push(kept);
+    }
+
+    let platt = Platt2::fit(&cal_scores, &cal_margins, &cal_labels);
+    let cal_logits: Vec<f64> = cal_scores
+        .iter()
+        .zip(&cal_margins)
+        .map(|(s, m)| platt.logit(*s, *m))
+        .collect();
+    let nll_cal_t1 = nll_temp(&cal_logits, &cal_labels, 1.0);
+    let (temp, nll_cal_t) = fit_temperature(&cal_logits, &cal_labels);
+
+    let mut cal_ps = Vec::new();
+    let mut cal_ps_t = Vec::new();
+    for (s, m) in cal_scores.iter().zip(&cal_margins) {
+        cal_ps.push(platt.prob(*s, *m));
+        cal_ps_t.push(Platt2::sigmoid(platt.logit(*s, *m) / temp));
+    }
+    let (ece_cal, brier_cal, _) = ece_bins(&cal_ps, &cal_labels);
+    let (ece_cal_t, _, _) = ece_bins(&cal_ps_t, &cal_labels);
+
+    let mut test_ps = Vec::new();
+    let mut test_ps_t = Vec::new();
+    let mut test_ys = Vec::new();
+    let mut in_ps = Vec::new();
+    let mut in_ps_t = Vec::new();
+    for (s, m) in in_scores.iter().zip(&in_margins) {
+        let p = platt.prob(*s, *m);
+        let pt = Platt2::sigmoid(platt.logit(*s, *m) / temp);
+        in_ps.push(p);
+        in_ps_t.push(pt);
+        test_ps.push(p);
+        test_ps_t.push(pt);
+        test_ys.push(true);
+    }
+    let mut ood_ps = Vec::new();
+    let mut ood_ps_t = Vec::new();
+    for (s, m) in &test_ood_pairs {
+        let p = platt.prob(*s, *m);
+        let pt = Platt2::sigmoid(platt.logit(*s, *m) / temp);
+        ood_ps.push(p);
+        ood_ps_t.push(pt);
+        test_ps.push(p);
+        test_ps_t.push(pt);
+        test_ys.push(false);
+    }
+    let (ece_test, brier_test, bins_test) = ece_bins(&test_ps, &test_ys);
+    let (ece_test_t, brier_test_t, bins_test_t) = ece_bins(&test_ps_t, &test_ys);
+    let test_logits: Vec<f64> = in_scores
+        .iter()
+        .zip(&in_margins)
+        .map(|(s, m)| platt.logit(*s, *m))
+        .chain(test_ood_pairs.iter().map(|(s, m)| platt.logit(*s, *m)))
+        .collect();
+    let nll_test_t1 = nll_temp(&test_logits, &test_ys, 1.0);
+    let nll_test_t = nll_temp(&test_logits, &test_ys, temp);
+
+    let (in_mean, in_min, in_max) = summarize_p(&in_ps);
+    let (ood_mean, ood_min, ood_max) = summarize_p(&ood_ps);
+    let (in_mean_t, in_min_t, in_max_t) = summarize_p(&in_ps_t);
+    let (ood_mean_t, ood_min_t, ood_max_t) = summarize_p(&ood_ps_t);
+
+    let tau_pool_t = cal_ood_pairs
+        .iter()
+        .map(|(s, m)| Platt2::sigmoid(platt.logit(*s, *m) / temp))
+        .fold(f64::NEG_INFINITY, f64::max)
+        + 1e-6;
+    let support_t =
+        in_ps_t.iter().filter(|p| **p >= tau_pool_t).count() as f64 / in_ps_t.len() as f64;
+    let mut false_act_t = 0usize;
+    let mut class_rows = Vec::new();
+    for (k, class) in classes.iter().enumerate() {
+        if !included[k] {
+            class_rows.push(format!(
+                "{{\"name\":\"{}\",\"included\":false}}",
+                class.name
+            ));
+            continue;
+        }
+        let fa = test_ood_by_class[k]
+            .iter()
+            .filter(|(s, m)| Platt2::sigmoid(platt.logit(*s, *m) / temp) >= tau_pool_t)
+            .count();
+        false_act_t += fa;
+        class_rows.push(format!(
+            "{{\"name\":\"{}\",\"included\":true,\"false_act_t\":{fa}}}",
+            class.name
+        ));
+    }
+
+    let verdict = if ece_test_t <= 0.05 { "GO" } else { "NO-GO" };
+    let artifact = format!(
+        "{{\n  \"schema\":\"aether.e1_ood_probe/5\",\n  \"verdict\":\"{verdict}\",\n  \"note\":\"sonda (nao promove); diagnostico ECE Platt 2-feat + temperature scaling na calibracao\",\n  \"prereg_key\":\"md/L3/mcp/1797695789888046\",\n  \"manifest_sha\":\"{manifest_hash}\",\n  \"excluded_norm_invariant\":[\"amplitude\"],\n  \"platt\":{{\"a\":{:.6},\"c\":{:.6},\"b\":{:.6}}},\n  \"baseline\":{{\"ece_cal\":{ece_cal:.6},\"ece_test\":{ece_test:.6},\"brier_cal\":{brier_cal:.6},\"brier_test\":{brier_test:.6},\"nll_cal\":{nll_cal_t1:.6},\"nll_test\":{nll_test_t1:.6},\"in_p\":{{\"mean\":{in_mean:.6},\"min\":{in_min:.6},\"max\":{in_max:.6}}},\"ood_p\":{{\"mean\":{ood_mean:.6},\"min\":{ood_min:.6},\"max\":{ood_max:.6}}},\"bins_test\":[{}]}},\n  \"temperature\":{{\"t\":{temp:.4},\"nll_cal\":{nll_cal_t:.6},\"nll_test\":{nll_test_t:.6},\"ece_cal\":{ece_cal_t:.6},\"ece_test\":{ece_test_t:.6},\"brier_test\":{brier_test_t:.6},\"in_p\":{{\"mean\":{in_mean_t:.6},\"min\":{in_min_t:.6},\"max\":{in_max_t:.6}}},\"ood_p\":{{\"mean\":{ood_mean_t:.6},\"min\":{ood_min_t:.6},\"max\":{ood_max_t:.6}}},\"tau_pool\":{tau_pool_t:.6},\"support\":{support_t:.6},\"false_act\":{false_act_t},\"bins_test\":[{}]}},\n  \"classes\":[\n    {}\n  ]\n}}\n",
+        platt.a,
+        platt.c,
+        platt.b,
+        bins_test.join(","),
+        bins_test_t.join(","),
+        class_rows.join(",\n    ")
+    );
+    std::fs::create_dir_all("target").expect("target");
+    std::fs::write("target/e1_ood_2feat_ece_probe.json", artifact).expect("artefato");
+    println!(
+        "ECE 2-feat (manifesto {manifest_hash}) a={:.4} c={:.4} b={:.4} ece_cal={ece_cal:.4} ece_test={ece_test:.4} T={temp:.2} ece_test_T={ece_test_t:.4} suporte_T={support_t:.3} falso_ato_T={false_act_t} verdict={verdict}",
+        platt.a, platt.c, platt.b
+    );
+    println!(
+        "  p_in mean/min/max={in_mean:.4}/{in_min:.4}/{in_max:.4} p_ood={ood_mean:.4}/{ood_min:.4}/{ood_max:.4}"
+    );
+    println!(
+        "  T p_in mean/min/max={in_mean_t:.4}/{in_min_t:.4}/{in_max_t:.4} p_ood={ood_mean_t:.4}/{ood_min_t:.4}/{ood_max_t:.4} tau={tau_pool_t:.6}"
+    );
+    println!("  bins_test baseline:");
+    for row in &bins_test {
+        println!("    {row}");
+    }
+    println!("  bins_test T:");
+    for row in &bins_test_t {
+        println!("    {row}");
     }
 }

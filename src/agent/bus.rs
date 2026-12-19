@@ -62,13 +62,18 @@ pub struct TrioOpts {
     pub scope: Option<ScopeId>,
 }
 
+/// T-DEC com política durável do `TrioOpts` (env > política > default off).
+fn trio_dec_status(opts: &TrioOpts) -> DecTomadaStatus {
+    DecTomadaStatus::from_env_with(opts.agent_cfg.as_ref().and_then(|c| c.policy.as_ref()))
+}
+
 /// Executa o fio: parse → (OOV cite | solve) → certify → learn ≤120 → HITL se High.
 pub fn run_trio_turn(text: &str, opts: &TrioOpts) -> TrioTurn {
     let mut parser = ParserPort::new();
     let schema = GoalSchema::agent_default();
     let report = parser.analyze(text, &schema);
     let caps = parser.caps();
-    let dec = DecTomadaStatus::from_env();
+    let dec = trio_dec_status(opts);
     let scribe_meta = scribe_meta_json();
 
     let mut fields: Vec<(String, Json)> = vec![
@@ -314,7 +319,7 @@ fn trio_goal(
 
     // P6: act + prosa scribe exige T-DEC AND saudável (opt-in declarado).
     if matches!(outcome.action, Action::Act) && scribe_opt_in() {
-        let dec = DecTomadaStatus::from_env();
+        let dec = trio_dec_status(opts);
         if dec.degraded {
             fields.push(("p6_and".into(), Json::str("blocked_engine_unavailable")));
             fields.push(("abstain".into(), Json::Bool(true)));
@@ -560,6 +565,25 @@ mod tests {
         } else {
             assert!(!turn.content.is_empty());
         }
+    }
+
+    #[test]
+    fn trio_dec_status_le_politica_do_agente() {
+        let env = crate::agent::dec_status::test_env::VegaEnv::clear();
+        let mut mem = crate::agent::policy::PolicyMemory::new();
+        mem.propose(crate::agent::dec_status::VEGA_POLICY_KEY, "1");
+        let cfg = AgentConfig {
+            policy: Some(mem),
+            ..AgentConfig::default()
+        };
+        let opts = TrioOpts {
+            agent_cfg: Some(cfg),
+            ..TrioOpts::default()
+        };
+        assert!(trio_dec_status(&opts).enabled);
+        assert!(!trio_dec_status(&TrioOpts::default()).enabled);
+        env.set_vega("0");
+        assert!(!trio_dec_status(&opts).enabled);
     }
 
     #[test]

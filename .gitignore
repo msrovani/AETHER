@@ -10,6 +10,7 @@
 
 # Estado do ciclo automatico
 /.cycle/
+/.opencode/
 
 # Editores / SO
 .idea/

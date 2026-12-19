@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_gi02_formalize_probe.json",
+  "sha256": "2b8a000880d6ff400bba82b9472a5e45771c9d781a79c9b988d7b4c4e7c23ea0",
+  "source": "target/gi02_formalize_probe.json",
+  "date": "2026-12-19",
+  "host": "ROCKY",
+  "head": "b0b7f07",
+  "authority": 120,
+  "note": "sonda GI-02 acao 3 formalizacao verbal -> restricao tipada (Qwen3-Embedding-0.6B 768d offline): NO-GO pre-registrado (acuracia 0,875 passa, ganho +0,229 sobre lexical passa, falso-ato 5 reprova: 2 aceitas erradas + 3 rejeitadas aceitas)"
+}

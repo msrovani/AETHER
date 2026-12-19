@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crate::dashboard::cargo_cmd::cargo_command_and_note;
 use crate::dashboard::demo_trace::{parse_daemon_line, DemoTrace, TraceSink};
 use crate::dashboard::host_probe;
 use crate::dashboard::model::ScorecardView;
@@ -351,8 +352,11 @@ fn run_daemon_traced(shared: &Shared, trace: &Arc<Mutex<DemoTrace>>) -> Result<S
         c.args(["--duration", "10s"]);
         c
     } else {
-        set_log(shared, "aether-daemon release ausente — cargo run…");
-        let mut c = Command::new("cargo");
+        let (mut c, note) = cargo_command_and_note();
+        set_log(
+            shared,
+            format!("aether-daemon release ausente — {note} run…"),
+        );
         c.args([
             "run",
             "--release",
@@ -531,7 +535,7 @@ fn parse_api_eval_report(stdout: &str) -> String {
         } else if line.contains("chat OpenAI") {
             chat_ok = line.contains("act");
         } else if line.contains("latência cue p50/p99") {
-            if let Some((a, b)) = parse_two_us(line) {
+            if let Some((a, b)) = parse_cue_latency(line) {
                 p50 = a;
                 p99 = b;
             }
@@ -594,6 +598,14 @@ fn parse_two_us(line: &str) -> Option<(u64, u64)> {
     }
 }
 
+/// Latências da linha "latência cue p50/p99 : X µs / Y µs".
+/// Só o trecho depois do ':' é medido: o rótulo "p50/p99" contém números
+/// que não são latências. Sem ':', falha fechado (`None`).
+fn parse_cue_latency(line: &str) -> Option<(u64, u64)> {
+    let (_, rest) = line.split_once(':')?;
+    parse_two_us(rest)
+}
+
 fn run_agent_drive(shared: &Shared) -> Result<String, String> {
     set_log(shared, "aether-agent ask Brasil…");
     let brasil = run_agent_ask(shared, "Brasil", "capital")?;
@@ -645,7 +657,11 @@ fn run_q3_roteiro(shared: &Shared) -> Result<String, String> {
         Ok(false) => "T-HITL ok",
         Err(_) => "T-HITL aviso",
     };
-    let verdict = if report.verdict_pass() { "PASS" } else { "FAIL" };
+    let verdict = if report.verdict_pass() {
+        "PASS"
+    } else {
+        "FAIL"
+    };
     Ok(format!(
         "Q3 {verdict} · false_act={} · cov={:.0}% · viol={} · p50={:.2}ms · {hitl_note}",
         report.false_act_total,
@@ -710,8 +726,11 @@ fn run_agent_ask(shared: &Shared, subject: &str, relation: &str) -> Result<Strin
         ]);
         c
     } else {
-        set_log(shared, "aether-agent release ausente — cargo run…");
-        let mut c = Command::new("cargo");
+        let (mut c, note) = cargo_command_and_note();
+        set_log(
+            shared,
+            format!("aether-agent release ausente — {note} run…"),
+        );
         c.args([
             "run",
             "--release",
@@ -732,7 +751,10 @@ fn run_agent_ask(shared: &Shared, subject: &str, relation: &str) -> Result<Strin
     cmd.current_dir(workspace_root())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let combined = wait_cmd_full(cmd, Duration::from_secs(180), shared, "aether-agent")?;
+    // A CLI sai 1 no abstain (contrato ask_desconhecido_abstem_e_sai_1).
+    // O drive precisa gravar Brasil+Atlântida; não pode tratar abstain como falha do job.
+    let (code, combined) =
+        wait_cmd_finished(cmd, Duration::from_secs(180), shared, "aether-agent")?;
     let line = combined
         .lines()
         .rev()
@@ -742,9 +764,17 @@ fn run_agent_ask(shared: &Shared, subject: &str, relation: &str) -> Result<Strin
         .ok()
         .and_then(|v| v.get("action").and_then(|a| a.as_str()).map(str::to_string))
         .unwrap_or_else(|| "unknown".into());
+    if !ask_drive_exit_ok(code, &action) {
+        let tail = combined
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("erro");
+        return Err(format!("aether-agent exit {code} — {tail}"));
+    }
     let detail = line.chars().take(400).collect::<String>();
     Ok(format!(
-        r#"{{"subject":{},"relation":{},"action":{},"exit":0,"detail":{}}}"#,
+        r#"{{"subject":{},"relation":{},"action":{},"exit":{code},"detail":{}}}"#,
         serde_json::to_string(subject).unwrap_or_else(|_| "\"\"".into()),
         serde_json::to_string(relation).unwrap_or_else(|_| "\"\"".into()),
         serde_json::to_string(&action).unwrap_or_else(|_| "\"\"".into()),
@@ -752,9 +782,14 @@ fn run_agent_ask(shared: &Shared, subject: &str, relation: &str) -> Result<Strin
     ))
 }
 
+/// Ask conhecido sai 0; abstain sai 1. Qualquer outro código é falha do drive.
+fn ask_drive_exit_ok(code: i32, action: &str) -> bool {
+    code == 0 || (code == 1 && action == "abstain")
+}
+
 fn run_cargo_capture(args: &[&str], timeout: Duration, shared: &Shared) -> Result<String, String> {
-    set_log(shared, format!("cargo {}…", args.join(" ")));
-    let mut cmd = Command::new("cargo");
+    let (mut cmd, note) = cargo_command_and_note();
+    set_log(shared, format!("{note} {}…", args.join(" ")));
     cmd.args(args)
         .current_dir(workspace_root())
         .stdout(Stdio::piped())
@@ -802,11 +837,29 @@ fn kill_process_tree(
 }
 
 fn wait_cmd_full(
-    mut cmd: Command,
+    cmd: Command,
     timeout: Duration,
     shared: &Shared,
     label: &str,
 ) -> Result<String, String> {
+    let (code, combined) = wait_cmd_finished(cmd, timeout, shared, label)?;
+    if code == 0 {
+        return Ok(combined);
+    }
+    let tail = combined
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("erro");
+    Err(format!("{label} exit {code} — {tail}"))
+}
+
+fn wait_cmd_finished(
+    mut cmd: Command,
+    timeout: Duration,
+    shared: &Shared,
+    label: &str,
+) -> Result<(i32, String), String> {
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("falha ao spawn {label}: {e}"))?;
@@ -830,18 +883,7 @@ fn wait_cmd_full(
                 let out = hout.take().and_then(|h| h.join().ok()).unwrap_or_default();
                 let err = herr.take().and_then(|h| h.join().ok()).unwrap_or_default();
                 let combined = format!("{out}\n{err}");
-                if status.success() {
-                    return Ok(combined);
-                }
-                let tail = combined
-                    .lines()
-                    .rev()
-                    .find(|l| !l.trim().is_empty())
-                    .unwrap_or("erro");
-                return Err(format!(
-                    "{label} exit {} — {tail}",
-                    status.code().unwrap_or(-1)
-                ));
+                return Ok((status.code().unwrap_or(-1), combined));
             }
             Ok(None) => {
                 if start.elapsed() > timeout {
@@ -969,8 +1011,8 @@ fn archive_transplant_round(root: &std::path::Path) -> Result<String, String> {
 }
 
 fn run_cargo(args: &[&str], timeout: Duration, shared: &Shared) -> Result<String, String> {
-    set_log(shared, format!("cargo {}…", args.join(" ")));
-    let mut cmd = Command::new("cargo");
+    let (mut cmd, note) = cargo_command_and_note();
+    set_log(shared, format!("{note} {}…", args.join(" ")));
     cmd.args(args)
         .current_dir(workspace_root())
         .stdout(Stdio::piped())
@@ -991,4 +1033,33 @@ fn wait_cmd(
         .find(|l| !l.trim().is_empty())
         .unwrap_or("ok");
     Ok(format!("{label} ok — {tail}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ask_drive_exit_ok, parse_cue_latency};
+
+    #[test]
+    fn drive_aceita_abstain_com_exit_1() {
+        assert!(ask_drive_exit_ok(0, "propose"));
+        assert!(ask_drive_exit_ok(0, "act"));
+        assert!(ask_drive_exit_ok(1, "abstain"));
+        assert!(!ask_drive_exit_ok(1, "propose"));
+        assert!(!ask_drive_exit_ok(2, "abstain"));
+        assert!(!ask_drive_exit_ok(-1, "abstain"));
+    }
+
+    #[test]
+    fn parser_cue_ignora_rotulo_p50_p99() {
+        // linha literal impressa por tests/api_eval.rs
+        let line = "latência cue p50/p99              : 1439 µs / 5307 µs";
+        assert_eq!(parse_cue_latency(line), Some((1439, 5307)));
+        // sem medida depois do ':' não inventa número
+        assert_eq!(parse_cue_latency("latência cue p50/p99 : ?"), None);
+        // linha sem ':' falha fechado
+        assert_eq!(
+            parse_cue_latency("latência cue p50/p99 1439 µs / 5307 µs"),
+            None
+        );
+    }
 }

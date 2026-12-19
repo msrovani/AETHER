@@ -370,6 +370,8 @@ pub struct ApiState {
     auth: Option<AuthPolicy>,
     /// Segredo servidor-side para escrever/purgar em autoridade `>= 200`.
     hitl: Option<String>,
+    /// Política durável opcional (`AETHER_POLICY_PATH`); `None` = só env.
+    policy: Option<crate::agent::policy::PolicyMemory>,
     requests: u64,
     bad_lines: usize,
     /// Onda 3A: barramento de telemetria back↔front (leitura sem lock no
@@ -424,6 +426,7 @@ impl Default for ApiState {
             store: None,
             auth: None,
             hitl: None,
+            policy: None,
             requests: 0,
             bad_lines: 0,
             bus: Arc::new(TelemetryBus::new()),
@@ -479,6 +482,7 @@ impl ApiState {
             .hitl_token
             .clone()
             .filter(|token| !token.trim().is_empty());
+        state.policy = crate::agent::policy::load_from_env();
         // UB-06: reconstrói o diário de undo UMA vez no startup; cada request
         // depois só anexa (o backend é compartilhado pelo Arc). A reaplicação é
         // infalível (linhas truncadas são ignoradas), mas o contador fica
@@ -504,7 +508,13 @@ impl ApiState {
 }
 
 /// Constrói o agente da borda a partir da config (T5: shard próprio).
-fn agent_from_cfg(cfg: &ApiConfig) -> AetherAgent {
+///
+/// `policy` é a [`PolicyMemory`] já carregada em [`ApiState`] (`AETHER_POLICY_PATH`).
+/// Sem ela, `/v1/aether/agent` ignorava a política durável mesmo com JSON presente.
+fn agent_from_cfg(
+    cfg: &ApiConfig,
+    policy: Option<crate::agent::policy::PolicyMemory>,
+) -> AetherAgent {
     let mut agent_cfg = AgentConfig::default();
     if let Some(spec) = &cfg.sgdb {
         // Especialista de MEMÓRIA quando `--sgdb` está presente (JARBAS I3).
@@ -512,6 +522,7 @@ fn agent_from_cfg(cfg: &ApiConfig) -> AetherAgent {
         // é o único escritor do arquivo.
         agent_cfg.sgdb = Some(spec.clone());
     }
+    agent_cfg.policy = policy;
     AetherAgent::new(agent_cfg)
 }
 
@@ -615,12 +626,15 @@ pub fn serve_listener(listener: TcpListener, cfg: ApiConfig) -> std::io::Result<
     eprintln!(
         "aviso: aether-api compilado com panic=abort — catch_unwind inativo; use --profile release-unwind"
     );
-    let state = Arc::new(Mutex::new(ApiState::load(&cfg)?));
+    let loaded = ApiState::load(&cfg)?;
+    let policy = loaded.policy.clone();
+    let state = Arc::new(Mutex::new(loaded));
     // R9 (sharding): o SGDB tem o próprio lock — rede nunca sob o lock global.
     let sgdb = Arc::new(Mutex::new(SgdbEdge::load(&cfg)));
     // T5 (sharding): o agente tem o próprio lock — `agent.run` (que pode
     // falar rede via MemoryExpert) nunca segura o lock do estado.
-    let agent: Arc<Mutex<Option<AetherAgent>>> = Arc::new(Mutex::new(Some(agent_from_cfg(&cfg))));
+    let agent: Arc<Mutex<Option<AetherAgent>>> =
+        Arc::new(Mutex::new(Some(agent_from_cfg(&cfg, policy))));
     let (tx, rx) = mpsc::sync_channel::<TcpStream>(cfg.queue_limit.max(1));
     let rx = Arc::new(Mutex::new(rx));
     let workers = cfg.threads.max(1);
@@ -1068,9 +1082,7 @@ fn host_is_loopback(raw: &str) -> bool {
     } else {
         h.split(':').next().unwrap_or("")
     };
-    host_only.eq_ignore_ascii_case("localhost")
-        || host_only == "127.0.0.1"
-        || host_only == "::1"
+    host_only.eq_ignore_ascii_case("localhost") || host_only == "127.0.0.1" || host_only == "::1"
 }
 
 fn origin_is_local(raw: &str) -> bool {
@@ -1675,13 +1687,16 @@ fn publish_telemetry(state: &Mutex<ApiState>, metrics: crate::agent::AgentMetric
     let mut snap = TelemetrySnapshot::empty();
     // UB-05: medir a prova custa ~1,8 µs; amostrar a cada K requests mantém o
     // valor publicado sem pagar a medição em 100% dos pedidos.
-    let latency = {
+    let (latency, dec) = {
         let mut st = lock_state(state);
         st.telemetry_calls = st.telemetry_calls.wrapping_add(1);
         if st.telemetry_calls == 1 || st.telemetry_calls % TELEMETRY_SAMPLE_EVERY == 0 {
             st.invariant_latency_us = measure_invariant_proof_latency_us(32);
         }
-        st.invariant_latency_us
+        (
+            st.invariant_latency_us,
+            DecTomadaStatus::from_env_with(st.policy.as_ref()).lite(),
+        )
     };
     snap.supervision =
         SupervisionSnapshot::from_counts(metrics.acts, metrics.abstentions, metrics.runs)
@@ -1696,7 +1711,7 @@ fn publish_telemetry(state: &Mutex<ApiState>, metrics: crate::agent::AgentMetric
         }
     }
     // Inventário honesto das tomadas (Classe A/B/C na auditoria Onda 3).
-    snap.push_tomada(DecTomadaStatus::from_env().lite()); // T-DEC (Classe C)
+    snap.push_tomada(dec); // T-DEC (Classe C)
     snap.push_tomada(crate::agent::graph::tomada_status().lite()); // T-GRAPH (Classe B)
     let mut moe = TomadaStatusLite::new("T-MOE", "exp3").with_reason("moe_router");
     moe.enabled = true;
@@ -2513,8 +2528,12 @@ fn agent_pipeline_route(
     };
     // UB-06: reusa o diário já recuperado no startup em vez de reaplicá-lo
     // inteiro a cada request.
-    let undo = Arc::clone(&lock_state(state).undo_backend);
-    let mut agent = ToolAgent::new(&agent_pipeline_config(bound, scope)).with_undo_backend(undo);
+    let (undo, policy) = {
+        let st = lock_state(state);
+        (Arc::clone(&st.undo_backend), st.policy.clone())
+    };
+    let mut agent =
+        ToolAgent::new(&agent_pipeline_config(bound, scope, policy)).with_undo_backend(undo);
     let outcome = agent.solve(&workflow);
     // Evidência de pesquisa em quarentena: grava com TTL e anti-LWW no shard
     // SGDB (fora de qualquer lock do agente). Autoridade nunca acima de 120.
@@ -2580,13 +2599,18 @@ const PIPELINE_MAX_STEPS: usize = 8;
 /// Sem `scope` no corpo, o token liga o pipeline a `(organism, 0, 0)`, o mesmo
 /// mapeamento de `remember`/`cue`. Com `scope` explícito, `run` e `app` entram
 /// — desde que o organismo seja o do token.
-fn agent_pipeline_config(bound: Option<u64>, scope: Option<ScopeId>) -> AgentConfig {
+fn agent_pipeline_config(
+    bound: Option<u64>,
+    scope: Option<ScopeId>,
+    policy: Option<crate::agent::policy::PolicyMemory>,
+) -> AgentConfig {
     let mut cfg = AgentConfig::default();
     if let Some(scope) = scope {
         cfg.scope = scope;
     } else if let Some(organism) = bound {
         cfg.scope = ScopeId::new(organism, 0, 0);
     }
+    cfg.policy = policy;
     cfg
 }
 
@@ -4070,9 +4094,16 @@ fn evidence_for(
         .filter(|s| !s.trim().is_empty())
         .map(|s| normalize_sgdb_spec(&s));
 
+    let policy = lock_state(state).policy.clone();
+    let agent_cfg = policy.map(|p| {
+        let mut cfg = AgentConfig::default();
+        cfg.policy = Some(p);
+        cfg
+    });
+
     let opts = TrioOpts {
         sgdb,
-        agent_cfg: None,
+        agent_cfg,
         learn: true,
         system: ctx.0.clone(),
         history: ctx.1.clone(),
@@ -4087,7 +4118,6 @@ fn evidence_for(
             pairs.push(("edge".into(), Json::str("trio-bus")));
             // Compat: content da mensagem = prosa certificada ou “não sei”.
             // O chat usa evidence.to_text() — sobrescrevemos com content.
-            let _ = state;
             Json::Obj(pairs)
         }
         other => other,
@@ -4480,6 +4510,31 @@ mod tests {
     }
 
     #[test]
+    fn telemetria_tdec_le_politica_do_estado() {
+        let _env = crate::agent::dec_status::test_env::VegaEnv::clear();
+        let state = Mutex::new(ApiState::new());
+        {
+            let mut st = state.lock().expect("lock");
+            let mut mem = crate::agent::policy::PolicyMemory::new();
+            mem.propose(crate::agent::dec_status::VEGA_POLICY_KEY, "1");
+            st.policy = Some(mem);
+        }
+        let tdec_enabled = |state: &Mutex<ApiState>| {
+            let snap = state.lock().expect("lock").bus.latest().expect("snap");
+            snap.tomadas[..snap.tomadas_len]
+                .iter()
+                .find(|t| t.tomada == "T-DEC")
+                .expect("T-DEC")
+                .enabled
+        };
+        publish_telemetry(&state, crate::agent::AgentMetrics::default());
+        assert!(tdec_enabled(&state));
+        state.lock().expect("lock").policy = None;
+        publish_telemetry(&state, crate::agent::AgentMetrics::default());
+        assert!(!tdec_enabled(&state));
+    }
+
+    #[test]
     fn scope_e_chave() {
         let s = Json::parse(r#"{"organism":1,"run":2,"app":3}"#).unwrap();
         assert_eq!(scope_from(Some(&s)), Some(ScopeId::new(1, 2, 3)));
@@ -4549,19 +4604,64 @@ mod tests {
         // O `bound` vem do token: o pipeline tem de rodar no organismo dele,
         // como `remember`/`cue` já fazem via `scope_or_bound`.
         assert_eq!(
-            agent_pipeline_config(Some(7), None).scope,
+            agent_pipeline_config(Some(7), None, None).scope,
             ScopeId::new(7, 0, 0)
         );
         let explicit = ScopeId::new(7, 2, 3);
         assert_eq!(
-            agent_pipeline_config(Some(7), Some(explicit)).scope,
+            agent_pipeline_config(Some(7), Some(explicit), None).scope,
             explicit
         );
         // Sem auth (`bound = None`) o escopo default da config é preservado.
         assert_eq!(
-            agent_pipeline_config(None, None).scope,
+            agent_pipeline_config(None, None, None).scope,
             AgentConfig::default().scope
         );
+    }
+
+    #[test]
+    fn pipeline_e_agent_leem_policy_do_arquivo() {
+        static POLICY_ENV_LOCK: Mutex<()> = Mutex::new(());
+        struct PolicyEnvGuard {
+            _lock: std::sync::MutexGuard<'static, ()>,
+            previous: Option<String>,
+            path: PathBuf,
+        }
+        impl Drop for PolicyEnvGuard {
+            fn drop(&mut self) {
+                match &self.previous {
+                    Some(value) => std::env::set_var("AETHER_POLICY_PATH", value),
+                    None => std::env::remove_var("AETHER_POLICY_PATH"),
+                }
+                let _ = std::fs::remove_file(&self.path);
+            }
+        }
+
+        // W-18: JSON presente em AETHER_POLICY_PATH tem de chegar em AgentConfig.policy.
+        let lock = POLICY_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let path =
+            std::env::temp_dir().join(format!("aether_w18_policy_{}.json", std::process::id()));
+        let guard = PolicyEnvGuard {
+            _lock: lock,
+            previous: std::env::var("AETHER_POLICY_PATH").ok(),
+            path: path.clone(),
+        };
+        let mut mem = crate::agent::policy::PolicyMemory::new();
+        mem.propose("dec.vega", "1");
+        std::fs::write(&guard.path, mem.to_json().to_text()).expect("write policy");
+        std::env::set_var("AETHER_POLICY_PATH", &guard.path);
+        let loaded = crate::agent::policy::load_from_env();
+        drop(guard);
+
+        let policy = loaded.expect("policy do JSON");
+        assert!(policy.flag("dec.vega"));
+        let pipe = agent_pipeline_config(None, None, Some(policy.clone()));
+        assert!(
+            pipe.policy.as_ref().is_some_and(|p| p.flag("dec.vega")),
+            "pipeline sem policy com JSON presente"
+        );
+        let agent = agent_from_cfg(&ApiConfig::default(), Some(policy));
+        let _ = agent;
     }
 
     #[test]

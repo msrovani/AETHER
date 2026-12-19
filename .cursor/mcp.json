@@ -2,16 +2,13 @@
   "mcpServers": {
     "neural-sgdb": {
       "type": "stdio",
-      "command": "powershell",
+      "command": "python",
       "args": [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "C:\\Users\\msrov\\Documents\\neural-sgdb\\scripts\\mcp-server.ps1"
+        "-u",
+        "tools/nsgdb_mcp_stdio_proxy.py"
       ],
       "env": {
-        "NEURAL_SGDB_DB": "C:\\Users\\msrov\\Documents\\neural-sgdb\\.nsgdb\\memory.db"
+        "NSGDB_MCP_URL": "http://127.0.0.1:8090/mcp"
       }
     }
   }

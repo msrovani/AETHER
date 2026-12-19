@@ -9,10 +9,12 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use aether_engine::agent::policy::PolicyMemory;
 use aether_engine::agent::{
-    goal_features, linucb_enabled, Budget, Claim, ContextualTools, EpisodeRecord, ExpertId,
-    Feedback, Goal, GoalKind, Learner, Risk, SelfModel, SuccessCriteria, Tool, ToolAgent,
-    ToolContext, ToolError, ToolOutcome, ToolRegistry, ToolSchema, WorldState, LINUCB_DIM,
+    goal_features, linucb_enabled, linucb_enabled_with, Budget, Claim, ContextualTools,
+    EpisodeRecord, ExpertId, Feedback, Goal, GoalKind, Learner, Risk, SelfModel, SuccessCriteria,
+    Tool, ToolAgent, ToolContext, ToolError, ToolOutcome, ToolRegistry, ToolSchema, WorldState,
+    LINUCB_DIM, LINUCB_POLICY_KEY,
 };
 use aether_engine::core::certificate::Provenance;
 use aether_engine::core::knowledge_bridge_f1::ScopeId;
@@ -149,6 +151,30 @@ fn linucb_off_por_default() {
         ScopeId::new(1, 0, 1),
     );
     assert!(!agent.linucb_active());
+}
+
+#[test]
+fn linucb_via_politica_com_env_vencendo() {
+    let _lock = LINUCB_ENV.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::remove_var("AETHER_LINUCB");
+
+    let mut policy = PolicyMemory::new();
+    policy.propose(LINUCB_POLICY_KEY, "1");
+    // Sem env: a política durável liga o opt-in.
+    assert!(!linucb_enabled());
+    assert!(linucb_enabled_with(Some(&policy)));
+    let agent = ToolAgent::with_registry(
+        registry_two_tools(),
+        SelfModel::new(None),
+        ScopeId::new(1, 0, 1),
+    )
+    .with_policy(policy.clone());
+    assert!(agent.linucb_active());
+
+    // Env presente vence a política (0 desliga).
+    std::env::set_var("AETHER_LINUCB", "0");
+    assert!(!linucb_enabled_with(Some(&policy)));
+    std::env::remove_var("AETHER_LINUCB");
 }
 
 #[test]

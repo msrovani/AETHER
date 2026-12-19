@@ -1,0 +1,11 @@
+{
+  "schema": "aether.artifact.meta/1",
+  "artifact": "aether_e1_ood_class_probe.json",
+  "sha256": "97c373250f35d8cf9a6819206fabee04cc77af0f6508d7125d5dc872f38b8ff4",
+  "source": "target/e1_ood_class_probe.json",
+  "date": "2026-12-19",
+  "host": "ROCKY",
+  "head": "b0b7f07",
+  "authority": 120,
+  "note": "sonda P6 mitigacao OOD por classe no E1: NO-GO pre-registrado (suporte 0,833; ECE 0,1962; falso-ato 0; rejeicao 1,000 sem a classe invariante)"
+}

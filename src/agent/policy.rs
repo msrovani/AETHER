@@ -53,6 +53,17 @@ impl PolicyMemory {
         self.entries.iter().find(|e| e.key == key)
     }
 
+    /// `true` se a chave existe com autoridade > 0 e valor booleano `1`, `true`, `yes` ou `on`.
+    pub fn flag(&self, key: &str) -> bool {
+        self.get(key).is_some_and(|e| {
+            e.authority > 0
+                && matches!(
+                    e.value.trim().to_ascii_lowercase().as_str(),
+                    "1" | "true" | "yes" | "on"
+                )
+        })
+    }
+
     /// Políticas sancionadas por HITL.
     pub fn sanctioned(&self) -> usize {
         self.entries.iter().filter(|e| e.is_sanctioned()).count()
@@ -136,8 +147,9 @@ impl PolicyMemory {
         ])
     }
 
-    /// Carrega de JSON. Autoridade é capada pela escada (`from_server`, ≤200;
-    /// só uma sanção HITL explícita posterior pode marcar `255`).
+    /// Carrega de JSON não confiável. Autoridade é capada pela escada
+    /// (`from_untrusted_text`, ≤120; só uma sanção HITL explícita posterior
+    /// pode marcar `255`).
     pub fn from_json(doc: &crate::json::Json) -> Self {
         let mut out = Self::new();
         let Some(entries) = doc.get("entries").and_then(|v| v.as_arr()) else {
@@ -150,7 +162,7 @@ impl PolicyMemory {
             ) else {
                 continue;
             };
-            let authority = crate::core::authority::Authority::from_server(
+            let authority = Authority::from_untrusted_text(
                 entry
                     .get("authority")
                     .and_then(|v| v.as_u64())
@@ -164,9 +176,75 @@ impl PolicyMemory {
     }
 }
 
+/// Variável de ambiente com o caminho do JSON da política durável (opcional).
+pub const POLICY_PATH_ENV: &str = "AETHER_POLICY_PATH";
+
+/// Carrega a política durável do caminho em [`POLICY_PATH_ENV`].
+///
+/// Arquivo é texto não confiável: [`PolicyMemory::from_json`] capa a
+/// autoridade em ≤120 (`TETHERED`); `255` só por sanção HITL posterior.
+pub fn load_from_env() -> Option<PolicyMemory> {
+    load_from_path(std::env::var_os(POLICY_PATH_ENV)?)
+}
+
+/// Carrega de um caminho; `None` se ausente, ilegível ou JSON inválido.
+pub fn load_from_path(path: impl AsRef<std::path::Path>) -> Option<PolicyMemory> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let doc = crate::json::Json::parse(&text).ok()?;
+    Some(PolicyMemory::from_json(&doc))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct TempFile(std::path::PathBuf);
+
+    impl Drop for TempFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    #[test]
+    fn carrega_politica_de_arquivo_json() {
+        let tmp = TempFile(
+            std::env::temp_dir().join(format!("aether_policy_test_{}.json", std::process::id())),
+        );
+        let mut mem = PolicyMemory::new();
+        mem.propose("dec.vega", "1");
+        std::fs::write(&tmp.0, mem.to_json().to_text()).expect("write");
+        let loaded = load_from_path(&tmp.0).expect("load");
+        let entry = loaded.get("dec.vega").expect("chave");
+        assert_eq!(entry.value, "1");
+        assert_eq!(entry.authority, TETHERED);
+        assert!(loaded.flag("dec.vega"));
+        assert!(!loaded.flag("ausente"));
+        assert!(
+            load_from_path(std::env::temp_dir().join("aether_policy_nao_existe.json")).is_none()
+        );
+    }
+
+    #[test]
+    fn load_from_path_capa_255_e_200_em_120_e_rejeita_flag_com_auth_zero() {
+        let tmp = TempFile(
+            std::env::temp_dir().join(format!("aether_policy_cap_{}.json", std::process::id())),
+        );
+        let raw = r#"{"schema":"aether.policy_memory/1","entries":[
+            {"key":"k255","value":"1","authority":255},
+            {"key":"k200","value":"true","authority":200},
+            {"key":"k0","value":"1","authority":0}
+        ]}"#;
+        std::fs::write(&tmp.0, raw).expect("write");
+        let loaded = load_from_path(&tmp.0).expect("load");
+        assert_eq!(loaded.get("k255").expect("k255").authority, TETHERED);
+        assert_eq!(loaded.get("k200").expect("k200").authority, TETHERED);
+        assert_eq!(loaded.get("k0").expect("k0").authority, 0);
+        assert_eq!(loaded.sanctioned(), 0);
+        assert!(loaded.flag("k255"));
+        assert!(loaded.flag("k200"));
+        assert!(!loaded.flag("k0"));
+    }
 
     #[test]
     fn precedencia_env_politica_default() {
@@ -206,8 +284,8 @@ mod tests {
         mem.sanction("a", "oficial", true);
         let doc = mem.to_json();
         let loaded = PolicyMemory::from_json(&doc);
-        // Arquivo é texto não confiável: a autoridade recarregada para em 200.
-        assert_eq!(loaded.get("a").expect("entrada").authority, 200);
+        // Arquivo é texto não confiável: a autoridade recarregada para em 120.
+        assert_eq!(loaded.get("a").expect("entrada").authority, TETHERED);
         assert_eq!(loaded.sanctioned(), 0);
         // Re-sancionar pelo canal HITL devolve 255.
         let mut loaded = loaded;

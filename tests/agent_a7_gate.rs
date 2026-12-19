@@ -5,10 +5,12 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use aether_engine::agent::policy::PolicyMemory;
 use aether_engine::agent::{
-    agent_kill_switch, class_for_tool, gate_before_call, hitl_medium_required, hitl_token_ok,
-    matrix_json, requirement_for, write_matrix_artifact, Action, AgentConfig, Budget, Goal,
-    GoalKind, HitlRequirement, Risk, ToolAgent, WorldPolicy, RISK_MATRIX,
+    agent_kill_switch, class_for_tool, gate_before_call, gate_before_call_with,
+    hitl_medium_required, hitl_medium_required_with, hitl_token_ok, matrix_json, requirement_for,
+    write_matrix_artifact, Action, AgentConfig, Budget, Goal, GoalKind, HitlRequirement, Risk,
+    ToolAgent, WorldPolicy, HITL_MEDIUM_POLICY_KEY, RISK_MATRIX,
 };
 
 static A7_ENV: Mutex<()> = Mutex::new(());
@@ -161,4 +163,67 @@ fn agent_resolve_low_sem_kill() {
     // Pode abstain por falta de fatos; não pode ser kill.
     assert!(!out.rationale.to_ascii_lowercase().contains("kill"));
     assert!(out.action != Action::Act || out.success || !out.success);
+}
+
+#[test]
+fn medium_hitl_via_politica_com_env_vencendo() {
+    let _env_lock = aether_engine::test_env::env_test_lock();
+    let _lock = A7_ENV.lock().unwrap_or_else(|e| e.into_inner());
+    clear_a7_env();
+
+    let mut policy = PolicyMemory::new();
+    policy.propose(HITL_MEDIUM_POLICY_KEY, "1");
+
+    let mut goal = Goal::fs_write("a.txt", "x");
+    goal.risk_ceiling = Risk::Medium;
+
+    // Sem env: a política durável liga o HITL Medium.
+    assert!(!hitl_medium_required());
+    assert!(hitl_medium_required_with(Some(&policy)));
+    let err =
+        gate_before_call_with("fs.write", Risk::Medium, &goal, 21, Some(&policy)).unwrap_err();
+    assert!(err.to_string().contains("risk.hitl_medium"), "{err}");
+
+    // Env presente vence a política (0 desliga).
+    std::env::set_var("AETHER_HITL_MEDIUM", "0");
+    assert!(!hitl_medium_required_with(Some(&policy)));
+    assert!(gate_before_call_with("fs.write", Risk::Medium, &goal, 21, Some(&policy)).is_ok());
+    clear_a7_env();
+
+    // Sem política e sem env: default = não exige.
+    assert!(!hitl_medium_required_with(None));
+    assert!(gate_before_call("fs.write", Risk::Medium, &goal, 22).is_ok());
+}
+
+#[test]
+fn tool_agent_aplica_politica_no_gate_medium() {
+    let _env_lock = aether_engine::test_env::env_test_lock();
+    let _lock = A7_ENV.lock().unwrap_or_else(|e| e.into_inner());
+    clear_a7_env();
+    let budget = Budget {
+        max_steps: 3,
+        max_ms: 3_000,
+        max_tokens: 0,
+    };
+
+    // Sem política: fs.write (Medium) executa.
+    let mut livre = agent();
+    let livre_out =
+        livre.solve(&Goal::fs_write("politica.txt", "x").with_budget(budget, Risk::Medium));
+    assert!(livre_out.success, "{}", livre_out.rationale);
+    assert_eq!(livre_out.action, Action::Act);
+
+    // Com política risk.hitl_medium=1 e sem token: o gate barra e o agente cita.
+    let mut policy = PolicyMemory::new();
+    policy.propose(HITL_MEDIUM_POLICY_KEY, "1");
+    let mut travado = agent().with_policy(policy);
+    let travado_out =
+        travado.solve(&Goal::fs_write("politica.txt", "x").with_budget(budget, Risk::Medium));
+    assert!(!travado_out.success);
+    assert_eq!(travado_out.action, Action::Cite);
+    assert!(
+        travado_out.rationale.contains("risk.hitl_medium"),
+        "{}",
+        travado_out.rationale
+    );
 }

@@ -3,20 +3,36 @@
 //! Dimensão pequena e inversa explícita: sem dependência nova e sem gradiente.
 //! Braços = tools do registry; contexto = [`goal_features`].
 
+use super::policy::PolicyMemory;
 use super::tool::{Goal, Risk};
 
 /// Dimensão do vetor de contexto do goal (A6).
 pub const LINUCB_DIM: usize = 8;
 
-/// Opt-in: `AETHER_LINUCB=1|true|on|hitl`.
+/// Chave de política do opt-in do LinUCB (env continua vencendo).
+pub const LINUCB_POLICY_KEY: &str = "agent.linucb";
+
+/// Opt-in: `AETHER_LINUCB=1|true|on|hitl` (só env).
 pub fn linucb_enabled() -> bool {
-    match std::env::var("AETHER_LINUCB") {
-        Ok(v) => matches!(
-            v.trim().to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on" | "hitl" | "linucb"
-        ),
-        Err(_) => false,
+    linucb_enabled_with(None)
+}
+
+/// Opt-in com política durável: `env > política > default(false)`.
+pub fn linucb_enabled_with(policy: Option<&PolicyMemory>) -> bool {
+    if let Ok(v) = std::env::var("AETHER_LINUCB") {
+        return parse_opt_in(&v);
     }
+    policy
+        .and_then(|p| p.get(LINUCB_POLICY_KEY))
+        .map(|e| parse_opt_in(&e.value))
+        .unwrap_or(false)
+}
+
+fn parse_opt_in(v: &str) -> bool {
+    matches!(
+        v.trim().to_ascii_lowercase().as_str(),
+        "1" | "true" | "yes" | "on" | "hitl" | "linucb"
+    )
 }
 
 /// Features estáveis do goal para o bandit contextual.

@@ -8,6 +8,7 @@
 use crate::json::Json;
 
 use super::hitl::{HitlKind, HitlRequest};
+use super::policy::PolicyMemory;
 use super::tool::{
     Effect, Goal, Reversibility, Risk, ToolError, AUTHORITY_HITL, AUTHORITY_QUARANTINE,
 };
@@ -93,24 +94,46 @@ pub const RISK_MATRIX: &[RiskRow] = &[
     },
 ];
 
+/// Chave de política do HITL Medium (env continua vencendo).
+pub const HITL_MEDIUM_POLICY_KEY: &str = "risk.hitl_medium";
+
 /// Kill switch global do agente.
 pub fn agent_kill_switch() -> bool {
     env_flag("AETHER_AGENT_KILL")
 }
 
-/// Medium exige HITL quando ligado.
+/// Medium exige HITL quando ligado (só env).
 pub fn hitl_medium_required() -> bool {
-    env_flag("AETHER_HITL_MEDIUM")
+    hitl_medium_required_with(None)
+}
+
+/// Medium exige HITL: precedência `env > política > default(false)`.
+///
+/// `AETHER_HITL_MEDIUM` presente vence (inclusive `0`); sem env, a política
+/// durável `risk.hitl_medium` decide. Kill switches não entram aqui.
+pub fn hitl_medium_required_with(policy: Option<&PolicyMemory>) -> bool {
+    if let Some(env) = env_flag_opt("AETHER_HITL_MEDIUM") {
+        return env;
+    }
+    policy
+        .and_then(|p| p.get(HITL_MEDIUM_POLICY_KEY))
+        .map(|e| parse_flag(&e.value))
+        .unwrap_or(false)
+}
+
+fn parse_flag(v: &str) -> bool {
+    matches!(
+        v.trim().to_ascii_lowercase().as_str(),
+        "1" | "true" | "yes" | "on" | "kill"
+    )
+}
+
+fn env_flag_opt(name: &str) -> Option<bool> {
+    std::env::var(name).ok().map(|v| parse_flag(&v))
 }
 
 fn env_flag(name: &str) -> bool {
-    match std::env::var(name) {
-        Ok(v) => matches!(
-            v.trim().to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on" | "kill"
-        ),
-        Err(_) => false,
-    }
+    env_flag_opt(name).unwrap_or(false)
 }
 
 /// Exigência efetiva para o risco da tool.
@@ -180,6 +203,20 @@ pub fn gate_before_call(
     goal: &Goal,
     trace_id: u64,
 ) -> Result<(), ToolError> {
+    gate_before_call_with(tool_name, tool_risk, goal, trace_id, None)
+}
+
+/// Gate A7 com **política durável** (`risk.hitl_medium`).
+///
+/// O kill switch continua exclusivamente em env; só a calibração do HITL
+/// Medium consulta a política, com `env > política > default`.
+pub fn gate_before_call_with(
+    tool_name: &str,
+    tool_risk: Risk,
+    goal: &Goal,
+    trace_id: u64,
+    policy: Option<&PolicyMemory>,
+) -> Result<(), ToolError> {
     if agent_kill_switch() {
         return Err(ToolError::Failed(
             "AETHER_AGENT_KILL: agente parado (kill switch A7)".into(),
@@ -189,7 +226,7 @@ pub fn gate_before_call(
     let req = requirement_for(tool_risk);
     let needs = match req {
         HitlRequirement::Never => false,
-        HitlRequirement::Optional => hitl_medium_required(),
+        HitlRequirement::Optional => hitl_medium_required_with(policy),
         HitlRequirement::Always => true,
     };
     if !needs {
@@ -203,7 +240,14 @@ pub fn gate_before_call(
             "A7: risco high (`{tool_name}` class={class}) exige hitl_token + AETHER_HITL_TOKEN"
         ),
         HitlRequirement::Optional => {
-            format!("A7: AETHER_HITL_MEDIUM=1 — `{tool_name}` (class={class}) exige hitl_token")
+            let src = if env_flag_opt("AETHER_HITL_MEDIUM").is_some() {
+                "AETHER_HITL_MEDIUM"
+            } else {
+                "política risk.hitl_medium"
+            };
+            format!(
+                "A7: HITL Medium ligado ({src}) — `{tool_name}` (class={class}) exige hitl_token"
+            )
         }
         HitlRequirement::Never => unreachable!(),
     };
@@ -256,6 +300,7 @@ pub fn matrix_json() -> Json {
         ("schema", Json::str("aether_risk_matrix/a7")),
         ("kill_env", Json::str("AETHER_AGENT_KILL")),
         ("medium_hitl_env", Json::str("AETHER_HITL_MEDIUM")),
+        ("medium_hitl_policy", Json::str(HITL_MEDIUM_POLICY_KEY)),
         ("token_env", Json::str("AETHER_HITL_TOKEN")),
         ("rows", Json::Arr(rows)),
     ])

@@ -7,6 +7,7 @@
 #![allow(clippy::needless_range_loop)]
 
 mod ai_view;
+mod cargo_cmd;
 mod catalog;
 mod console;
 mod dec_view;

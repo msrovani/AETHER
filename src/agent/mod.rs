@@ -129,8 +129,8 @@ use self::coherence::{CoherenceEngine, CoherenceResult};
 use self::consolidation::Episode as ConsolidationEpisode;
 use self::experts::{default_experts, Expert};
 pub use self::experts::{MemoryCitations, RecallCitation};
-use self::router::MoERouter;
 use self::policy::PolicyMemory;
+use self::router::MoERouter;
 use self::sleep_cycle::{SleepConfig, SleepCycle, SleepReport};
 use self::working::WorkingMemory;
 use crate::core::self_field::{SelfField, SelfFrame};
@@ -203,7 +203,10 @@ pub use law_pruning::{
     LAW_NODE_CAP, LAW_SUPPORT_MIN, LAW_SUPPORT_MIN_CONSERVATIVE,
 };
 pub use learner::{EpisodeRecord, Learner};
-pub use linucb::{goal_features, linucb_enabled, ContextualTools, LinUcb, LINUCB_DIM};
+pub use linucb::{
+    goal_features, linucb_enabled, linucb_enabled_with, ContextualTools, LinUcb, LINUCB_DIM,
+    LINUCB_POLICY_KEY,
+};
 pub use nl_out::{
     certify_utterance, certify_utterance_template, judge_claim_text, CertifiedUtterance,
 };
@@ -220,9 +223,9 @@ pub use provenance::{
 pub use registry::ToolRegistry;
 pub use retraction::{Retraction, RetractionEntry, RetractionLedger};
 pub use risk_policy::{
-    agent_kill_switch, class_for_tool, gate_before_call, goal_hitl_token, hitl_medium_required,
-    hitl_token_ok, matrix_json, requirement_for, write_matrix_artifact, HitlRequirement, RiskRow,
-    RISK_MATRIX,
+    agent_kill_switch, class_for_tool, gate_before_call, gate_before_call_with, goal_hitl_token,
+    hitl_medium_required, hitl_medium_required_with, hitl_token_ok, matrix_json, requirement_for,
+    write_matrix_artifact, HitlRequirement, RiskRow, HITL_MEDIUM_POLICY_KEY, RISK_MATRIX,
 };
 pub use scorecard::{
     default_scorecard_path, load_suite, parse_goal_spec, run_suite, AcquisitionMetrics,
@@ -893,7 +896,13 @@ impl AetherAgent {
         self.abd.reset_turn();
         self.coherence.begin_turn();
         let working_key = working::task_key(&task);
-        let working_hit = self.working.recall(&working_key);
+        // Hook de ablação (GI-03/W-27): compilado apenas com `--features ablation-hooks`.
+        let shop_off = ablation_off("AETHER_ABL_SHOP");
+        let working_hit = if shop_off {
+            None
+        } else {
+            self.working.recall(&working_key)
+        };
         let mut outputs: Vec<ExpertOutput> = Vec::new();
         let mut used: Vec<ExpertId> = Vec::new();
         let mut steps = 0usize;
@@ -952,11 +961,18 @@ impl AetherAgent {
         // Metacognição (T2): o campo de 16 canais é consultado antes de aceitar
         // `Act` e aprende com o quadro observado. Ele só veta (nunca promove).
         let frame = SelfFrame::new(last.support, 1.0 - last.support, last.consensus, 0.0);
-        if last.action == Action::Act && self.self_field.should_abstain(last.support, frame) {
+        // Hook de ablação (GI-03/W-27): compilado apenas com `--features ablation-hooks`.
+        let self_field_off = ablation_off("AETHER_ABL_SELF_FIELD");
+        if last.action == Action::Act
+            && !self_field_off
+            && self.self_field.should_abstain(last.support, frame)
+        {
             last.action = Action::Cite;
             last.rationale = format!("{} [self-field: novidade]", last.rationale);
         }
-        let _ = self.self_field.observe(frame, 16.7);
+        if !self_field_off {
+            let _ = self.self_field.observe(frame, 16.7);
+        }
 
         // Episódio contínuo: só tarefas com trajetória real (Predict). O estado
         // vira (x, dx) para o SINDy do worker de consolidação.
@@ -1136,4 +1152,14 @@ impl AetherAgent {
             ),
         ])
     }
+}
+
+#[cfg(feature = "ablation-hooks")]
+fn ablation_off(var: &str) -> bool {
+    std::env::var(var).map(|v| v == "off").unwrap_or(false)
+}
+
+#[cfg(not(feature = "ablation-hooks"))]
+const fn ablation_off(_var: &str) -> bool {
+    false
 }
