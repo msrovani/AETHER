@@ -145,11 +145,13 @@ impl SgdbConfig {
         Duration::from_millis(self.timeout_ms.max(1))
     }
 
-    fn remember<'a>(&'a self) -> RememberConfig<'a> {
+    /// `RememberConfig` com `if_exists` explícito (A20: reescrita dirigida
+    /// usa `supersede`; o default é a política da configuração).
+    fn remember_with<'a>(&'a self, if_exists: &'a str) -> RememberConfig<'a> {
         RememberConfig {
             scope_app: &self.scope_app,
             scope_agent: &self.scope_agent,
-            if_exists: &self.if_exists,
+            if_exists,
             key_prefix: self.key_prefix.as_deref(),
         }
     }
@@ -537,15 +539,29 @@ impl<T: Transport> SgdbClient<T> {
     /// Devolve quantos foram aceitos. Em erro, **nenhum** documento é
     /// descartado: o chamador decide spoolar (o [`super::SgdbLedger`] faz isso).
     pub fn remember_docs(&mut self, docs: &mut [PhaseDoc]) -> Result<usize, SgdbError> {
+        self.remember_docs_as(docs, None)
+    }
+
+    /// Como [`Self::remember_docs`], com `if_exists` explícito para o lote
+    /// (`None` = política da configuração).
+    ///
+    /// A20: reescrever uma chave já conhecida com `supersede` faz o valor novo
+    /// vencer o antigo; o default `reinforce` mantém o antigo.
+    pub fn remember_docs_as(
+        &mut self,
+        docs: &mut [PhaseDoc],
+        if_exists: Option<&str>,
+    ) -> Result<usize, SgdbError> {
+        let policy = if_exists.unwrap_or(&self.cfg.if_exists).to_string();
         let batch = self.cfg.max_batch.clamp(1, MAX_BATCH);
         let mut written = 0usize;
         for chunk_start in (0..docs.len()).step_by(batch) {
             let chunk_end = (chunk_start + batch).min(docs.len());
             let chunk = &mut docs[chunk_start..chunk_end];
-            let memories: Vec<Json> = chunk
-                .iter()
-                .map(|d| d.memory_args(&self.cfg.remember()))
-                .collect();
+            let memories: Vec<Json> = {
+                let cfg = self.cfg.remember_with(&policy);
+                chunk.iter().map(|d| d.memory_args(&cfg)).collect()
+            };
             let args = Json::obj([
                 ("author", Json::str("agent")),
                 ("memories", Json::Arr(memories)),

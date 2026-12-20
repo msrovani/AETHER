@@ -204,6 +204,16 @@ impl<T: Transport> SgdbLedger<T> {
         });
     }
 
+    /// A20: chave já conhecida no cache local = reescrita. `supersede` deixa o
+    /// valor novo vencer o antigo no banco; o default `reinforce` mantém o
+    /// antigo. Chaves inéditas caem no mesmo ramo de inserção com qualquer
+    /// política, então o lote pode compartilhar uma política só.
+    fn rewrite_policy(&self, docs: &[PhaseDoc]) -> Option<&'static str> {
+        docs.iter()
+            .any(|d| self.local.key_in_scope(d.scope, d.key))
+            .then_some("supersede")
+    }
+
     /// Fecha o ciclo: entrega o lote ao SGDB e consolida no cache local.
     ///
     /// Nunca perde um fato: em falha, o lote vai para o outbox/fila. Devolve
@@ -215,12 +225,13 @@ impl<T: Transport> SgdbLedger<T> {
             self.flush_inner(false);
             let mut docs: Vec<PhaseDoc> = batch.iter().map(PhaseDoc::from_record).collect();
             let count = docs.len();
+            let policy = self.rewrite_policy(&docs);
             if self.backing_off() {
                 // Servidor ainda em backoff: não insiste a cada ciclo.
                 self.spool(docs);
                 self.metrics.spooled += count as u64;
             } else {
-                match self.client.remember_docs(&mut docs) {
+                match self.client.remember_docs_as(&mut docs, policy) {
                     Ok(written) => {
                         self.metrics.remembered += written as u64;
                         self.last_error = None;
@@ -298,7 +309,8 @@ impl<T: Transport> SgdbLedger<T> {
         if docs.is_empty() {
             return 0;
         }
-        match self.client.remember_docs(&mut docs) {
+        let policy = self.rewrite_policy(&docs);
+        match self.client.remember_docs_as(&mut docs, policy) {
             Ok(written) => {
                 self.last_error = None;
                 self.failures = 0;
@@ -643,6 +655,36 @@ mod tests {
         assert_eq!(ledger.metrics().remembered, 2);
         assert_eq!(ledger.local().len(), 2);
         assert!(!ledger.is_offline());
+    }
+
+    /// A20: reescrever a mesma chave com payload novo usa `supersede` dirigido
+    /// (a chave já está no cache local), então o valor novo vence o antigo.
+    #[test]
+    fn reescrita_da_mesma_chave_supersede_o_valor_antigo() {
+        let scope = ScopeId::new(1, 2, 3);
+        let mut ledger = SgdbLedger::new(MockTransport::new(), SgdbConfig::default(), scope);
+        let first = record(scope, 1);
+        let key = first.key;
+        let old_payload = first.payload.clone();
+        ledger.stage(first);
+        ledger.commit_run();
+
+        let mut second = record(scope, 2);
+        second.key = key;
+        let new_payload = second.payload.clone();
+        assert_ne!(old_payload, new_payload);
+        ledger.stage(second);
+        ledger.commit_run();
+
+        let hits = ledger.recall(scope, "", 10);
+        assert!(
+            hits.iter().any(|h| h.doc.payload == new_payload),
+            "valor novo nao venceu o antigo"
+        );
+        assert!(
+            !hits.iter().any(|h| h.doc.payload == old_payload),
+            "valor antigo sobreviveu no banco"
+        );
     }
 
     #[test]

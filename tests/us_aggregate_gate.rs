@@ -164,6 +164,17 @@ fn us0_aggregate_g7() {
             wired += 1;
             continue;
         }
+        // U4: o produtor `api_eval` só roda com a feature `api`; sem ela um
+        // artefato em `target/` é resto de outra corrida e não é evidência
+        // desta suíte (mesma regra da A03: target/ não é aceite).
+        if row.us == "U4" && !cfg!(feature = "api") {
+            report.push(format!(
+                "{}|wired|artefato sem produtor nesta suíte ({art}: api_eval exige feature api) — b0_parafra cobre na própria suíte",
+                row.us
+            ));
+            wired += 1;
+            continue;
+        }
         let body = fs::read_to_string(art).unwrap_or_default();
 
         let status: Result<(), String> = match row.us {
