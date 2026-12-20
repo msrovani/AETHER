@@ -14,7 +14,7 @@ use std::time::Instant;
 use aether_engine::agent::experts::symbol_phases;
 use aether_engine::core::fhrr::FhrrStore;
 use aether_engine::core::sha256::sha256_hex;
-use aether_engine::knowledge::multihop::{build, Corpus, R1, R2};
+use aether_engine::knowledge::multihop::{build, Corpus, QuestionKind, R1, R2};
 
 const D: usize = 1024;
 const TRACES: usize = 8;
@@ -183,6 +183,19 @@ fn main() {
         .unwrap_or_else(|_| "data/l2_wikidata.jsonl".to_string());
     let corpus = Corpus::load(&path).expect("corpus");
     let manifest = build(&corpus);
+    // Fail-closed (C-01p): o esperado só existe em Answerable, e todo
+    // Answerable tem esperado. Espelha a premissa W93M §4 nos dados.
+    for e in &manifest.entries {
+        let answerable = e.kind == QuestionKind::Answerable;
+        assert_eq!(
+            answerable,
+            e.expected.is_some(),
+            "manifesto inconsistente: qid={} kind={:?} expected={:?}",
+            e.qid,
+            e.kind,
+            e.expected
+        );
+    }
     let queries: Vec<Query> = manifest
         .entries
         .iter()
