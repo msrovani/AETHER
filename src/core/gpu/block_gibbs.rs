@@ -493,9 +493,21 @@ mod tests {
         assert_ne!(cpu_reference(&cfg, 3), cpu_reference(&cfg, 4));
     }
 
+    /// `None` com aviso explícito quando não há adaptador: teste de GPU nunca
+    /// some em silêncio numa máquina sem GPU.
+    fn gpu_or_skip(name: &str) -> Option<BlockGibbsGpu> {
+        match BlockGibbsGpu::new() {
+            Ok(g) => Some(g),
+            Err(e) => {
+                eprintln!("sem adaptador GPU: {name} não medido ({e:?})");
+                None
+            }
+        }
+    }
+
     #[test]
     fn gpu_bate_com_a_referencia() {
-        let Ok(mut gpu) = BlockGibbsGpu::new() else {
+        let Some(mut gpu) = gpu_or_skip("gpu_bate_com_a_referencia") else {
             return;
         };
         let f = ring(32, 0.4);
@@ -520,7 +532,7 @@ mod tests {
 
     #[test]
     fn gpu_e_deterministica() {
-        let Ok(mut gpu) = BlockGibbsGpu::new() else {
+        let Some(mut gpu) = gpu_or_skip("gpu_e_deterministica") else {
             return;
         };
         let f = ring(32, 0.3);
@@ -538,7 +550,7 @@ mod tests {
 
     #[test]
     fn forma_invalida_recusa() {
-        let Ok(mut gpu) = BlockGibbsGpu::new() else {
+        let Some(mut gpu) = gpu_or_skip("forma_invalida_recusa") else {
             return;
         };
         let f = ring(32, 0.3);
@@ -560,8 +572,7 @@ mod tests {
     #[test]
     #[ignore = "bench: cargo test --release --features gpu --lib gpu::block_gibbs -- --ignored --nocapture"]
     fn bench_gpu_vs_cpu() {
-        let Ok(mut gpu) = BlockGibbsGpu::new() else {
-            println!("sem GPU: bench não roda");
+        let Some(mut gpu) = gpu_or_skip("bench_gpu_vs_cpu") else {
             return;
         };
         let n = 64;

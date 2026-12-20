@@ -76,30 +76,27 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                 blockv[j] = block_vars[b * k + j];
             }
             let nm = 1u << k;
+            // A13: computa a energia de cada máscara UMA vez; os passes de
+            // mínimo, total e amostragem reusam o mesmo vetor (antes a soma
+            // sobre os fatores era refeita 3× por máscara).
+            var energies: array<f32, 64>;
             var emin: f32 = 1e30;
             for (var m: u32 = 0u; m < nm; m = m + 1u) {
                 var e: f32 = 0.0;
                 for (var f: u32 = 0u; f < nf; f = f + 1u) {
                     e = e + fenergy(f, m);
                 }
+                energies[m] = e;
                 emin = min(emin, e);
             }
             var total: f32 = 0.0;
             for (var m: u32 = 0u; m < nm; m = m + 1u) {
-                var e: f32 = 0.0;
-                for (var f: u32 = 0u; f < nf; f = f + 1u) {
-                    e = e + fenergy(f, m);
-                }
-                total = total + exp(-(e - emin) / t);
+                total = total + exp(-(energies[m] - emin) / t);
             }
             var draw = unif(seed, p, sw * nb + b, 0u) * total;
             var chosen = nm - 1u;
             for (var m: u32 = 0u; m < nm; m = m + 1u) {
-                var e: f32 = 0.0;
-                for (var f: u32 = 0u; f < nf; f = f + 1u) {
-                    e = e + fenergy(f, m);
-                }
-                let w = exp(-(e - emin) / t);
+                let w = exp(-(energies[m] - emin) / t);
                 if (draw < w) {
                     chosen = m;
                     break;
