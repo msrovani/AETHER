@@ -944,6 +944,34 @@ mod tests {
         assert_eq!(client.recall_scope(b, 4).unwrap().len(), 0);
     }
 
+    /// §8: escritas em vários escopos e recalls cruzados exaustivos — cada
+    /// escopo só vê o que é dele, em qualquer par (leitor, escritor).
+    #[test]
+    fn recall_nao_atravessa_escopo_exaustivo() {
+        let scopes: Vec<ScopeId> = [(1, 1, 1), (2, 1, 1), (1, 2, 1), (1, 1, 2), (2, 2, 2)]
+            .into_iter()
+            .map(|(o, r, a)| ScopeId::new(o, r, a))
+            .collect();
+        let mut client = SgdbClient::new(MockTransport::new(), SgdbConfig::default());
+        let recs: Vec<DraftRecord> = scopes
+            .iter()
+            .enumerate()
+            .map(|(i, &s)| record(s, i as u8, 200))
+            .collect();
+        for r in &recs {
+            client.remember_records(std::slice::from_ref(r)).unwrap();
+        }
+        for (writer, scope) in scopes.iter().enumerate() {
+            let hits = client.recall_scope(*scope, 8).unwrap();
+            assert_eq!(hits.len(), 1, "escopo {scope:?} deveria ver só o seu fato");
+            assert_eq!(hits[0].doc.scope, *scope);
+            assert_eq!(
+                hits[0].doc.payload, recs[writer].payload,
+                "escopo {scope:?} viu payload de outro escritor"
+            );
+        }
+    }
+
     #[test]
     fn evidencia_ledger_tem_autoridade_do_hit() {
         let scope = ScopeId::new(4, 5, 6);

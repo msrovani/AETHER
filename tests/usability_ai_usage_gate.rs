@@ -1,8 +1,9 @@
 //! Gate de usabilidade e uso real da IA (0.7.x), comparado à linha de base.
 //!
 //! Blocos:
-//! * **A** (U01-U03): paridade cognitiva, latência/vazão parecidas e pegada de
-//!   memória estável;
+//! * **A** (U02-U03): latência/vazão parecidas e pegada de memória estável; a
+//!   paridade cognitiva do antigo U01 é verificada no próprio
+//!   `cognitive_audit` (mesmo processo que produz o scorecard);
 //! * **B** (U04-U07): currículo de aquisição, abdução ativa, escudo adversarial
 //!   e progressão de cobertura;
 //! * **C** (U08-U11, só `--features api`): latência percebida sob contenção,
@@ -163,65 +164,8 @@ fn field_f64(text: &str, key: &str) -> Option<f64> {
 }
 
 // ---------------------------------------------------------------------------
-// A. Paridade cognitiva, vazão e memória
+// A. Vazão e memória
 // ---------------------------------------------------------------------------
-
-fn u01_cognitive_baseline_parity(records: &mut Vec<Record>) {
-    let text = std::fs::read_to_string("target/aether_scorecard.json")
-        .expect("rode cognitive_audit antes deste gate");
-    let quotient = field_f64(&text, "quotient").unwrap_or(f64::NAN);
-    let coverage = field_f64(&text, "real_coverage").unwrap_or(f64::NAN);
-    let hot_bytes = field_f64(&text, "hot_path_bytes").unwrap_or(f64::NAN);
-    let t12_recall = field_f64(&text, "recall_at_1").unwrap_or(f64::NAN);
-    let t12_lat = field_f64(&text, "latency_us_mean").unwrap_or(f64::NAN);
-    let t03_after = field_f64(&text, "err_after").unwrap_or(f64::NAN);
-    let t08_comp = field_f64(&text, "composite").unwrap_or(f64::NAN);
-
-    assert_eq!(quotient, 100.0, "ACQ degradou");
-    assert_eq!(coverage, 1.0, "cobertura cognitiva degradou");
-    assert_eq!(hot_bytes, 0.0, "hot_path_bytes != 0");
-    assert_eq!(t12_recall, 1.0, "T12 recall@1 != 1");
-    // ADR-011: latência em debug não é evidência; o orçamento vale no release.
-    if !cfg!(debug_assertions) {
-        assert!(t12_lat <= 13.5, "T12 {t12_lat} us > 13.5");
-    } else {
-        println!("debug: T12 latência {t12_lat} us não ranqueia (ADR-011)");
-    }
-    assert!(t03_after <= 0.001, "T03 err_after={t03_after}");
-    assert_eq!(t08_comp, 1.0, "T08 composite != 1");
-
-    records.push(record("ACQ", Some(100.0), Some(quotient), "PARIDADE"));
-    records.push(record(
-        "T12_recall_at_1",
-        Some(1.0),
-        Some(t12_recall),
-        "PARIDADE",
-    ));
-    records.push(record(
-        "T12_latency_us",
-        Some(13.5),
-        Some(t12_lat),
-        "MELHOROU",
-    ));
-    records.push(record(
-        "T03_err_after",
-        Some(0.000155),
-        Some(t03_after),
-        "PARIDADE",
-    ));
-    records.push(record(
-        "T08_composite",
-        Some(1.0),
-        Some(t08_comp),
-        "PARIDADE",
-    ));
-    records.push(record(
-        "hot_path_bytes",
-        Some(0.0),
-        Some(hot_bytes),
-        "PARIDADE",
-    ));
-}
 
 struct RegimeResult {
     p50: f64,
@@ -278,16 +222,23 @@ fn u02_throughput_tail(records: &mut Vec<Record>) {
         let r = run_regime(steps, 1.0);
         // A mesma árvore mediu 67 us e 176 us no mesmo dia: a carga da máquina
         // domina. O veredito honesto é o orçamento de tempo real, não o ganho.
-        let verdict = if r.p999 >= 16_667.0 {
+        let verdict = if cfg!(debug_assertions) {
+            // ADR-011: latência em debug não é evidência.
+            "NAO_RANQUEADO_DEBUG"
+        } else if r.p999 >= 16_667.0 {
             "REGRESSAO_TEMPO_REAL"
         } else {
             "DENTRO_DO_ORCAMENTO"
         };
-        assert!(
-            r.p999 < 16_667.0,
-            "{name}: p99.9={} us estoura o quadro",
-            r.p999
-        );
+        if cfg!(debug_assertions) {
+            println!("debug: {name} p99.9={} us nao ranqueia (ADR-011)", r.p999);
+        } else {
+            assert!(
+                r.p999 < 16_667.0,
+                "{name}: p99.9={} us estoura o quadro",
+                r.p999
+            );
+        }
         let key = match name {
             "Basal" => "throughput_basal_p50_us",
             "Vigilante" => "throughput_vigilante_p50_us",
@@ -774,7 +725,6 @@ mod api_ux {
 #[test]
 fn usability_ai_usage_gate() {
     let mut records = Vec::new();
-    u01_cognitive_baseline_parity(&mut records);
     u02_throughput_tail(&mut records);
     u03_memory_stability(&mut records);
     u04_curriculum(&mut records);

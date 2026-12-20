@@ -239,6 +239,45 @@ fn print_table(dims: &[Dimension]) {
         strict_mode()
     );
     println!("Scorecard JSON: target/aether_scorecard.json\n");
+    assert_cognitive_parity(dims, acq, coverage);
+}
+
+/// Paridade cognitiva do antigo `U01` do `usability_ai_usage_gate`.
+///
+/// O gate lia `target/aether_scorecard.json` (escrito por este binário), o que
+/// criava dependência de ordem entre binários de teste e usava `target/` como
+/// aceite. As mesmas asserções passam a rodar no processo que produz os
+/// números, com a mesma tolerância da leitura JSON (4 casas decimais).
+fn assert_cognitive_parity(dims: &[Dimension], acq: f64, coverage: f64) {
+    let metric = |id: &str, key: &str| {
+        dims.iter()
+            .find(|d| d.id == id)
+            .and_then(|d| d.metrics.iter().find(|(k, _)| *k == key))
+            .map(|(_, v)| *v)
+            .unwrap_or_else(|| panic!("{id}.{key} ausente no scorecard"))
+    };
+
+    assert!((acq - 100.0).abs() < 5e-5, "ACQ degradou: {acq}");
+    assert!(
+        (coverage - 1.0).abs() < 5e-5,
+        "cobertura cognitiva degradou: {coverage}"
+    );
+    assert_eq!(
+        HOT_PATH_BYTES.load(Ordering::Relaxed),
+        0,
+        "hot_path_bytes != 0"
+    );
+    assert_eq!(metric("T12", "recall_at_1"), 1.0, "T12 recall@1 != 1");
+    let t12_lat = metric("T12", "latency_us_mean");
+    // ADR-011: latência em debug não é evidência; o orçamento vale no release.
+    if cfg!(debug_assertions) {
+        println!("debug: T12 latencia {t12_lat} us nao ranqueia (ADR-011)");
+    } else {
+        assert!(t12_lat <= 13.5, "T12 {t12_lat} us > 13.5");
+    }
+    let t03_after = metric("T03", "err_after");
+    assert!(t03_after <= 0.001, "T03 err_after={t03_after}");
+    assert_eq!(metric("T08", "composite"), 1.0, "T08 composite != 1");
 }
 
 fn strict_mode() -> bool {

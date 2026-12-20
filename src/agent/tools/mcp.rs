@@ -120,7 +120,10 @@ impl Tool for McpCallTool {
 
     fn call(&mut self, goal: &Goal, ctx: &mut ToolContext) -> Result<ToolOutcome, ToolError> {
         self.dry_run(goal, ctx)?;
-        let name = goal.mcp_name.as_deref().unwrap();
+        let name = goal
+            .mcp_name
+            .as_deref()
+            .ok_or_else(|| ToolError::InvalidArgs("mcp_name ausente".into()))?;
         let query = goal
             .query
             .clone()

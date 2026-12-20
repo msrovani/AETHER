@@ -66,7 +66,10 @@ impl Tool for PredictSeriesTool {
 
     fn call(&mut self, goal: &Goal, ctx: &mut ToolContext) -> Result<ToolOutcome, ToolError> {
         self.dry_run(goal, ctx)?;
-        let q = goal.query.as_deref().unwrap();
+        let q = goal
+            .query
+            .as_deref()
+            .ok_or_else(|| ToolError::InvalidArgs("query ausente".into()))?;
         let (series, horizon) = parse_series_query(q).map_err(ToolError::InvalidArgs)?;
         let report = forecast_series(&series, horizon);
         let mut outcome = outcome_from_expert(ExpertId::Predict, report.to_expert_output());

@@ -995,6 +995,55 @@ mod tests {
         assert!(satisfies(&clauses, &w));
     }
 
+    /// Invariante de §8: SAT ⇒ o testemunho satisfaz; UNSAT ⇒ a enumeração
+    /// bruta (n ≤ 12) concorda. O teto de nós nunca pode virar veredito.
+    #[test]
+    fn dpll_concorda_com_enumeracao_bruta_ate_12_variaveis() {
+        let mut x = 0xD9E1_1u64;
+        let mut next = || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        for _ in 0..100 {
+            let n = 1 + (next() % 12) as usize;
+            let m = (next() % (4 * n as u64 + 1)) as usize;
+            let mut clauses = random_3sat(n, m, next());
+            // Cláusulas unitárias: o caso mais sensível da propagação.
+            if next() % 2 == 0 {
+                let v = (next() as usize) % n;
+                let s = if next() & 1 == 0 { 1 } else { -1 };
+                clauses.push(unit(v, s));
+            }
+            let brute_sat = (0u32..1 << n).any(|bits| {
+                let w: Vec<i8> = (0..n)
+                    .map(|i| if bits >> i & 1 == 1 { 1 } else { -1 })
+                    .collect();
+                satisfies(&clauses, &w)
+            });
+            let (r, w, nodes) = Dpll::new(&clauses, n, 200_000).solve();
+            match r {
+                Search::Sat => {
+                    assert!(
+                        satisfies(&clauses, &w),
+                        "modelo não satisfaz: n={n} m={}",
+                        clauses.len()
+                    );
+                    assert!(brute_sat, "DPLL SAT mas enumeração UNSAT: n={n}");
+                }
+                Search::Unsat => assert!(
+                    !brute_sat,
+                    "DPLL UNSAT mas enumeração achou modelo: n={n} m={}",
+                    clauses.len()
+                ),
+                Search::Unknown => {
+                    panic!("orçamento estourou: n={n} m={} nodes={nodes}", clauses.len())
+                }
+            }
+        }
+    }
+
     #[test]
     fn ordem_de_ramificacao_preserva_resposta() {
         let n = 8;

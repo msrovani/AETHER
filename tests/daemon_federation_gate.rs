@@ -55,24 +55,22 @@ fn gate_s6_portas_distintas_coexistem() {
 }
 
 #[test]
-fn gate_s6_porta_duplicada_rejeitada() {
+fn gate_s6_mesma_porta_enxame_local() {
     let mut d1 = spawn_daemon(7793);
     std::thread::sleep(Duration::from_millis(1000));
-    // Segundo na MESMA porta: deve falhar (trava sem SO_REUSEADDR).
-    let d2 = Command::new(daemon_bin())
-        .args(["--duration", "1", "--dim", "16", "--multicast-port", "7793"])
-        .output()
-        .expect("run d2 na porta duplicada");
-    let d1_alive = d1.try_wait().map(|s| s.is_none()).unwrap_or(false);
-    let d2_ok = d2.status.success();
-    if d1_alive && !d2_ok {
-        // Rejeição observada (ajuste C): esperado.
-    } else {
-        // Ambiente: porta compartilhável ou d1 não acendeu — sem rejeição
-        // observável; reporta para o histórico de limitação.
-        eprintln!(
-            "gate_s6_porta_duplicada: d1_alive={d1_alive} d2_ok={d2_ok} - ambiente sem rejeição observável"
-        );
-    }
-    kill_all(&mut [d1]);
+    // Mesma porta: a sonda (sem SO_REUSEADDR) só avisa; o nó Kuramoto usa
+    // SO_REUSEADDR e duas instâncias na mesma porta são o enxame local por
+    // desenho (scripts/two-instances.ps1). O gate prova que a segunda sobe e
+    // que ambas permanecem vivas.
+    let mut d2 = spawn_daemon(7793);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(
+        d1.try_wait().map(|s| s.is_none()).unwrap_or(false),
+        "d1 caiu antes da segunda instância"
+    );
+    assert!(
+        d2.try_wait().map(|s| s.is_none()).unwrap_or(false),
+        "d2 não coexiste na mesma porta (enxame local)"
+    );
+    kill_all(&mut [d1, d2]);
 }

@@ -124,7 +124,10 @@ impl Tool for CodeCheckTool {
 
     fn call(&mut self, goal: &Goal, ctx: &mut ToolContext) -> Result<ToolOutcome, ToolError> {
         self.dry_run(goal, ctx)?;
-        let rel = goal.path.as_deref().unwrap();
+        let rel = goal
+            .path
+            .as_deref()
+            .ok_or_else(|| ToolError::InvalidArgs("path ausente".into()))?;
         let path = resolve_sandbox_path(&self.root, rel)?;
         let bytes = std::fs::read(&path).map_err(|e| ToolError::Failed(e.to_string()))?;
         let text = String::from_utf8(bytes)

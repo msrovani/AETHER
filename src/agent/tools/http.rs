@@ -211,7 +211,10 @@ impl Tool for HttpGetTool {
 
     fn call(&mut self, goal: &Goal, ctx: &mut ToolContext) -> Result<ToolOutcome, ToolError> {
         self.dry_run(goal, ctx)?;
-        let url = goal.url.as_deref().unwrap();
+        let url = goal
+            .url
+            .as_deref()
+            .ok_or_else(|| ToolError::InvalidArgs("url ausente".into()))?;
         let host = normalize_host(url)?;
         if !self.fetch {
             return Ok(ToolOutcome {

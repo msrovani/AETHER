@@ -247,7 +247,11 @@ impl Tool for CodeGenerateTool {
 
     fn call(&mut self, goal: &Goal, ctx: &mut ToolContext) -> Result<ToolOutcome, ToolError> {
         self.dry_run(goal, ctx)?;
-        let brief = goal.query.as_deref().unwrap().trim();
+        let brief = goal
+            .query
+            .as_deref()
+            .ok_or_else(|| ToolError::InvalidArgs("query ausente".into()))?
+            .trim();
         let mode = code_generate_mode();
         if mode == CodeGenMode::Off {
             return Ok(ToolOutcome {

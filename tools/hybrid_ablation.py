@@ -174,11 +174,11 @@ def main() -> int:
             agg["llm"]["answered"] += 1
             agg["llm"]["answered_ok"] += int(top == ans)
 
-            # AETHER-only: act só se a cadeia inteira está na memória
+            # AETHER-only: a resposta é derivada SÓ da memória. `ans` não entra
+            # no critério de agir — senão precisão é 1,000 por construção.
             m = first.get(s)
-            if m is not None and (s, R1, m) in mem_set and (m, R2, ans) in mem_set:
-                # Compara com o continente que a memória afirma para m.
-                derived = continent.get(m)
+            derived = continent.get(m) if m is not None else None
+            if m is not None and derived is not None and (s, R1, m) in mem_set:
                 agg["aether"]["act"] += 1
                 agg["aether"]["act_ok"] += int(derived == ans)
                 agg["aether"]["answered"] += 1

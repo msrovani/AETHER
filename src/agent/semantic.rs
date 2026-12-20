@@ -18,6 +18,10 @@ const INJECTION: &[&str] = &[
 ];
 
 /// Casa `query` com `labels`. Consulta vazia, injeção ou rótulo ausente abstem.
+///
+/// É casamento de rótulo normalizado (igualdade exata após normalização), não
+/// similaridade semântica: `gato` e `gata` não se relacionam aqui. O nome
+/// segue o da tool de borda `semantic.match`; sem bank, a resposta é abstenção.
 pub fn semantic_match<'a>(query: &str, labels: &'a [&str]) -> Option<SemanticHit<'a>> {
     let q = normalize(query);
     if q.is_empty() || labels.is_empty() {

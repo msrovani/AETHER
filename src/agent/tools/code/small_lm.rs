@@ -218,7 +218,11 @@ impl Tool for CodeLmTool {
 
     fn call(&mut self, goal: &Goal, ctx: &mut ToolContext) -> Result<ToolOutcome, ToolError> {
         self.dry_run(goal, ctx)?;
-        let brief = goal.query.as_deref().unwrap().trim();
+        let brief = goal
+            .query
+            .as_deref()
+            .ok_or_else(|| ToolError::InvalidArgs("brief ausente".into()))?
+            .trim();
         let caps = code_lm_caps();
         let (prop, auth, backend, ram) = invoke_small_lm(brief)?;
         // Validação leve na sandbox se o arquivo existir.

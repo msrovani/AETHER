@@ -255,7 +255,7 @@ impl Tool for ResearchQueryTool {
             .query
             .as_deref()
             .or(goal.subject.as_deref())
-            .unwrap()
+            .ok_or_else(|| ToolError::InvalidArgs("query ausente".into()))?
             .trim();
         if !research_network_enabled() {
             return Ok(ToolOutcome {
