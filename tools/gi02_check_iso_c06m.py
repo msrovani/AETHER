@@ -63,15 +63,57 @@ def factors(row: dict) -> list[dict]:
     return [n for n in row["graph"]["nodes"] if n["type"] == "factor"]
 
 
+def _domain_idx(dom: list, val) -> tuple:
+    try:
+        return ("idx", dom.index(val))
+    except ValueError:
+        return ("raw", repr(val))
+
+
+def _canonical_params(f: dict, var: dict[str, list]) -> tuple:
+    k = f["value"]
+    args = f["args"]
+    params = f.get("params") or {}
+    if not isinstance(params, dict):
+        raise Fail(f"params invalido no fator {f.get('id')!r}")
+    out: list[tuple] = []
+    if k == "eq":
+        out.append(("value", _domain_idx(var[args[0]], params["value"])))
+        known = {"value"}
+    elif k == "in":
+        vals = params["value"]
+        if not isinstance(vals, list):
+            raise Fail(f"params.value de fator in deve ser lista: {f.get('id')!r}")
+        out.append(("value", tuple(sorted(_domain_idx(var[args[0]], v) for v in vals))))
+        known = {"value"}
+    elif k == "implies":
+        out.append(("if", _domain_idx(var[args[0]], params["if"])))
+        out.append(("then", _domain_idx(var[args[1]], params["then"])))
+        known = {"if", "then"}
+    elif k == "xor":
+        out.append(("left", _domain_idx(var[args[0]], params["left"])))
+        out.append(("right", _domain_idx(var[args[1]], params["right"])))
+        known = {"left", "right"}
+    elif k in ("neq", "same"):
+        known = set()
+    else:
+        raise Fail(f"fator desconhecido: {k}")
+    for key in sorted(set(params) - known):
+        out.append(("extra", key, json.dumps(params[key], sort_keys=True, ensure_ascii=False)))
+    return tuple(out)
+
+
 def shape(row: dict) -> tuple:
     var = var_domains(row)
     ids = list(var)
     pos = {vid: j for j, vid in enumerate(ids)}
+    facs = factors(row)
     return (
         len(ids),
         tuple(len(var[v]) for v in ids),
-        tuple(f["value"] for f in factors(row)),
-        tuple(tuple(pos[a] for a in f["args"]) for f in factors(row)),
+        tuple(f["value"] for f in facs),
+        tuple(tuple(pos[a] for a in f["args"]) for f in facs),
+        tuple(_canonical_params(f, var) for f in facs),
     )
 
 
@@ -114,6 +156,10 @@ def main() -> int:
 
     report: dict = {"schema": OUT_SCHEMA, "verdict": "NOGO", "checks": {}, "sha256": {}, "solutions": {}}
     try:
+        fixture_resolved = {p.resolve() for p in FIXTURES.values()}
+        if args.out.resolve() in fixture_resolved:
+            raise Fail(f"--out nao pode sobrescrever fixture de entrada: {args.out}")
+
         data = {name: load(path, name) for name, path in FIXTURES.items()}
         for name, path in FIXTURES.items():
             report["sha256"][name] = sha256(path)
@@ -169,6 +215,10 @@ def main() -> int:
         report["verdict"] = "GO"
     except Fail as e:
         report["error"] = str(e)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 1
+    except (KeyError, IndexError, TypeError, ValueError) as e:
+        report["error"] = f"schema invalido ({type(e).__name__}): {e}"
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 1
 

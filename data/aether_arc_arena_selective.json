@@ -1,0 +1,11 @@
+{
+  "schema":"aether.arc_arena_selective/1",
+  "criterion":"GO se falso-act(B)=0 e cobertura(B)>=0.90; tau so em A",
+  "tasks":480,
+  "tau":0.428545,
+  "verdict":"GO",
+  "halves":[
+    {"half":"A","n":240,"errors_baseline":1,"tau":0.428545,"answered":239,"coverage":0.995833,"false_act":0,"precision":1.000000,"ece":0.002094},
+    {"half":"B","n":240,"errors_baseline":1,"tau":0.428545,"answered":239,"coverage":0.995833,"false_act":0,"precision":1.000000,"ece":0.002094}
+  ]
+}

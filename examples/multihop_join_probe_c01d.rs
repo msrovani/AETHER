@@ -314,14 +314,18 @@ fn main() {
     }
 
     let ratio = tuples_b as f64 / tuples_a.max(1) as f64;
-    let go_b = ratio <= 0.50 && p50b <= p50a && equal_gate == 40 && false_act_gate_b == 0;
+    let go_b = ratio <= 0.50
+        && p50b <= p50a
+        && equal_gate == 40
+        && false_act_gate_b == 0
+        && false_act_expected == 0;
     let h1 = if correct_answerable != 20 {
         "BLOCKED (braco A nao reproduziu 20/20 respondiveis)".to_string()
     } else if go_b {
         "GO".to_string()
     } else {
         format!(
-            "NO-GO (ratio {ratio:.3}, p50 {p50b} vs {p50a} us, iguais_gate {equal_gate}/40, false_act_gate {false_act_gate_b})"
+            "NO-GO (ratio {ratio:.3}, p50 {p50b} vs {p50a} us, iguais_gate {equal_gate}/40, false_act_gate {false_act_gate_b}, false_act_expected {false_act_expected})"
         )
     };
 

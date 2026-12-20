@@ -10,7 +10,7 @@
       "name": "expected_solutions",
       "exit": 1,
       "verdict": "NOGO",
-      "error": "expected(c06l) != expected(c06j)",
+      "error": "c06k[1]: enum=1 expected={'satisfiable': True, 'solutions': 2, 'unsat_core': []}",
       "pass": true
     },
     {
@@ -24,7 +24,7 @@
       "name": "authority_cap_128",
       "exit": 1,
       "verdict": "NOGO",
-      "error": "C:\\Users\\msrov\\AppData\\Local\\Temp\\gi02_c06n_s_f_pmzw\\authority_cap_128\\c06l.jsonl:3: authority_cap != 120",
+      "error": "<tmp>\\authority_cap_128\\c06l.jsonl:3: authority_cap != 120",
       "pass": true
     }
   ]

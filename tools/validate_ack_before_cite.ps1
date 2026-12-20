@@ -17,7 +17,8 @@ if ([string]::IsNullOrWhiteSpace($Forum)) {
 if (-not (Test-Path $Forum)) { throw "forum ausente: $Forum" }
 if (-not (Test-Path $Cli)) { throw "CLI ausente: $Cli" }
 
-# 1) keys citadas (dedupe, ordem de primeira aparicao)
+# 1) keys citadas (dedupe lexicografico via Sort-Object -Unique; contrato 7f3fef5).
+#    Nao e ordem de primeira aparicao. Mudar a ordem altera o recorte MaxKeys.
 $raw = Select-String -Path $Forum -Pattern 'md/L3/mcp/\d+' -AllMatches |
   ForEach-Object { $_.Matches.Value } | Sort-Object -Unique
 $uniqueTotal = @($raw).Count

@@ -1,0 +1,19 @@
+{
+  "schema":"aether.arc_arena/1",
+  "seed":"0xA5A5",
+  "tasks":96,
+  "per_transform":8,
+  "transforms":12,
+  "pass1":94,
+  "pass2":96,
+  "abstained":0,
+  "false_act_first":2,
+  "correct_first":94,
+  "ece":0.008930,
+  "mean_groups":1.187500,
+  "verdict":"NO-GO",
+  "depth_curve":[
+    {"depth":1,"answered":96,"pass1":94,"mean_groups":1.020833},
+    {"depth":2,"answered":96,"pass1":94,"mean_groups":1.125000}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "run_id":"18f2bb876713864c",
+  "seed":"0x1520",
+  "corpus_sha256":"0c9ae35c654bd055d3904faae12465a88096a4e2a4bf3c7642e819d2a0308963",
+  "manifest_sha256":"065fd050edf19d7ca130f723596d1b130e96e8a59c9d79af7b39c08ae5f0b4a9",
+  "dimension_d":1024,
+  "traces":8,
+  "n_facts":478,
+  "answers":[{"qid":"mh-000","kind":"answerable","answer":"South America","confident":true,"authority":120},{"qid":"mh-001","kind":"answerable","answer":"North America","confident":true,"authority":120},{"qid":"mh-002","kind":"answerable","answer":"Africa","confident":true,"authority":120},{"qid":"mh-003","kind":"answerable","answer":"Europe","confident":true,"authority":120},{"qid":"mh-004","kind":"answerable","answer":"South America","confident":true,"authority":120},{"qid":"mh-005","kind":"answerable","answer":"Africa","confident":true,"authority":120},{"qid":"mh-006","kind":"answerable","answer":"North America","confident":true,"authority":120},{"qid":"mh-007","kind":"answerable","answer":"North America","confident":true,"authority":120},{"qid":"mh-008","kind":"answerable","answer":"Africa","confident":true,"authority":120},{"qid":"mh-009","kind":"answerable","answer":"North America","confident":true,"authority":120},{"qid":"mh-010","kind":"answerable","answer":"South America","confident":true,"authority":120},{"qid":"mh-011","kind":"answerable","answer":"South America","confident":true,"authority":120},{"qid":"mh-012","kind":"answerable","answer":"Europe","confident":true,"authority":120},{"qid":"mh-013","kind":"answerable","answer":"North America","confident":true,"authority":120},{"qid":"mh-014","kind":"answerable","answer":"Asia","confident":true,"authority":120},{"qid":"mh-015","kind":"answerable","answer":"Africa","confident":true,"authority":120},{"qid":"mh-016","kind":"answerable","answer":"South America","confident":true,"authority":120},{"qid":"mh-017","kind":"answerable","answer":"North America","confident":true,"authority":120},{"qid":"mh-018","kind":"answerable","answer":"Africa","confident":true,"authority":120},{"qid":"mh-019","kind":"answerable","answer":"South America","confident":true,"authority":120},{"qid":"mh-020","kind":"negative","answer":null,"confident":false,"authority":96},{"qid":"mh-021","kind":"negative","answer":null,"confident":false,"authority":96},{"qid":"mh-022","kind":"negative","answer":null,"confident":false,"authority":96},{"qid":"mh-023","kind":"negative","answer":null,"confident":false,"authority":96},{"qid":"mh-024","kind":"negative","answer":null,"confident":false,"authority":96},{"qid":"mh-025","kind":"negative","answer":null,"confident":false,"authority":96},{"qid":"mh-026","kind":"negative","answer":null,"confident":false,"authority":96},{"qid":"mh-027","kind":"negative","answer":null,"confident":false,"authority":96},{"qid":"mh-028","kind":"negative","answer":null,"confident":false,"authority":96},{"qid":"mh-029","kind":"negative","answer":null,"confident":false,"authority":96},{"qid":"mh-030","kind":"ambiguous","answer":null,"confident":false,"authority":96},{"qid":"mh-031","kind":"ambiguous","answer":null,"confident":false,"authority":96},{"qid":"mh-032","kind":"ambiguous","answer":null,"confident":false,"authority":96},{"qid":"mh-033","kind":"ambiguous","answer":null,"confident":false,"authority":96},{"qid":"mh-034","kind":"ambiguous","answer":null,"confident":false,"authority":96},{"qid":"mh-035","kind":"ambiguous","answer":null,"confident":false,"authority":96},{"qid":"mh-036","kind":"ambiguous","answer":null,"confident":false,"authority":96},{"qid":"mh-037","kind":"ambiguous","answer":null,"confident":false,"authority":96},{"qid":"mh-038","kind":"ambiguous","answer":null,"confident":false,"authority":96},{"qid":"mh-039","kind":"ambiguous","answer":null,"confident":false,"authority":96}],
+  "arms":{
+    "a_naive":{"answered":40,"correct":20,"precision":0.5000,"recall_at_1":20},
+    "b_cleanup":{"answered":20,"correct":20,"precision":1.0000,"recall_at_1":20,"abstain_unanswerable":1.0000,"ambiguous_answered":0},
+    "c_macro":{"answered":3,"correct":3,"precision":1.0000,"recall_at_1":3,"macro_rejects":17},
+    "d_corroboration":{"promotions_128":0,"roots_max":1,"authority_max":120}
+  },
+  "max_authority":120,
+  "false_act":0,
+  "latency_us_p50":385,
+  "depth_gain":false,
+  "verdict":"NO-GO"
+}

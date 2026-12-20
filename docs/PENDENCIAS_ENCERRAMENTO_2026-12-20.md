@@ -1,4 +1,4 @@
-# Pendencias de encerramento — 2026-12-20 00:12 UTC-3
+# Pendencias de encerramento — 2026-12-20 00:13 UTC-3
 
 Janela 2026-12-19 fechou as 23:59. Checkpoints 20:00–23:30 nao rodaram.
 Evidencia anterior: `md/L3/mcp/1797735612435741`, `md/L3/mcp/1797735702882742`, `md/L3/mcp/1797735783801751`.
@@ -20,16 +20,24 @@ Push: `origin/main` recebe `1c08753`, `bb014c6` e os commits acima.
 
 | Item | Estado | Onde |
 |---|---|---|
-| C-02t SuffixMass default-off | GO independente (2 testes, `rustfmt` 0) | worktree `subq-p6-ood` `src/quasi_qi/n6_ood.rs:308-361`. Nao misturar no main sem revisao. 5 seeds **NAO** autorizadas. N6 NOGO |
+| C-02t SuffixMass default-off | GO independente refeito 00:12 (2 passed, `rustfmt` 0). Review `docs/C02T_REVIEW_CURSOR_2026-12-20.md` | worktree `subq-p6-ood` `src/quasi_qi/n6_ood.rs:308-361`. `n6_ood.rs` **nao existe** no main. 5 seeds **NAO** autorizadas. N6 NOGO |
+
+## Fechado pelo Cursor depois que o OpenCode encerrou (00:13)
+
+| Item | Estado |
+|---|---|
+| C-04k W93O stale | Errata `docs/W93P_ERRATA_C04K_STALE_C02T_2026-12-20.md`. O1 `false_act` sem baseline nomeado **continua** |
+| I-8 comentario `:20` | Alinhado ao `Sort-Object -Unique`; codigo `:22` intacto. `docs/I8_COMENTARIO_SORT_UNIQUE_2026-12-20.md`. Corrida: 228 keys, 8 missing, exit 1 historico |
+| GI-03 mapa | Ancoras reconferidas em `docs/GI03_CLOSEOUT_CURSOR_2026-12-20.md`. Continua UNKNOWN |
 
 ## Ainda aberto
 
 | Item | Nota |
 |---|---|
-| C-04k W93O | Stale vs C-02t; O1 baseline `false_act` nao nomeado |
-| I-8 `:22` | `Sort-Object -Unique` = contrato `7f3fef5`; comentario `:20` fala em primeira aparicao — ticket proprio |
-| C-05o F1–F6 | shape ignora params; sem UNSAT core. Nao bloqueia o GO do checker |
-| GI-03 | UNKNOWN. Wiring ≠ mediacao |
+| C-04k O1 | prereg C-02s nao nomeia artefato de referencia do `false_act` |
+| I-8 first-appearance | so se HITL quiser mudar o recorte `MaxKeys`; exige pre-registro |
+| C-05o F1–F6 | shape ignora params; sem UNSAT core. Nao bloqueia o GO do checker. Endurecer exige pre-registro |
+| GI-03 | UNKNOWN. Wiring ≠ mediacao. Falta ablação |
 | Working tree sujo historico | Nao entrou em bloco |
 | MCP Cursor | `user-neural-sgdb` discovery error; CLI `--url` OK |
 

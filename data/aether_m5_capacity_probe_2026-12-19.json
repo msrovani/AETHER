@@ -1,0 +1,22 @@
+{
+  "schema":"aether.m5_capacity/1",
+  "criterion":"GO se capacidade > 1024 com erro < 0.15 rad, custo declarado e bacia medida",
+  "dim":160,
+  "iters":40,
+  "tol_rad":0.15,
+  "capacity":2048,
+  "deterministic":true,
+  "verdict":"GO",
+  "t2_ms":199972,
+  "rows":[
+    {"kind":"capacity","patterns":512,"occlusion":4,"lambda":32,"success_rate":1.000000,"mean_err_rad":0.000000,"ms_per_recall":714.008267},
+    {"kind":"capacity","patterns":1024,"occlusion":4,"lambda":32,"success_rate":1.000000,"mean_err_rad":0.000000,"ms_per_recall":1551.003567},
+    {"kind":"capacity","patterns":2048,"occlusion":4,"lambda":32,"success_rate":1.000000,"mean_err_rad":0.000000,"ms_per_recall":2516.215458},
+    {"kind":"lambda","patterns":1024,"occlusion":4,"lambda":8,"success_rate":1.000000,"mean_err_rad":0.008299,"ms_per_recall":1356.702508},
+    {"kind":"lambda","patterns":1024,"occlusion":4,"lambda":32,"success_rate":1.000000,"mean_err_rad":0.000000,"ms_per_recall":1295.600383},
+    {"kind":"lambda","patterns":1024,"occlusion":4,"lambda":64,"success_rate":1.000000,"mean_err_rad":0.000000,"ms_per_recall":1161.987358},
+    {"kind":"lambda","patterns":1024,"occlusion":4,"lambda":128,"success_rate":1.000000,"mean_err_rad":0.000000,"ms_per_recall":944.388217},
+    {"kind":"basin","patterns":2048,"occlusion":2,"lambda":32,"success_rate":1.000000,"mean_err_rad":0.000000,"ms_per_recall":2553.364925},
+    {"kind":"basin","patterns":2048,"occlusion":8,"lambda":32,"success_rate":1.000000,"mean_err_rad":0.000000,"ms_per_recall":3039.351025}
+  ]
+}
