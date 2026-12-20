@@ -72,7 +72,14 @@ pub const SHARD_CAP: usize = 48;
 pub const N_FACTS: usize = 1000;
 /// Vocabulário de entidades (sujeito **e** objeto — o mesmo codebook, para que
 /// `A→B` e `B→A` possam ser comparados com os mesmos átomos).
-pub const N_ENT: usize = 64;
+///
+/// Capacidade fixa, agora medida (A05, HITL 2026-12-20): 464 entidades
+/// cabem no orçamento de working set elevado ao envelope do T0
+/// (1.250.000 B; medido 464 KB com N_ENT=64 e 1306 KB com 512). Corpora
+/// maiores saturam o mapeamento e os fatos excedentes são descartados
+/// (`id_of` devolve `None`); sharding não reduz a memória porque os átomos
+/// precisam ser globalmente consistentes.
+pub const N_ENT: usize = 464;
 /// Verbos (= relação).
 pub const N_VERB: usize = 16;
 /// Modificadores.

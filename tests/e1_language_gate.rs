@@ -201,9 +201,12 @@ fn g1_sharding_holds_1000_facts_and_flat_collapses() {
         + mem.memory_bytes()
         + std::mem::size_of::<QueryScratch>()
         + std::mem::size_of::<Anchors>();
+    // A05 (HITL 2026-12-20): o orçamento do PLH foi elevado ao envelope do T0
+    // (1.250.000 B), não ao antigo teto de 500 KB: com 500 KB a capacidade era
+    // N_ENT≈83 e só ~18% das 452 entidades do corpus L2 eram endereçáveis.
     assert!(
-        working_set < 500 * 1024,
-        "working set {working_set} B >= 500 KB"
+        working_set < 1_250_000,
+        "working set {working_set} B >= 1,25 MB"
     );
     println!(
         "E1.G1 recall sharded={r:.4} plano={fr:.4} max_load={} cap={SHARD_CAP} working_set={} KB",
