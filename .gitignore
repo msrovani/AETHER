@@ -38,3 +38,7 @@ FORUM.txt.lock
 *.pyc
 sgdb_memory.db
 sgdb_memory.db-*
+
+# Arquivo local de curadoria e regras locais do Cursor
+/.local_archive/
+/.cursor/rules/
