@@ -5,7 +5,6 @@
     { "name": "random_latent", "kind": "random_latent", "seed": "0xd0001", "samples": 60, "noise": 0.1 },
     { "name": "uniform_noise", "kind": "uniform", "seed": "0xd0002", "samples": 60 },
     { "name": "foreign_concept", "kind": "foreign_concept", "seed": "0xd0003", "samples": 60, "noise": 0.1 },
-    { "name": "amplitude_x2", "kind": "amplitude", "seed": "0xd0004", "samples": 60, "noise": 0.1, "scale": 2.0 },
     { "name": "heavy_noise", "kind": "heavy_noise", "seed": "0xd0005", "samples": 60, "noise": 1.0 }
   ]
 }

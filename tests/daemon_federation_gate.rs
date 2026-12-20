@@ -46,10 +46,10 @@ fn gate_s6_portas_distintas_coexistem() {
     let mut d2 = spawn_daemon(7792);
     std::thread::sleep(Duration::from_millis(500));
     // Ambos vivos simultâneos: o daemão 2 se liga na porta 7792 sem colapso
-    // de R do primeiro (que era 7791).
+    // de R do primeiro (que era 7791). `try_wait` = Ok(None) significa vivo.
     assert!(
-        d2.try_wait().map(|s| s.is_some()).unwrap_or(false) || true,
-        "d2 iniciado"
+        d2.try_wait().map(|s| s.is_none()).unwrap_or(false),
+        "d2 não está vivo"
     );
     kill_all(&mut [d1, d2]);
 }
