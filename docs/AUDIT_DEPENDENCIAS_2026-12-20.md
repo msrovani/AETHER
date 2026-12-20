@@ -31,13 +31,11 @@ revisão de supply chain.
   pais).
 - `quick-xml@0.30.0`: preso pelo `zbus_xml 4.0` (`^0.30`); o fix é 0.41.0.
 
-## Ações necessárias (exigem decisão HITL)
+## Resolução (2026-12-20, HITL aprovado)
 
-1. Atualizar `ratatui` (dashboard) para uma linha que use `lru >= 0.16.3`.
-2. Atualizar `ed25519-dalek` para a linha que usa `curve25519-dalek 5.x`
-   (mudança de API na feature `crypto`; exige re-rodar os gates de recibo).
-3. Atualizar a cadeia `arboard`/`zbus`/`zbus_xml` quando ela aceitar
-   `quick-xml >= 0.41`.
+| Item | Ação | Resultado |
+|---|---|---|
+| 1 | `ratatui 0.29 → 0.30.2` | `ratatui 0.30` não usa mais `lru`; o grafo passou a `lru 0.18.5` (≥ 0.18.2) → **RUSTSEC-2026-0002 e -0253 fechados**. `cargo check` verde sem mudança de código do dashboard. |
+| 2 | `ed25519-dalek 2 → 3.0.0` (+ feature `alloc`, exigida pelo `pkcs8` no v3) | `curve25519-dalek 5.1.0` no lockfile → **RUSTSEC-2026-0620 fechado**. Gate `receipt_signing_gate` 2/2 verde. |
+| 3 | `quick-xml 0.30.0` | **Sem correção compatível.** A cadeia real é `eframe/egui → accesskit_unix → atspi → zbus → zbus-lockstep → zbus_xml → quick-xml 0.30`. O `arboard 3.7.0` já é a versão máxima e não puxa zbus. Corrigir exige subir `eframe/egui` (0.29) ou desligar a feature accesskit — mudança funcional no dashboard, fora do escopo desta auditoria. Só compila em Linux (dashboard GUI), fora do T0 e da escada. |
 
-Até lá, os avisos ficam registrados aqui; nenhum deles toca o hot path T0, a
-escada de autoridade ou o escopo da memória.
