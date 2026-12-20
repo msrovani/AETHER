@@ -129,6 +129,36 @@ pub struct GibbsTrace {
     pub changed_sweeps: usize,
 }
 
+/// Energia local de cada máscara do bloco.
+fn local_energies(fg: &FactorGraph, block: &[usize], state: &[i8], out: &mut [f64]) {
+    out.fill(0.0);
+    for f in fg.factors.iter().filter(|f| f.intersects(block)) {
+        // A13: (posição no fator, posição no bloco) é calculada uma vez por
+        // fator; antes o `position` rodava por variável de fator por máscara.
+        let mut in_block: Vec<(usize, usize)> = Vec::new();
+        let mut fixed = 0usize;
+        for (pos, &v) in f.vars.iter().enumerate() {
+            match block.iter().position(|&b| b == v) {
+                Some(bp) => in_block.push((pos, bp)),
+                None => {
+                    if state.get(v).copied().unwrap_or(1) > 0 {
+                        fixed |= 1 << pos;
+                    }
+                }
+            }
+        }
+        for (mask, slot) in out.iter_mut().enumerate() {
+            let mut idx = fixed;
+            for &(pos, bp) in &in_block {
+                if mask >> bp & 1 == 1 {
+                    idx |= 1 << pos;
+                }
+            }
+            *slot += f.table[idx];
+        }
+    }
+}
+
 fn argmin(energies: &[f64]) -> usize {
     let mut best = 0usize;
     for (i, e) in energies.iter().enumerate().skip(1) {
@@ -181,14 +211,7 @@ pub fn block_gibbs(
             let k = block.len();
             let n_masks = 1usize << k;
             let mut local = vec![0.0f64; n_masks];
-            for (mask, slot) in local.iter_mut().enumerate() {
-                *slot = fg
-                    .factors
-                    .iter()
-                    .filter(|f| f.intersects(block))
-                    .map(|f| f.energy_with(&state, block, mask))
-                    .sum();
-            }
+            local_energies(fg, block, &state, &mut local);
             let chosen = sample(&local, temp, &mut rng);
             for (bp, &v) in block.iter().enumerate() {
                 state[v] = if chosen >> bp & 1 == 1 { 1 } else { -1 };
@@ -269,6 +292,51 @@ mod tests {
         fg.add(Factor::new(vec![1], vec![10.0, 20.0]).expect("ok"));
         assert_eq!(fg.energy(&[-1, -1]), 11.0);
         assert_eq!(fg.energy(&[1, 1]), 22.0);
+    }
+
+    /// A13/A14: a energia local com posições pré-computadas é bit-a-bit igual
+    /// à do cálculo direto por `energy_with` (mesma ordem de soma).
+    #[test]
+    fn energia_local_igual_ao_calculo_direto() {
+        let mut rng = ChaCha8Rng::seed_from_u64(0xA13);
+        for _ in 0..100 {
+            let n = 1 + rng.gen_range(0..6);
+            let mut fg = FactorGraph::new(n);
+            for _ in 0..rng.gen_range(0..5) {
+                let scope = 1 + rng.gen_range(0..4.min(n));
+                let mut vars: Vec<usize> = Vec::new();
+                while vars.len() < scope {
+                    let v = rng.gen_range(0..n);
+                    if !vars.contains(&v) {
+                        vars.push(v);
+                    }
+                }
+                let table: Vec<f64> = (0..1usize << scope)
+                    .map(|_| rng.gen::<f64>() * 4.0 - 2.0)
+                    .collect();
+                fg.add(Factor::new(vars, table).expect("tabela"));
+            }
+            let state: Vec<i8> = (0..n).map(|_| if rng.gen() { 1 } else { -1 }).collect();
+            let k = 1 + rng.gen_range(0..3.min(n));
+            let mut block: Vec<usize> = Vec::new();
+            while block.len() < k {
+                let v = rng.gen_range(0..n);
+                if !block.contains(&v) {
+                    block.push(v);
+                }
+            }
+            let mut got = vec![0.0f64; 1 << block.len()];
+            local_energies(&fg, &block, &state, &mut got);
+            for (mask, g) in got.iter().enumerate() {
+                let want: f64 = fg
+                    .factors
+                    .iter()
+                    .filter(|f| f.intersects(&block))
+                    .map(|f| f.energy_with(&state, &block, mask))
+                    .sum();
+                assert_eq!(*g, want, "mask {mask}");
+            }
+        }
     }
 
     #[test]

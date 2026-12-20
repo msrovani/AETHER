@@ -85,3 +85,38 @@ fn r5_banco_valido_carrega() {
     assert_eq!(loaded.count(), count as usize);
     assert_eq!(loaded.words, words as usize);
 }
+
+/// A10/A14: o parser é uma fronteira hostil — nenhuma mutação de byte do
+/// header (nem truncamento) pode virar panic; só `Ok` ou `Err`.
+#[test]
+fn r5_header_mutado_nunca_panic() {
+    let dir = tmp_dir("mutacao");
+    let bank = dir.join("bank.bin");
+    let idx = dir.join("idx.bin");
+    let count = 3u64;
+    let words = 4u32;
+    let mut valid = header_bin(count, words);
+    valid.extend(std::iter::repeat(0xABu8).take((count * words as u64 * 8) as usize));
+    std::fs::write(&idx, vec![0u8; (count * 24) as usize]).unwrap();
+
+    let mut rng = 0x5EED_1234u64;
+    let mut next = || {
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        rng
+    };
+    for off in 0..HEADER_SIZE {
+        for _ in 0..3 {
+            let mut raw = valid.clone();
+            raw[off] = next() as u8;
+            std::fs::write(&bank, &raw).unwrap();
+            // Um panic aqui derruba o teste; não há assert além disso.
+            let _ = HvBank::load(&bank, &idx);
+        }
+    }
+    for len in [0usize, 1, 8, 63, 127] {
+        std::fs::write(&bank, &valid[..len]).unwrap();
+        assert!(HvBank::load(&bank, &idx).is_err(), "len {len} deveria ser Err");
+    }
+}

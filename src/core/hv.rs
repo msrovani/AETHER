@@ -15,6 +15,23 @@ const DEFAULT_LSH_PROBES: usize = 8;
 /// D=10240 → 4096 átomos/shard. Acima disso recall degrada por lei.
 pub const E1B_CAPACITY_FRAC: f64 = 0.4;
 
+/// A10: leitura de campo do header sem `unwrap`. `bank.bin` é entrada hostil:
+/// offset fora do buffer vira erro tipado, nunca panic.
+fn read_u32(raw: &[u8], off: usize) -> Result<u32, String> {
+    raw.get(off..off + 4)
+        .and_then(|s| s.try_into().ok())
+        .map(u32::from_le_bytes)
+        .ok_or_else(|| "bank.bin truncado no header".to_string())
+}
+
+/// A10: idem para u64 (header do bank e registros de 24 B do idx).
+fn read_u64(raw: &[u8], off: usize) -> Result<u64, String> {
+    raw.get(off..off + 8)
+        .and_then(|s| s.try_into().ok())
+        .map(u64::from_le_bytes)
+        .ok_or_else(|| "bank.bin truncado no header".to_string())
+}
+
 /// Banco de hipervetores binários (1,28 KB/átomo @ 10.240 bits).
 #[derive(Debug, Clone)]
 pub struct HvBank {
@@ -48,15 +65,15 @@ impl HvBank {
         if &raw[0..8] != MAGIC {
             return Err("magic inválido".into());
         }
-        let version = u32::from_le_bytes(raw[8..12].try_into().unwrap());
+        let version = read_u32(&raw, 8)?;
         if version != 1 {
             return Err(format!("version {version}"));
         }
-        let dim_bits = u32::from_le_bytes(raw[12..16].try_into().unwrap()) as usize;
-        let words = u32::from_le_bytes(raw[16..20].try_into().unwrap()) as usize;
-        let dim_in = u32::from_le_bytes(raw[20..24].try_into().unwrap()) as usize;
-        let count = u64::from_le_bytes(raw[28..36].try_into().unwrap()) as usize;
-        let seed = u64::from_le_bytes(raw[36..44].try_into().unwrap());
+        let dim_bits = read_u32(&raw, 12)? as usize;
+        let words = read_u32(&raw, 16)? as usize;
+        let dim_in = read_u32(&raw, 20)? as usize;
+        let count = read_u64(&raw, 28)? as usize;
+        let seed = read_u64(&raw, 36)?;
         // R5: aritmética verificada antes de qualquer alocação — header hostil
         // (count/words gigantes de um bin truncado) antes wrapava em release
         // (overflow-checks=false) e `with_capacity` ia a OOM/abort.
@@ -77,7 +94,10 @@ impl HvBank {
         }
         let mut bits = Vec::with_capacity(count * words);
         for chunk in payload.chunks_exact(8) {
-            bits.push(u64::from_le_bytes(chunk.try_into().unwrap()));
+            // INVARIANTE: `chunks_exact(8)` só entrega 8 B; o mapa mantém o
+            // caminho livre de panic caso a garantia mude.
+            let w: [u8; 8] = chunk.try_into().map_err(|_| "payload com chunk inválido")?;
+            bits.push(u64::from_le_bytes(w));
         }
         let idx = fs::read(idx_path).map_err(|e| e.to_string())?;
         if idx.len() != want_idx {
@@ -85,8 +105,8 @@ impl HvBank {
         }
         let mut keys = Vec::with_capacity(count);
         for rec in idx.chunks_exact(24) {
-            let lo = u64::from_le_bytes(rec[0..8].try_into().unwrap());
-            let hi = u64::from_le_bytes(rec[8..16].try_into().unwrap());
+            let lo = read_u64(rec, 0)?;
+            let hi = read_u64(rec, 8)?;
             keys.push((u128::from(hi) << 64) | u128::from(lo));
         }
         let bank = Self {
