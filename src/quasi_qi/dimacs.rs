@@ -241,6 +241,53 @@ p cnf 2 4
         assert_eq!(d.clauses, vec![Clause3::new3(0, 1, 1, -1, 2, 1)]);
     }
 
+    /// A14: texto DIMACS é entrada hostil — o parser nunca panica e é
+    /// determinístico; quando aceita, os literais ficam dentro de `n`.
+    #[test]
+    fn fuzz_parser_nunca_panica_e_e_deterministico() {
+        let alphabet = [
+            "p ",
+            "cnf",
+            " ",
+            "0",
+            "1",
+            "2",
+            "-",
+            "3",
+            "\n",
+            "c",
+            "%",
+            "x",
+            "999999999999999999999",
+        ];
+        let mut x = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        for _ in 0..2_000 {
+            let len = (next() % 60) as usize;
+            let mut s = String::new();
+            for _ in 0..len {
+                s.push_str(alphabet[(next() % alphabet.len() as u64) as usize]);
+            }
+            let a = parse_str(&s);
+            let b = parse_str(&s);
+            assert_eq!(a.is_ok(), b.is_ok(), "{s:?}");
+            if let (Ok(a), Ok(b)) = (a, b) {
+                assert_eq!(a, b, "{s:?}");
+                for clause in &a.clauses {
+                    for i in 0..clause.len() {
+                        let (v, _) = clause.lit(i);
+                        assert!(v < a.n, "{s:?}: var {v} fora de n={}", a.n);
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn tautologia_e_descartada() {
         let d = parse_str("p cnf 2 1\n1 -1 2 0\n").expect("parse");

@@ -59,8 +59,11 @@ fn duration_aceita_sufixo_s_e_termina() {
         "1s deveria ser aceito; stderr={}",
         String::from_utf8_lossy(&out.stderr)
     );
+    // A23: sob a suíte completa o relógio de parede é dominado por
+    // escalonamento (1 s de execução já virou 27 s com carga). Este gate
+    // prova terminação, não latência (ADR-011): orçamento generoso.
     assert!(
-        t0.elapsed() < Duration::from_secs(5),
+        t0.elapsed() < Duration::from_secs(120),
         "--duration 1s demorou {:?}",
         t0.elapsed()
     );
