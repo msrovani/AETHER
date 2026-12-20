@@ -1,0 +1,31 @@
+{
+  "schema": "aether.gi02_check_iso_selftest/1",
+  "verdict": "GO",
+  "baseline": {
+    "exit": 0,
+    "verdict": "GO"
+  },
+  "cases": [
+    {
+      "name": "expected_solutions",
+      "exit": 1,
+      "verdict": "NOGO",
+      "error": "expected(c06l) != expected(c06j)",
+      "pass": true
+    },
+    {
+      "name": "text_equal_c06j",
+      "exit": 1,
+      "verdict": "NOGO",
+      "error": "texto de c06l repete c06j/c06k",
+      "pass": true
+    },
+    {
+      "name": "authority_cap_128",
+      "exit": 1,
+      "verdict": "NOGO",
+      "error": "C:\\Users\\msrov\\AppData\\Local\\Temp\\gi02_c06n_s_f_pmzw\\authority_cap_128\\c06l.jsonl:3: authority_cap != 120",
+      "pass": true
+    }
+  ]
+}

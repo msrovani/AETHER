@@ -1,0 +1,49 @@
+{
+  "schema": "aether.gi02_check_iso/1",
+  "verdict": "GO",
+  "checks": {
+    "shape_c06l_eq_c06j": true,
+    "expected_c06l_eq_c06j": true,
+    "texts_c06l_differ_from_c06j_and_c06k": true,
+    "tautological_in": [],
+    "singleton_domains": [],
+    "enum_matches_expected": "8/8 em c06j/c06k/c06l"
+  },
+  "sha256": {
+    "c06j": "fdb4cf11ccbacf9670fb3d11cf7de674379c44e633fd39470d62cac8f32a5ecc",
+    "c06k": "32999766927c7415f111f162f3bd54cbd1dce92772456fe26cd1499c5b2558c0",
+    "c06l": "a53e009832fafc9420c51ab474363196c33915519b83209c6ef5ab1314a392d3"
+  },
+  "solutions": {
+    "c06j": [
+      1,
+      2,
+      0,
+      1,
+      0,
+      0,
+      2,
+      2
+    ],
+    "c06k": [
+      1,
+      2,
+      0,
+      1,
+      0,
+      0,
+      2,
+      2
+    ],
+    "c06l": [
+      1,
+      2,
+      0,
+      1,
+      0,
+      0,
+      2,
+      2
+    ]
+  }
+}
