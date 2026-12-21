@@ -4,9 +4,18 @@
 > sistema de mentir sobre eles**. Este documento descreve o encaixe que saiu do
 > papel: transporte, formato, outbox, leitura de fase, CLI e gates.
 
-**Verificado contra `neural-sgdb` 1.7.5** (2026-11-29, contrato MCP `1.7.5`,
-ferramentas `remember/recall/health/curate/decide`; aliases `set_ttl`,
-`audit_checkpoint`, `commit_run` ainda aceitos via `curate(op=...)`).
+**Contrato conferido contra `neural-sgdb` 1.8.3** (2026-12-20, contrato MCP
+`1.8.3`,
+ferramentas `remember/recall/health/curate/decide`; `set_ttl`,
+`audit_checkpoint` e `commit_run` seguem como ops do `curate(op=...)`). Os
+aliases homônimos de ferramenta autônoma aparecem como `deprecated` no
+`contract.json` do servidor e **não** são chamados pelo AETHER. O handshake é o
+legado (`initialize`); a era moderna (`2026-07-28`, via `_meta` sem
+`initialize`) não é usada. Mudanças 1.8.0–1.8.3 conferidas e aditivas para nós:
+`recall` sempre devolve `hits[]` no `structuredContent`, `health(view=era)`
+devolve objeto nomeado e resultados de lista carregam `ttlMs`/`cacheScope`
+(não usamos `tools/list`). O handshake ponta a ponta não foi re-executado nesta
+passada: o repositório de origem não tinha binário construído.
 
 ## Início rápido
 
