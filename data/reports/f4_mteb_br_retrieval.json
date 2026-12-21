@@ -1,0 +1,18 @@
+{
+  "schema": "aether.f4_mteb_br_retrieval/1",
+  "benchmark": "MTEB-BR (por) via mteb 2.28.13 + mteb_pt",
+  "model": "BAAI/bge-m3",
+  "date": "2026-12-21",
+  "metric": "main_score do mteb (nDCG@10 no retrieval) - NAO comparavel ao hit@5 do gate F4",
+  "tasks": {
+    "FaqBacenRetrieval": 0.67,
+    "FaQuADIR": 0.82925,
+    "MedPTRetrieval": 0.7468,
+    "JurisTCU": 0.59088,
+    "Quati": 0.59436
+  },
+  "not_measured": {
+    "BRTaxQAR": "CUDA out of memory (6 GB de VRAM) durante o encode"
+  },
+  "note": "Subconjunto de retrieval do MTEB-BR (o benchmark completo tem 21 tarefas). Nenhuma tarefa quebra a barreira do gate F4: sao escalas diferentes e o F4 continua NO-GO."
+}
