@@ -30,6 +30,7 @@ revisão de supply chain.
   atualizados** (nenhuma versão compatível corrigida na faixa exigida pelos
   pais).
 - `quick-xml@0.30.0`: preso pelo `zbus_xml 4.0` (`^0.30`); o fix é 0.41.0.
+  (Histórico: resolvido pelo upgrade do `eframe` na seção seguinte.)
 
 ## Resolução (2026-12-20, HITL aprovado)
 
@@ -37,5 +38,5 @@ revisão de supply chain.
 |---|---|---|
 | 1 | `ratatui 0.29 → 0.30.2` | `ratatui 0.30` não usa mais `lru`; o grafo passou a `lru 0.18.5` (≥ 0.18.2) → **RUSTSEC-2026-0002 e -0253 fechados**. `cargo check` verde sem mudança de código do dashboard. |
 | 2 | `ed25519-dalek 2 → 3.0.0` (+ feature `alloc`, exigida pelo `pkcs8` no v3) | `curve25519-dalek 5.1.0` no lockfile → **RUSTSEC-2026-0620 fechado**. Gate `receipt_signing_gate` 2/2 verde. |
-| 3 | `quick-xml 0.30.0` | **Sem correção compatível.** A cadeia real é `eframe/egui → accesskit_unix → atspi → zbus → zbus-lockstep → zbus_xml → quick-xml 0.30`. O `arboard 3.7.0` já é a versão máxima e não puxa zbus. Corrigir exige subir `eframe/egui` (0.29) ou desligar a feature accesskit — mudança funcional no dashboard, fora do escopo desta auditoria. Só compila em Linux (dashboard GUI), fora do T0 e da escada. |
+| 3 | `quick-xml 0.30.0` | **RESOLVIDO por `eframe 0.29 → 0.38.1`** (backend glow; o default 0.38 é wgpu, que não compila neste host por erro upstream do `wgpu-hal 30`). A cadeia subiu para `zbus 5`/`zbus_xml 5` e o `quick-xml 0.30` **saiu do lockfile**; resta `quick-xml 0.41.0` (via `wayland-scanner`), acima do fix. `cargo check --features dashboard` verde após migrar a API do dashboard (`App::update`→`ui`, `Panel` unificado, `Margin` i8, `Frame::NONE`/`corner_radius`, `StrokeKind`). |
 

@@ -355,7 +355,7 @@ mod aether_dashboard_win {
             visuals.override_text_color = Some(theme::TEXT);
             ctx.set_visuals(visuals);
             // Tipografia sala de controle — body ≥18; small ≥15; abas/botões fortes.
-            let mut style = (*ctx.style()).clone();
+            let mut style = (*ctx.global_style()).clone();
             use egui::TextStyle;
             style
                 .text_styles
@@ -375,14 +375,15 @@ mod aether_dashboard_win {
             style.spacing.item_spacing = Vec2::new(10.0, 8.0);
             style.spacing.button_padding = Vec2::new(14.0, 8.0);
             style.spacing.interact_size = Vec2::new(48.0, 32.0);
-            ctx.set_style(style);
+            ctx.set_global_style(style);
             self.theme_ready = true;
         }
     }
 
     impl App for DashboardApp {
-        fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-            self.ensure_theme(ctx);
+        fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+            let ctx = ui.ctx().clone();
+            self.ensure_theme(&ctx);
             self.poll_jobs();
             self.hover_scratch = None;
             let demo_live = self.jobs.trace.lock().map(|t| t.running).unwrap_or(false);
@@ -390,38 +391,38 @@ mod aether_dashboard_win {
                 ctx.request_repaint_after(std::time::Duration::from_millis(50));
             }
 
-            egui::TopBottomPanel::top("top")
+            egui::containers::Panel::top("top")
                 .frame(
-                    egui::Frame::none()
+                    egui::Frame::NONE
                         .fill(theme::PANEL)
-                        .inner_margin(egui::Margin::symmetric(14.0, 10.0))
+                        .inner_margin(egui::Margin::symmetric(14, 10))
                         .stroke(Stroke::new(1.0_f32, theme::STROKE)),
                 )
-                .show(ctx, |ui| {
+                .show(ui, |ui| {
                     self.draw_top_bar(ui);
                 });
 
-            egui::SidePanel::right("detail")
-                .default_width(380.0)
-                .min_width(300.0)
+            egui::containers::Panel::right("detail")
+                .default_size(380.0)
+                .min_size(300.0)
                 .resizable(true)
                 .frame(
-                    egui::Frame::none()
+                    egui::Frame::NONE
                         .fill(theme::PANEL_ALT)
-                        .inner_margin(egui::Margin::same(12.0))
+                        .inner_margin(egui::Margin::same(12))
                         .stroke(Stroke::new(1.0_f32, theme::STROKE)),
                 )
-                .show(ctx, |ui| {
+                .show(ui, |ui| {
                     self.draw_detail_pane(ui);
                 });
 
             egui::CentralPanel::default()
                 .frame(
-                    egui::Frame::none()
+                    egui::Frame::NONE
                         .fill(theme::BG)
-                        .inner_margin(egui::Margin::same(14.0)),
+                        .inner_margin(egui::Margin::same(14)),
                 )
-                .show(ctx, |ui| {
+                .show(ui, |ui| {
                     egui::ScrollArea::vertical().show(ui, |ui| {
                         match self.tab {
                             HubTab::Lab => {
@@ -484,7 +485,7 @@ mod aether_dashboard_win {
                 egui::Window::new("Demo daemon — aviso multicast")
                     .collapsible(false)
                     .resizable(false)
-                    .show(ctx, |ui| {
+                    .show(&ctx, |ui| {
                         ui.label(
                             "O aether-daemon abre UDP multicast 239.255.42.99:7777 \
                              (~10 s). Sem peers na LAN, R(LAN) não é auditável.",
@@ -902,10 +903,10 @@ mod aether_dashboard_win {
             });
             ui.add_space(8.0);
             // Abas em faixa própria — maiores, com indicador inferior.
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(theme::PANEL_ALT)
-                .inner_margin(egui::Margin::symmetric(6.0, 6.0))
-                .rounding(4.0)
+                .inner_margin(egui::Margin::symmetric(6, 6))
+                .corner_radius(4.0)
                 .stroke(Stroke::new(1.0_f32, theme::STROKE))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -1027,11 +1028,11 @@ mod aether_dashboard_win {
                 JobPhase::Failed => theme::BAD,
             };
             ui.add_space(6.0);
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(Color32::from_rgb(18, 28, 34))
                 .stroke(Stroke::new(1.0_f32, phase_color))
-                .inner_margin(egui::Margin::symmetric(10.0, 6.0))
-                .rounding(3.0)
+                .inner_margin(egui::Margin::symmetric(10, 6))
+                .corner_radius(3.0)
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(
@@ -1122,18 +1123,18 @@ mod aether_dashboard_win {
                 d.join("\n")
             };
 
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(theme::PANEL)
                 .stroke(Stroke::new(1.5_f32, color))
-                .inner_margin(egui::Margin::symmetric(10.0, 8.0))
-                .rounding(3.0)
+                .inner_margin(egui::Margin::symmetric(10, 8))
+                .corner_radius(3.0)
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         // Pill do veredito global.
-                        egui::Frame::none()
+                        egui::Frame::NONE
                             .fill(color)
-                            .inner_margin(egui::Margin::symmetric(10.0, 4.0))
-                            .rounding(2.0)
+                            .inner_margin(egui::Margin::symmetric(10, 4))
+                            .corner_radius(2.0)
                             .show(ui, |ui| {
                                 ui.label(RichText::new(word).strong().size(15.0).color(theme::BG));
                             });
@@ -1347,11 +1348,11 @@ mod aether_dashboard_win {
                 .map(|(t, _)| t.as_str())
                 .collect::<Vec<_>>()
                 .join("\n");
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(theme::PANEL)
                 .stroke(Stroke::new(1.0_f32, theme::STROKE))
                 .inner_margin(10.0)
-                .rounding(4.0)
+                .corner_radius(4.0)
                 .show(ui, |ui| {
                     // `horizontal_top` pai herda layout horizontal no Frame —
                     // força vertical + wrap, senão as linhas colidem/truncam.
@@ -1481,11 +1482,11 @@ mod aether_dashboard_win {
             self.section_header(ui, "Inteligência cognitiva (T01–T12)",
                 "As 12 dimensões da auditoria cognitiva. Clique T0x para fixar a ficha na coluna Detalhe (como interpretar / o que falha se baixo).");
             if self.view.dimensions.is_empty() {
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(theme::PANEL)
                     .stroke(Stroke::new(1.0_f32, theme::WARN))
                     .inner_margin(12.0)
-                    .rounding(4.0)
+                    .corner_radius(4.0)
                     .show(ui, |ui| {
                         ui.label(
                             RichText::new("Nenhuma dimensão no scorecard.")
@@ -1585,11 +1586,11 @@ mod aether_dashboard_win {
                     "critico" | "crítico" => "critico",
                     _ => "basal",
                 };
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(theme::PANEL)
                     .stroke(Stroke::new(1.0_f32, theme::STROKE))
                     .inner_margin(10.0)
-                    .rounding(4.0)
+                    .corner_radius(4.0)
                     .show(ui, |ui| {
                         let title_resp = ui.horizontal(|ui| {
                             ui.label(
@@ -2048,11 +2049,11 @@ mod aether_dashboard_win {
                                     } else {
                                         Stroke::new(1.0_f32, theme::STROKE)
                                     };
-                                    let frame = egui::Frame::none()
+                                    let frame = egui::Frame::NONE
                                         .fill(fill)
                                         .stroke(stroke)
-                                        .inner_margin(egui::Margin::symmetric(8.0, 5.0))
-                                        .rounding(3.0);
+                                        .inner_margin(egui::Margin::symmetric(8, 5))
+                                        .corner_radius(3.0);
                                     let resp = frame
                                         .show(ui, |ui| {
                                             ui.set_min_width(ui.available_width());
@@ -2084,11 +2085,11 @@ mod aether_dashboard_win {
                                 .strong()
                                 .color(theme::BRAND),
                         );
-                        egui::Frame::none()
+                        egui::Frame::NONE
                             .fill(theme::CARD)
                             .stroke(Stroke::new(1.0_f32, theme::STROKE))
-                            .inner_margin(egui::Margin::same(10.0))
-                            .rounding(3.0)
+                            .inner_margin(egui::Margin::same(10))
+                            .corner_radius(3.0)
                             .show(ui, |ui| {
                                 ui.add(
                                     egui::Label::new(RichText::new(&fiche).color(theme::TEXT))
@@ -2234,11 +2235,11 @@ mod aether_dashboard_win {
                     ),
                 )
             };
-            let freeze_r = egui::Frame::none()
+            let freeze_r = egui::Frame::NONE
                 .fill(banner_fill)
                 .stroke(Stroke::new(2.0_f32, banner_stroke))
-                .inner_margin(egui::Margin::symmetric(8.0, 6.0))
-                .rounding(2.0)
+                .inner_margin(egui::Margin::symmetric(8, 6))
+                .corner_radius(2.0)
                 .show(ui, |ui| {
                     ui.add(
                         egui::Label::new(
@@ -2903,11 +2904,11 @@ mod aether_dashboard_win {
                         "aviso" => theme::WARN,
                         _ => theme::MUTED,
                     };
-                    let resp = egui::Frame::none()
+                    let resp = egui::Frame::NONE
                         .fill(theme::PANEL)
                         .stroke(Stroke::new(1.0_f32, color))
                         .inner_margin(8.0)
-                        .rounding(3.0)
+                        .corner_radius(3.0)
                         .show(ui, |ui| {
                             ui.label(
                                 RichText::new(format!("[{}] {} — {}", g.severity, g.code, g.title))
@@ -2974,7 +2975,7 @@ mod aether_dashboard_win {
         );
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 3.0, theme::BG);
-        painter.rect_stroke(rect, 3.0, Stroke::new(1.0_f32, theme::STROKE));
+        painter.rect_stroke(rect, 3.0, Stroke::new(1.0_f32, theme::STROKE), egui::StrokeKind::Inside);
 
         let min = ys.iter().copied().fold(f32::INFINITY, f32::min);
         let max = ys.iter().copied().fold(f32::NEG_INFINITY, f32::max);
@@ -3040,11 +3041,11 @@ mod aether_dashboard_win {
             SysState::Alarme => (theme::BAD_DIM, theme::BAD),
         };
         let fg = state_color(state);
-        egui::Frame::none()
+        egui::Frame::NONE
             .fill(fill)
             .stroke(Stroke::new(1.5_f32, stroke))
-            .inner_margin(egui::Margin::symmetric(8.0, 4.0))
-            .rounding(2.0)
+            .inner_margin(egui::Margin::symmetric(8, 4))
+            .corner_radius(2.0)
             .show(ui, |ui| {
                 ui.label(RichText::new(text).small().strong().color(fg));
             });
@@ -3085,7 +3086,7 @@ mod aether_dashboard_win {
         let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
         ui.painter().rect_filled(rect, 4.0, fill);
         ui.painter()
-            .rect_stroke(rect, 4.0, Stroke::new(1.5_f32, stroke));
+            .rect_stroke(rect, 4.0, Stroke::new(1.5_f32, stroke), egui::StrokeKind::Inside);
         if selected {
             let bar = egui::Rect::from_min_max(
                 egui::Pos2::new(rect.left() + 8.0, rect.bottom() - 4.0),
@@ -3109,7 +3110,7 @@ mod aether_dashboard_win {
         );
         if resp.hovered() && !selected {
             ui.painter()
-                .rect_stroke(rect, 4.0, Stroke::new(1.5_f32, theme::BRAND));
+                .rect_stroke(rect, 4.0, Stroke::new(1.5_f32, theme::BRAND), egui::StrokeKind::Inside);
         }
         if resp.clicked() {
             *current = tab;
@@ -3149,7 +3150,7 @@ mod aether_dashboard_win {
         };
         ui.painter().rect_filled(rect, 3.0, fill);
         ui.painter()
-            .rect_stroke(rect, 3.0, Stroke::new(1.5_f32, stroke_c));
+            .rect_stroke(rect, 3.0, Stroke::new(1.5_f32, stroke_c), egui::StrokeKind::Inside);
         let bar = egui::Rect::from_min_size(rect.min, Vec2::new(4.0, rect.height()));
         ui.painter().rect_filled(bar, 0.0, accent);
         ui.painter().text(
@@ -3198,7 +3199,7 @@ mod aether_dashboard_win {
             Stroke::new(1.0_f32, theme::STROKE)
         };
         ui.painter().rect_filled(rect, 4.0, fill);
-        ui.painter().rect_stroke(rect, 4.0, stroke);
+        ui.painter().rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Inside);
         // Barra de score na base.
         let frac = (score / 100.0).clamp(0.0, 1.0) as f32;
         let score_bar = egui::Rect::from_min_max(
