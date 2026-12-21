@@ -19,8 +19,8 @@ const ROUNDS: usize = 100;
 fn cost(p: f64, action: usize) -> f64 {
     match action {
         0 => 1.0 + (1.0 - p) * 4.0, // tentar
-        1 => 3.0,                  // perguntar
-        _ => 5.0,                  // abster
+        1 => 3.0,                   // perguntar
+        _ => 5.0,                   // abster
     }
 }
 
@@ -43,9 +43,7 @@ fn main() {
     for _ in 0..ROUNDS {
         for (c, &p) in true_p.iter().enumerate() {
             let success = next() < p;
-            let oracle = (0..3)
-                .map(|a| cost(p, a))
-                .fold(f64::INFINITY, f64::min);
+            let oracle = (0..3).map(|a| cost(p, a)).fold(f64::INFINITY, f64::min);
             regret_fixed += cost(p, 0) - oracle;
             let p_hat = model.success("tool", &goals[c]);
             let best_adapt = (0..3)

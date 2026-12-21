@@ -362,6 +362,9 @@ p cnf 2 4
     #[test]
     fn runner_e_deterministico() {
         let sat = parse_str(SAT_FIXTURE).expect("parse");
-        assert_eq!(run_corpus(std::slice::from_ref(&sat), 20_000), run_corpus(&[sat], 20_000));
+        assert_eq!(
+            run_corpus(std::slice::from_ref(&sat), 20_000),
+            run_corpus(&[sat], 20_000)
+        );
     }
 }

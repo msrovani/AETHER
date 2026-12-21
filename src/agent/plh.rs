@@ -339,7 +339,13 @@ impl PlhIndex {
             }
             self.kept.push(Fact { ids: [s, v, o, 0] });
         }
-        self.memory = build_sharded(&self.kept, &self.codebooks, &self.anchors, K_TRACES, PLH_SEED);
+        self.memory = build_sharded(
+            &self.kept,
+            &self.codebooks,
+            &self.anchors,
+            K_TRACES,
+            PLH_SEED,
+        );
         self.max_load = self.memory.max_load();
         true
     }

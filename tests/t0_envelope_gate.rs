@@ -90,7 +90,8 @@ fn gate_t0_envelope() {
     let mut frame = OrganismFrame::with_capacity(60, n);
 
     // Primeiro passo dispara `perturb_oscillatory` (canal bounded): deve ser 0-alloc.
-    let (_, perturb_allocs) = count_allocs(|| organism.step_into(&mut frame).expect("perturb step"));
+    let (_, perturb_allocs) =
+        count_allocs(|| organism.step_into(&mut frame).expect("perturb step"));
     assert!(
         frame.perturbed,
         "perturbação física não foi exercitada no passo quente do T0"
@@ -120,7 +121,10 @@ fn gate_t0_envelope() {
         organism.step_into(&mut frame).expect("repeat");
     }
     let live_after = LIVE.load(Ordering::Relaxed);
-    assert_eq!(live_after, live_before, "memoria viva cresceu em 200 quadros");
+    assert_eq!(
+        live_after, live_before,
+        "memoria viva cresceu em 200 quadros"
+    );
     let peak_mb = PEAK.load(Ordering::Relaxed) as f64 / (1024.0 * 1024.0);
     organism.shutdown();
     println!(

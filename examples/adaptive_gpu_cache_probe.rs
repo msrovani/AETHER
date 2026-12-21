@@ -324,10 +324,22 @@ impl FusedElasticGpuLru {
                     label: Some("fused-bg"),
                     layout: &layout,
                     entries: &[
-                        wgpu::BindGroupEntry { binding: 0, resource: params.as_entire_binding() },
-                        wgpu::BindGroupEntry { binding: 1, resource: bank.as_entire_binding() },
-                        wgpu::BindGroupEntry { binding: 2, resource: queries.as_entire_binding() },
-                        wgpu::BindGroupEntry { binding: 3, resource: dists_per_op[op].as_entire_binding() },
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: params.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: bank.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: queries.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 3,
+                            resource: dists_per_op[op].as_entire_binding(),
+                        },
                     ],
                 }));
             }
@@ -409,7 +421,11 @@ impl FusedElasticGpuLru {
                     .position(|id| !hits.contains(id) && !fills.contains(id))
                     .unwrap_or(0);
                 let victim = self.order.remove(pos).expect("lru victim");
-                let idx = self.slots.iter().position(|(id, _, _)| *id == victim).unwrap();
+                let idx = self
+                    .slots
+                    .iter()
+                    .position(|(id, _, _)| *id == victim)
+                    .unwrap();
                 let (_, b, g) = self.slots.swap_remove(idx);
                 (b, g)
             };
@@ -640,8 +656,7 @@ fn main() {
     let _ = prof.run_fused_turn(&[], &[10, 11, 12, 13], &bank, &queries);
     let meas_4_ms_raw = t_v.elapsed().as_secs_f64() * 1000.0;
     let pred_4_ms_raw = (4.0 * block_bytes / (mean(&bp_miss_samples[..5]) * 1e9)) * 1000.0;
-    let pred_err_raw =
-        ((pred_4_ms_raw - meas_4_ms_raw).abs() / meas_4_ms_raw.max(1e-9)).min(1.0);
+    let pred_err_raw = ((pred_4_ms_raw - meas_4_ms_raw).abs() / meas_4_ms_raw.max(1e-9)).min(1.0);
 
     // Estabilizado, MESMO limite de 15%: warmup do caminho de 4 blocos,
     // mediana de MEAS4_REPS medições e mediana de PROF_SAMPLES amostras de B_P.
@@ -675,7 +690,10 @@ fn main() {
     let n = cost_curve.len() as f64;
     let sx: f64 = cost_curve.iter().map(|(k, _)| *k as f64).sum();
     let sy: f64 = cost_curve.iter().map(|(_, t)| *t).sum();
-    let sxx: f64 = cost_curve.iter().map(|(k, _)| (*k as f64) * (*k as f64)).sum();
+    let sxx: f64 = cost_curve
+        .iter()
+        .map(|(k, _)| (*k as f64) * (*k as f64))
+        .sum();
     let sxy: f64 = cost_curve.iter().map(|(k, t)| (*k as f64) * t).sum();
     let slope = (n * sxy - sx * sy) / (n * sxx - sx * sx).max(1e-12);
     let intercept = (sy - slope * sx) / n;
@@ -784,7 +802,11 @@ fn main() {
             let mut misses = Vec::new();
             for &blk in routed {
                 total_reads += 1;
-                if lru.contains(blk) { hits.push(blk); } else { misses.push(blk); }
+                if lru.contains(blk) {
+                    hits.push(blk);
+                } else {
+                    misses.push(blk);
+                }
             }
             lru_misses += misses.len();
             let partials = lru.run_fused_turn(&hits, &misses, &bank, &queries);
@@ -809,7 +831,11 @@ fn main() {
             let mut hits = Vec::new();
             let mut misses = Vec::new();
             for &blk in routed {
-                if hybrid.contains(blk) { hits.push(blk); } else { misses.push(blk); }
+                if hybrid.contains(blk) {
+                    hits.push(blk);
+                } else {
+                    misses.push(blk);
+                }
             }
             hyb_misses += misses.len();
             let m = misses.len();
@@ -833,8 +859,12 @@ fn main() {
             });
 
             let mut best = vec![(u32::MAX, usize::MAX); Q_BATCH];
-            for (blk, loc) in &gpu_partials { merge_best(&mut best, *blk, loc); }
-            for (blk, loc) in &cpu_partials { merge_best(&mut best, *blk, loc); }
+            for (blk, loc) in &gpu_partials {
+                merge_best(&mut best, *blk, loc);
+            }
+            for (blk, loc) in &cpu_partials {
+                merge_best(&mut best, *blk, loc);
+            }
             hyb_times.push(t0.elapsed().as_secs_f64() * 1000.0);
             if best != cpu_truth[step_idx] {
                 determinism_ok = false;
@@ -867,19 +897,35 @@ fn main() {
                 let mut hits = Vec::new();
                 let mut misses = Vec::new();
                 for &blk in routed {
-                    if hybrid.contains(blk) { hits.push(blk); } else { misses.push(blk); }
+                    if hybrid.contains(blk) {
+                        hits.push(blk);
+                    } else {
+                        misses.push(blk);
+                    }
                 }
                 let m = misses.len();
-                let q = if m == 0 { 0 } else { ((m as f64 * q_ratio_balanced).round() as usize).clamp(1, m) };
+                let q = if m == 0 {
+                    0
+                } else {
+                    ((m as f64 * q_ratio_balanced).round() as usize).clamp(1, m)
+                };
                 let (gf, cm) = (&misses[..q], &misses[q..]);
                 let (cp, gp) = std::thread::scope(|s| {
-                    let h = s.spawn(|| cm.iter().map(|&b| (b, cpu_scan_block(&bank[b].cpu_row, &queries, Q_BATCH))).collect::<Vec<_>>());
+                    let h = s.spawn(|| {
+                        cm.iter()
+                            .map(|&b| (b, cpu_scan_block(&bank[b].cpu_row, &queries, Q_BATCH)))
+                            .collect::<Vec<_>>()
+                    });
                     let g = hybrid.run_fused_turn(&hits, gf, &bank, &queries);
                     (h.join().unwrap(), g)
                 });
                 let mut best = vec![(u32::MAX, usize::MAX); Q_BATCH];
-                for (b, loc) in &gp { merge_best(&mut best, *b, loc); }
-                for (b, loc) in &cp { merge_best(&mut best, *b, loc); }
+                for (b, loc) in &gp {
+                    merge_best(&mut best, *b, loc);
+                }
+                for (b, loc) in &cp {
+                    merge_best(&mut best, *b, loc);
+                }
                 std::hint::black_box(best);
             }
             let unif_hyb_ms = t_uh.elapsed().as_secs_f64() * 1000.0;
@@ -899,8 +945,14 @@ fn main() {
     let hyb_p99_last = median_n(&hyb_p99);
     println!(
         "p99 por rodada ({RUNS}x): stream={:?} hybrid={:?}",
-        str_p99.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>(),
-        hyb_p99.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>()
+        str_p99
+            .iter()
+            .map(|v| format!("{v:.2}"))
+            .collect::<Vec<_>>(),
+        hyb_p99
+            .iter()
+            .map(|v| format!("{v:.2}"))
+            .collect::<Vec<_>>()
     );
     let best_baseline = cpu_med.min(str_med);
     let speedup_vs_best_baseline = best_baseline / hyb_med.max(1e-9);
@@ -934,10 +986,26 @@ fn main() {
     };
 
     println!("--- Resultados (mediana de {RUNS}x40 turnos, Q_BATCH=16, FTW pre-transposto, submit fundido) ---");
-    println!("1) CPU-only:          mediana={:.1} ms | p99={:.2} ms", cpu_med, cpu_p99_last);
-    println!("2) GPU streaming:     mediana={:.1} ms | p99={:.2} ms", str_med, str_p99_last);
-    println!("3) GPU LRU fundido:   mediana={:.1} ms | p99={:.2} ms | miss={:.1}%", lru_med, lru_p99_last, last_lru_miss_rate * 100.0);
-    println!("4) Hybrid LRU+q*:     mediana={:.1} ms | p99={:.2} ms | miss={:.1}%", hyb_med, hyb_p99_last, last_hyb_miss_rate * 100.0);
+    println!(
+        "1) CPU-only:          mediana={:.1} ms | p99={:.2} ms",
+        cpu_med, cpu_p99_last
+    );
+    println!(
+        "2) GPU streaming:     mediana={:.1} ms | p99={:.2} ms",
+        str_med, str_p99_last
+    );
+    println!(
+        "3) GPU LRU fundido:   mediana={:.1} ms | p99={:.2} ms | miss={:.1}%",
+        lru_med,
+        lru_p99_last,
+        last_lru_miss_rate * 100.0
+    );
+    println!(
+        "4) Hybrid LRU+q*:     mediana={:.1} ms | p99={:.2} ms | miss={:.1}%",
+        hyb_med,
+        hyb_p99_last,
+        last_hyb_miss_rate * 100.0
+    );
     println!(
         "Speedup vs melhor baseline: {:.2}x | vs GPU stream: {:.2}x | Resize: {:.3} ms | G7 unif vs CPU: {:+.1}% | Determ={}",
         speedup_vs_best_baseline, speedup_vs_gpu_stream, resize_ms, unif_slowdown_vs_cpu * 100.0, determinism_ok

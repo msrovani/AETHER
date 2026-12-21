@@ -25,9 +25,7 @@ fn politica_de_sonda_pelo_self_field() {
 fn agente_fica_pronto_apos_o_warmup() {
     let mut agent = AetherAgent::new(AgentConfig::default());
     let task = Task::Predict {
-        series: (0..220)
-            .map(|i| 0.8 * (0.05 * i as f32).cos())
-            .collect(),
+        series: (0..220).map(|i| 0.8 * (0.05 * i as f32).cos()).collect(),
         horizon: 1,
     };
     assert!(!agent.self_field_ready(), "campo zerado não está pronto");

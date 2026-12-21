@@ -35,8 +35,8 @@ mod aether_dashboard_win {
         load_scorecard, load_transplant_view, origin_detail, q3_roteiro_detail, request_revert,
         request_upgrade, throughput_tooltip, upgrade_job_pending, AgentDriveReport,
         AgentScorecardView, ApiEvalReport, ConsolePane, DecView, DimFicha, F4View, Gap,
-        GapSeverity, HitlBand, HitlView, HostReport, JobKind, JobPhase, JobRunner,
-        Q3RoteiroReport, ScorecardView, TransplantView, Q3_HITL_SUBJECT, SCORECARD_EXPECTED_DIMS,
+        GapSeverity, HitlBand, HitlView, HostReport, JobKind, JobPhase, JobRunner, Q3RoteiroReport,
+        ScorecardView, TransplantView, Q3_HITL_SUBJECT, SCORECARD_EXPECTED_DIMS,
     };
 
     /// Aba superior do hub.
@@ -1936,10 +1936,7 @@ mod aether_dashboard_win {
                 }
                 let r_rev = btn(ui, "Reverter previous");
                 if r_rev.hovered() {
-                    self.note_hover(
-                        "Reverter previous",
-                        "previous/ → active (fallback 1-click)",
-                    );
+                    self.note_hover("Reverter previous", "previous/ → active (fallback 1-click)");
                 }
                 if r_rev.clicked() {
                     match request_revert() {

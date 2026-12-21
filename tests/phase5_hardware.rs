@@ -291,7 +291,10 @@ fn t12_bam_d160_vs_fhrr_f32() {
     if !cfg!(debug_assertions) {
         assert!(b.latency_us < 5.0, "latencia {:.3} us", b.latency_us);
     } else {
-        println!("debug: latência {:.3} us não ranqueia (ADR-011)", b.latency_us);
+        println!(
+            "debug: latência {:.3} us não ranqueia (ADR-011)",
+            b.latency_us
+        );
     }
 }
 

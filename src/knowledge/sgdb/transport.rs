@@ -824,9 +824,7 @@ impl HttpTransport {
         );
         if let Some(token) = &self.token {
             if has_header_ctl(token) {
-                return Err(SgdbError::Protocol(
-                    "token HTTP contém CR/LF/NUL".into(),
-                ));
+                return Err(SgdbError::Protocol("token HTTP contém CR/LF/NUL".into()));
             }
             headers.push_str(&format!("Authorization: Bearer {token}\r\n"));
         }
@@ -1052,7 +1050,11 @@ impl StdioTransport {
                     buf.clear();
                     // T3: linha do child com cap (`take`) — stdout hostil/quebrado não
                     // cresce memória sem teto.
-                    match reader.by_ref().take(MAX_RESPONSE as u64).read_line(&mut buf) {
+                    match reader
+                        .by_ref()
+                        .take(MAX_RESPONSE as u64)
+                        .read_line(&mut buf)
+                    {
                         Ok(0) => {
                             let _ = tx.send(Err(SgdbError::Offline));
                             break;

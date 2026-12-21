@@ -234,12 +234,7 @@ pub fn refine<E: EnergyLandscape>(
 /// Empate pelo menor índice (determinismo).
 pub fn branch_order(state: &[f32]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..state.len()).collect();
-    order.sort_by(|&a, &b| {
-        state[b]
-            .abs()
-            .total_cmp(&state[a].abs())
-            .then(a.cmp(&b))
-    });
+    order.sort_by(|&a, &b| state[b].abs().total_cmp(&state[a].abs()).then(a.cmp(&b)));
     order
 }
 
@@ -291,9 +286,7 @@ pub fn solve_with_latent_order(
         Vec::new()
     };
     let (r0, _, n0) = Dpll::new(clauses, n, node_cap).solve();
-    let (r1, w1, n1) = Dpll::new(clauses, n, node_cap)
-        .with_order(&order)
-        .solve();
+    let (r1, w1, n1) = Dpll::new(clauses, n, node_cap).with_order(&order).solve();
     LatentSolve {
         verdict: label(r1),
         agree: label(r0) == label(r1),
@@ -356,10 +349,7 @@ mod tests {
     #[test]
     fn cnf_energia_e_zero_em_atribuicao_satisfatoria() {
         // (x0 ∨ x1) ∧ (x0 ∨ x2): x0 = 1 satisfaz as duas com folga.
-        let clauses = vec![
-            Clause3::new2(0, 1, 1, 1),
-            Clause3::new2(0, 1, 2, 1),
-        ];
+        let clauses = vec![Clause3::new2(0, 1, 1, 1), Clause3::new2(0, 1, 2, 1)];
         let e = CnfEnergy::new(&clauses, 3);
         let x = [1.0f32, 1.0, 1.0];
         assert!(e.energy(&x).abs() < 1e-6);
@@ -383,15 +373,12 @@ mod tests {
             Clause3::new2(0, 1, 1, -1),
             Clause3::new2(0, -1, 1, 1),
         ];
-        let r = solve_with_latent_order(
-            &clauses,
-            2,
-            20_000,
-            &LatentConfig::default(),
-            0xCAFE,
-        );
+        let r = solve_with_latent_order(&clauses, 2, 20_000, &LatentConfig::default(), 0xCAFE);
         assert!(r.agree);
         assert!(r.witness_ok);
-        assert!(r.nodes_guided <= r.nodes_baseline * 2, "dica não pode explodir");
+        assert!(
+            r.nodes_guided <= r.nodes_baseline * 2,
+            "dica não pode explodir"
+        );
     }
 }

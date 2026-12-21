@@ -197,6 +197,9 @@ mod tests {
         let mut job = ChildJob::assign(&child).expect("Job Object deve associar filho");
         assert!(job.terminate(), "TerminateJobObject deve suceder");
         let status = child.wait().expect("wait filho após terminate");
-        assert!(!status.success(), "filho deve encerrar com erro após terminate");
+        assert!(
+            !status.success(),
+            "filho deve encerrar com erro após terminate"
+        );
     }
 }

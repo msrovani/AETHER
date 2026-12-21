@@ -3,8 +3,8 @@
 
 #![deny(unsafe_code)]
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
 use aether_engine::core::fhrr::FhrrStore;
+use criterion::{black_box, criterion_group, criterion_main, Criterion};
 
 const BLOCKS: usize = 80;
 const D_DIM: usize = BLOCKS * 2;
@@ -124,7 +124,14 @@ fn bench_d4_vs_fhrr(c: &mut Criterion) {
     let mask = vec![true; D_DIM];
     let mut sc = store.scratch(8);
     g.bench_function("fhrr_baseline_query_into_8facts_D160", |b| {
-        b.iter(|| black_box(store.query_into(black_box(&e), black_box(&r), &mask, &mut sc).unwrap().value_index))
+        b.iter(|| {
+            black_box(
+                store
+                    .query_into(black_box(&e), black_box(&r), &mask, &mut sc)
+                    .unwrap()
+                    .value_index,
+            )
+        })
     });
 
     g.finish();

@@ -105,27 +105,12 @@ fn main() {
         .map(|&s| {
             (
                 s,
-                measure_transfer_with_support(
-                    &a,
-                    &b_iso,
-                    N,
-                    TRAIN,
-                    LAW_NODE_CAP,
-                    Some(&perm),
-                    s,
-                ),
+                measure_transfer_with_support(&a, &b_iso, N, TRAIN, LAW_NODE_CAP, Some(&perm), s),
             )
         })
         .collect();
-    let control = measure_transfer_with_support(
-        &a,
-        &b_other,
-        N,
-        TRAIN,
-        LAW_NODE_CAP,
-        None,
-        LAW_SUPPORT_MIN,
-    );
+    let control =
+        measure_transfer_with_support(&a, &b_other, N, TRAIN, LAW_NODE_CAP, None, LAW_SUPPORT_MIN);
 
     let iso_go = sweep.iter().any(|(_, r)| {
         r.permutation_found && r.permutation_exact && reduction(r) >= 0.30 && r.false_act == 0

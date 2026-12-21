@@ -1038,7 +1038,10 @@ mod tests {
                     clauses.len()
                 ),
                 Search::Unknown => {
-                    panic!("orçamento estourou: n={n} m={} nodes={nodes}", clauses.len())
+                    panic!(
+                        "orçamento estourou: n={n} m={} nodes={nodes}",
+                        clauses.len()
+                    )
                 }
             }
         }
@@ -1050,9 +1053,7 @@ mod tests {
         let clauses = random_3sat(n, 30, 0x5151);
         let (r0, w0, _) = Dpll::new(&clauses, n, 50_000).solve();
         let order: Vec<usize> = (0..n).rev().collect();
-        let (r1, w1, _) = Dpll::new(&clauses, n, 50_000)
-            .with_order(&order)
-            .solve();
+        let (r1, w1, _) = Dpll::new(&clauses, n, 50_000).with_order(&order).solve();
         assert_eq!(r0, r1);
         if r0 == Search::Sat {
             assert!(satisfies(&clauses, &w0));

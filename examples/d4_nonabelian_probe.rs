@@ -98,12 +98,7 @@ impl Mat2 {
     fn mul(self, rhs: Self) -> Self {
         let [a, b, c, d] = self.0;
         let [e, f, g, h] = rhs.0;
-        Self([
-            a * e + b * g,
-            a * f + b * h,
-            c * e + d * g,
-            c * f + d * h,
-        ])
+        Self([a * e + b * g, a * f + b * h, c * e + d * g, c * f + d * h])
     }
 
     #[inline]
@@ -124,10 +119,7 @@ impl Mat2 {
     #[inline]
     fn ortho_error(self) -> f32 {
         let p = self.mul(self.transpose());
-        (p.0[0] - 1.0).abs()
-            + p.0[1].abs()
-            + p.0[2].abs()
-            + (p.0[3] - 1.0).abs()
+        (p.0[0] - 1.0).abs() + p.0[1].abs() + p.0[2].abs() + (p.0[3] - 1.0).abs()
     }
 }
 
@@ -321,10 +313,16 @@ fn run_depth_and_commutators() -> DepthResult {
         codebook[b as usize].compose_into(&codebook[a as usize], &mut ba);
         let sim_diff = ab.similarity(&ba);
         let pred_ab = (0..8)
-            .max_by(|&i, &j| ab.similarity(&codebook[i]).total_cmp(&ab.similarity(&codebook[j])))
+            .max_by(|&i, &j| {
+                ab.similarity(&codebook[i])
+                    .total_cmp(&ab.similarity(&codebook[j]))
+            })
             .unwrap() as u8;
         let pred_ba = (0..8)
-            .max_by(|&i, &j| ba.similarity(&codebook[i]).total_cmp(&ba.similarity(&codebook[j])))
+            .max_by(|&i, &j| {
+                ba.similarity(&codebook[i])
+                    .total_cmp(&ba.similarity(&codebook[j]))
+            })
             .unwrap() as u8;
         if pred_ab == mul_idx(a, b) && pred_ba == mul_idx(b, a) && sim_diff < 0.99 {
             d4_ok += 1;
@@ -336,8 +334,12 @@ fn run_depth_and_commutators() -> DepthResult {
     let mut fhrr_ok = 0usize;
     for &(a, b) in &noncomm_pairs {
         // Composição FHRR é soma de fases (comutativa)
-        let ab_p: Vec<f32> = (0..D_DIM).map(|k| fhrr_ops[a as usize][k] + fhrr_ops[b as usize][k]).collect();
-        let ba_p: Vec<f32> = (0..D_DIM).map(|k| fhrr_ops[b as usize][k] + fhrr_ops[a as usize][k]).collect();
+        let ab_p: Vec<f32> = (0..D_DIM)
+            .map(|k| fhrr_ops[a as usize][k] + fhrr_ops[b as usize][k])
+            .collect();
+        let ba_p: Vec<f32> = (0..D_DIM)
+            .map(|k| fhrr_ops[b as usize][k] + fhrr_ops[a as usize][k])
+            .collect();
         let mut dot = 0.0f32;
         for k in 0..D_DIM {
             dot += (ab_p[k] - ba_p[k]).cos();
@@ -397,9 +399,15 @@ fn run_depth_and_commutators() -> DepthResult {
 
     // Baseline FhrrStore (mesmo D=160, 8 fatos, caminho quente `query_into` sem alocação)
     let mut store = FhrrStore::new(D_DIM).unwrap();
-    let e_vecs: Vec<Vec<f32>> = (0..8).map(|i| symbol_phases_fhrr(1000 + i, D_DIM)).collect();
-    let r_vecs: Vec<Vec<f32>> = (0..8).map(|i| symbol_phases_fhrr(2000 + i, D_DIM)).collect();
-    let v_vecs: Vec<Vec<f32>> = (0..8).map(|i| symbol_phases_fhrr(3000 + i, D_DIM)).collect();
+    let e_vecs: Vec<Vec<f32>> = (0..8)
+        .map(|i| symbol_phases_fhrr(1000 + i, D_DIM))
+        .collect();
+    let r_vecs: Vec<Vec<f32>> = (0..8)
+        .map(|i| symbol_phases_fhrr(2000 + i, D_DIM))
+        .collect();
+    let v_vecs: Vec<Vec<f32>> = (0..8)
+        .map(|i| symbol_phases_fhrr(3000 + i, D_DIM))
+        .collect();
     for i in 0..8 {
         store.add_fact(&e_vecs[i], &r_vecs[i], &v_vecs[i]).unwrap();
     }
@@ -409,7 +417,9 @@ fn run_depth_and_commutators() -> DepthResult {
     let mut f_sink = 0usize;
     for r in 0..iters {
         let i = r & 7;
-        let hit = store.query_into(&e_vecs[i], &r_vecs[i], &mask, &mut sc).unwrap();
+        let hit = store
+            .query_into(&e_vecs[i], &r_vecs[i], &mask, &mut sc)
+            .unwrap();
         f_sink ^= hit.value_index;
     }
     let fhrr_query_ns = t1.elapsed().as_nanos() as f64 / iters as f64;
@@ -623,10 +633,23 @@ fn run_multihop_order_sensitive() -> (f64, f64) {
     // `encrypt ∘ compress` vs `compress ∘ encrypt`, `transfer_A_B ∘ transfer_B_C` vs inversa).
     // Comparamos FHRR comutativo (soma de fases r1+r2 == r2+r1) vs D4 composição não-abeliana `D4(r1) ∘ D4(r2)`.
     let rels = [
-        "parent_of", "spouse_of", "boss_of", "mentor_of", "encrypt", "compress", "shift_left", "invert",
+        "parent_of",
+        "spouse_of",
+        "boss_of",
+        "mentor_of",
+        "encrypt",
+        "compress",
+        "shift_left",
+        "invert",
     ];
-    let d4_rels: Vec<D4HyperOp> = rels.iter().map(|r| D4HyperOp::from_symbol(fnv1a(r))).collect();
-    let fhrr_rels: Vec<Vec<f32>> = rels.iter().map(|r| symbol_phases_fhrr(fnv1a(r), D_DIM)).collect();
+    let d4_rels: Vec<D4HyperOp> = rels
+        .iter()
+        .map(|r| D4HyperOp::from_symbol(fnv1a(r)))
+        .collect();
+    let fhrr_rels: Vec<Vec<f32>> = rels
+        .iter()
+        .map(|r| symbol_phases_fhrr(fnv1a(r), D_DIM))
+        .collect();
 
     let mut total = 0usize;
     let mut d4_ok = 0usize;
@@ -689,7 +712,12 @@ fn main() {
     let (mh_d4, mh_fhrr) = run_multihop_order_sensitive();
     let g7_abstain = run_negative_control_g7();
 
-    let acc_l16 = depth.acc_by_l.iter().find(|(l, _)| *l == 16).map(|(_, a)| *a).unwrap_or(0.0);
+    let acc_l16 = depth
+        .acc_by_l
+        .iter()
+        .find(|(l, _)| *l == 16)
+        .map(|(_, a)| *a)
+        .unwrap_or(0.0);
     let latency_ratio = depth.d4_query_ns / depth.fhrr_query_ns.max(1.0);
     let (paws_n, auc_e1, auc_d4_wedge, auc_combined) = paws.unwrap_or((0, 0.0, 0.0, 0.0));
     let paws_delta = (auc_d4_wedge.max(auc_combined) - auc_e1).max(0.0);
@@ -707,7 +735,11 @@ fn main() {
     //              e G7 abstenção >= 98%.
     let multihop_gain = mh_d4 - mh_fhrr;
     let item12_go = (paws_delta >= 0.03 || multihop_gain >= 0.10) && g7_abstain >= 0.98;
-    let verdict = if item11_go && item12_go { "GO" } else { "NO-GO" };
+    let verdict = if item11_go && item12_go {
+        "GO"
+    } else {
+        "NO-GO"
+    };
 
     println!("=== TEMA 1: ALGEBRA NAO-ABELIANA D4 ⊂ O(2) + ANTISSIMETRICO ===");
     println!("Composicao D4 por profundidade L: {:?}", depth.acc_by_l);
@@ -736,7 +768,10 @@ fn main() {
         mh_fhrr * 100.0,
         multihop_gain * 100.0
     );
-    println!("Controle Negativo G7 (OOV abstain): {:.1}%", g7_abstain * 100.0);
+    println!(
+        "Controle Negativo G7 (OOV abstain): {:.1}%",
+        g7_abstain * 100.0
+    );
     println!("VEREDITO TEMA 1: {verdict} (Item1.1={item11_go}, Item1.2={item12_go})");
 
     let out_dir = Path::new("target/probes/tema1_d4");

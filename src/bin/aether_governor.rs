@@ -362,7 +362,8 @@ fn run() -> Result<(), String> {
             period_us,
         };
         if let Err(e) = bridge.maybe_write(&state) {
-            if !matches!(&e, aether_engine::error::AetherError::Io(io) if aether_engine::platform::state_bridge::is_transient_sharing_error(io)) {
+            if !matches!(&e, aether_engine::error::AetherError::Io(io) if aether_engine::platform::state_bridge::is_transient_sharing_error(io))
+            {
                 return Err(err(e));
             }
         }
@@ -391,7 +392,8 @@ fn run() -> Result<(), String> {
             cert_digest: sha256(&frame32),
         };
         if let Err(e) = s0_bridge.maybe_write(&s0) {
-            if !matches!(&e, aether_engine::error::AetherError::Io(io) if aether_engine::platform::state_bridge::is_transient_sharing_error(io)) {
+            if !matches!(&e, aether_engine::error::AetherError::Io(io) if aether_engine::platform::state_bridge::is_transient_sharing_error(io))
+            {
                 return Err(err(e));
             }
         }
@@ -410,7 +412,8 @@ fn run() -> Result<(), String> {
             violations,
             aether_engine::platform::state_bridge::sync_due(cycles, PUBLISH_SYNC_EVERY),
         ) {
-            if !matches!(&e, aether_engine::error::AetherError::Io(io) if aether_engine::platform::state_bridge::is_transient_sharing_error(io)) {
+            if !matches!(&e, aether_engine::error::AetherError::Io(io) if aether_engine::platform::state_bridge::is_transient_sharing_error(io))
+            {
                 return Err(err(e));
             }
         }

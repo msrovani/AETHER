@@ -179,14 +179,7 @@ fn parse_args() -> Result<(OrganismConfig, Duration, bool, bool, u32, Option<Str
     if giso_sat.is_some() && !rg_shadow {
         return Err("--giso-sat exige --rg-shadow".into());
     }
-    Ok((
-        cfg,
-        duration,
-        want_tui,
-        rg_shadow,
-        rg_every,
-        giso_sat,
-    ))
+    Ok((cfg, duration, want_tui, rg_shadow, rg_every, giso_sat))
 }
 
 /// Primeira invariante `x_v = valor` certificada na CNF (`F ∧ ¬inv` UNSAT).

@@ -535,10 +535,7 @@ mod tests {
             ("authority", Json::num(255.0)),
         ]);
         let parsed = parse_hit(&hit).expect("hit");
-        assert_eq!(
-            parsed.authority,
-            Authority::from_untrusted_text(255).raw()
-        );
+        assert_eq!(parsed.authority, Authority::from_untrusted_text(255).raw());
         assert!(parsed.authority <= 120);
     }
 }

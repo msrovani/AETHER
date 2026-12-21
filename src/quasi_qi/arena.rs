@@ -521,13 +521,13 @@ pub fn split_grid_axis(g: &Grid, axis: SplitAxis) -> Option<SplitGrid> {
             SplitAxis::Rows => g.w,
             SplitAxis::Columns => g.h,
         })
-        .all(|t| {
-            let (x, y) = match axis {
-                SplitAxis::Rows => (t, k),
-                SplitAxis::Columns => (k, t),
-            };
-            g.get(x, y) == Some(0)
-        })
+            .all(|t| {
+                let (x, y) = match axis {
+                    SplitAxis::Rows => (t, k),
+                    SplitAxis::Columns => (k, t),
+                };
+                g.get(x, y) == Some(0)
+            })
     };
     let separators: Vec<usize> = (0..n).filter(|&k| all_zero(k)).collect();
     if separators.is_empty() {
@@ -695,9 +695,7 @@ pub struct Program {
 impl Program {
     /// Aplica a composição.
     pub fn apply(&self, g: &Grid) -> Grid {
-        self.ops
-            .iter()
-            .fold(g.clone(), |acc, t| t.apply(&acc))
+        self.ops.iter().fold(g.clone(), |acc, t| t.apply(&acc))
     }
 
     /// Custo MDL: 16 bits por primitiva, 24 se ela carrega par de cores.
@@ -748,7 +746,10 @@ fn program_ok(p: &Program, pairs: &[Example]) -> bool {
 
 /// Grupos de saída validados (massa MDL `Σ 2^{−custo}`), maior massa primeiro.
 fn ranked_groups(task: &Task, space: &[Program]) -> Result<Vec<(Grid, f64)>, AbstainReason> {
-    let fitting: Vec<&Program> = space.iter().filter(|p| program_ok(p, &task.train)).collect();
+    let fitting: Vec<&Program> = space
+        .iter()
+        .filter(|p| program_ok(p, &task.train))
+        .collect();
     if fitting.is_empty() {
         return Err(AbstainReason::NoCandidate);
     }
@@ -1035,12 +1036,7 @@ mod tests {
         let a = g(&[&[1, 2], &[3, 4]]);
         assert_eq!(
             a.tile2x2(),
-            g(&[
-                &[1, 2, 1, 2],
-                &[3, 4, 3, 4],
-                &[1, 2, 1, 2],
-                &[3, 4, 3, 4]
-            ])
+            g(&[&[1, 2, 1, 2], &[3, 4, 3, 4], &[1, 2, 1, 2], &[3, 4, 3, 4]])
         );
     }
 
@@ -1222,17 +1218,16 @@ mod tests {
         let ring = g(&[&[1, 1, 1], &[1, 0, 1], &[1, 1, 1]]);
         assert_eq!(ring.fill_enclosed(2).get(1, 1), Some(2));
         let open = g(&[&[1, 1, 1], &[0, 0, 1], &[1, 1, 1]]);
-        assert_eq!(open.fill_enclosed(2).get(0, 1), Some(0), "região aberta não enche");
+        assert_eq!(
+            open.fill_enclosed(2).get(0, 1),
+            Some(0),
+            "região aberta não enche"
+        );
     }
 
     #[test]
     fn mantem_maior_objeto() {
-        let grid = g(&[
-            &[1, 0, 0, 0],
-            &[0, 2, 2, 0],
-            &[0, 2, 0, 0],
-            &[0, 0, 0, 3],
-        ]);
+        let grid = g(&[&[1, 0, 0, 0], &[0, 2, 2, 0], &[0, 2, 0, 0], &[0, 0, 0, 3]]);
         let out = grid.keep_largest();
         assert_eq!(out.get(1, 1), Some(2));
         assert_eq!(out.get(0, 0), Some(0));
@@ -1360,7 +1355,10 @@ mod tests {
         ];
         let (outcome, conf) = induce_pass2_over_with_confidence(&task, &space);
         assert!(matches!(outcome, Pass2Outcome::Attempts { .. }));
-        assert!((conf - 0.5).abs() < 1e-12, "massas iguais => 0,5, veio {conf}");
+        assert!(
+            (conf - 0.5).abs() < 1e-12,
+            "massas iguais => 0,5, veio {conf}"
+        );
     }
 
     #[test]
@@ -1388,7 +1386,10 @@ mod tests {
         );
         assert_eq!(rep.answered + rep.abstained, rep.tasks);
         assert!(rep.correct <= rep.answered);
-        assert_eq!(p2.pass1, rep.correct, "os dois caminhos contam o mesmo acerto");
+        assert_eq!(
+            p2.pass1, rep.correct,
+            "os dois caminhos contam o mesmo acerto"
+        );
         assert!(p2.pass2 >= p2.pass1, "pass@2 cobre o pass@1");
         assert!(
             rep.ece <= ECE_GATE,

@@ -331,10 +331,18 @@ mod tests {
     fn hierarquico_rejeita_entrada_invalida() {
         let w = world();
         let grid = [-1.0f32, 1.0];
-        assert!(w.plan_hierarchical(&[0.0, 0.0], &[0.1, 0.1], 6, 0, &grid, 0.0).is_none());
-        assert!(w.plan_hierarchical(&[0.0, 0.0], &[0.1, 0.1], 6, 7, &grid, 0.0).is_none());
-        assert!(w.plan_hierarchical(&[0.0], &[0.1, 0.1], 6, 2, &grid, 0.0).is_none());
-        assert!(w.plan_hierarchical(&[0.0, 0.0], &[0.1, 0.1], 6, 2, &[], 0.0).is_none());
+        assert!(w
+            .plan_hierarchical(&[0.0, 0.0], &[0.1, 0.1], 6, 0, &grid, 0.0)
+            .is_none());
+        assert!(w
+            .plan_hierarchical(&[0.0, 0.0], &[0.1, 0.1], 6, 7, &grid, 0.0)
+            .is_none());
+        assert!(w
+            .plan_hierarchical(&[0.0], &[0.1, 0.1], 6, 2, &grid, 0.0)
+            .is_none());
+        assert!(w
+            .plan_hierarchical(&[0.0, 0.0], &[0.1, 0.1], 6, 2, &[], 0.0)
+            .is_none());
     }
 
     #[test]

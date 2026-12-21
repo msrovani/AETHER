@@ -454,15 +454,8 @@ mod tests {
                 s.observe(f, &incoherent(RG_MICRO));
             }
             (
-                s.last().map(|o| {
-                    (
-                        o.frame,
-                        o.macro_order,
-                        o.signature,
-                        o.decision,
-                        o.authority,
-                    )
-                }),
+                s.last()
+                    .map(|o| (o.frame, o.macro_order, o.signature, o.decision, o.authority)),
                 s.runs(),
                 s.flips,
             )

@@ -84,7 +84,12 @@ fn main() {
             };
             let (Some(ps), Some(pr), Some(po)) = (
                 phase_of(s, semantic),
-                codebook.verbs.iter().find(|(l, _)| l == r).map(|(_, p)| *p).or(Some(fallback(0))),
+                codebook
+                    .verbs
+                    .iter()
+                    .find(|(l, _)| l == r)
+                    .map(|(_, p)| *p)
+                    .or(Some(fallback(0))),
                 phase_of(o, semantic),
             ) else {
                 continue;
@@ -104,12 +109,18 @@ fn main() {
             .filter_map(|(id, label)| phase_of(label, semantic).map(|p| (id, p)))
             .collect();
 
-        let (mut ok_phase, mut ok_mag, mut margin_phase, mut margin_mag) = (0usize, 0usize, 0.0f64, 0.0f64);
+        let (mut ok_phase, mut ok_mag, mut margin_phase, mut margin_mag) =
+            (0usize, 0usize, 0.0f64, 0.0f64);
         let (mut only_p, mut only_m) = (0usize, 0usize);
         for &(shard, si, vi, oi) in &kept {
             let (ps, pr) = (
                 phase_of(&rev_e[si], semantic).unwrap(),
-                codebook.verbs.iter().find(|(l, _)| l == &rev_v[vi]).map(|(_, p)| *p).unwrap_or(fallback(0)),
+                codebook
+                    .verbs
+                    .iter()
+                    .find(|(l, _)| l == &rev_v[vi])
+                    .map(|(_, p)| *p)
+                    .unwrap_or(fallback(0)),
             );
             let q: [(f32, f32); D] = std::array::from_fn(|j| {
                 let th = ps[j] + pr[j];

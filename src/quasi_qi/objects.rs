@@ -124,11 +124,7 @@ pub fn extract_objects(mask: &[bool], w: usize, h: usize) -> Vec<Vec<usize>> {
 }
 
 /// Adjacência entre objetos por 8-vizinhança.
-pub fn object_adjacency(
-    objects: &[Vec<usize>],
-    w: usize,
-    h: usize,
-) -> Vec<(usize, usize)> {
+pub fn object_adjacency(objects: &[Vec<usize>], w: usize, h: usize) -> Vec<(usize, usize)> {
     let n = w * h;
     let mut owner = vec![usize::MAX; n];
     for (o, cells) in objects.iter().enumerate() {
@@ -171,12 +167,7 @@ pub fn object_adjacency(
 ///
 /// Auxiliares ficam em `next..`; devolve o novo topo. Cláusulas têm até 3
 /// literais, então cabem no [`Clause3`].
-fn at_most_k(
-    lits: &[(usize, i8)],
-    k: usize,
-    next: &mut usize,
-    q: &mut Vec<Clause3>,
-) {
+fn at_most_k(lits: &[(usize, i8)], k: usize, next: &mut usize, q: &mut Vec<Clause3>) {
     let m = lits.len();
     if k >= m {
         return;
@@ -271,7 +262,12 @@ pub fn solve_task(task: &ObjectTask, node_cap: usize) -> ObjectOutcome {
         let (r2, _, used) = Dpll::new(&probe, total_vars, node_cap).solve();
         nodes += used;
         match r2 {
-            Search::Sat => return ObjectOutcome::Ambiguous { solutions: 2, nodes },
+            Search::Sat => {
+                return ObjectOutcome::Ambiguous {
+                    solutions: 2,
+                    nodes,
+                }
+            }
             Search::Unknown => return ObjectOutcome::Unknown { nodes },
             Search::Unsat => {}
         }
@@ -436,7 +432,13 @@ pub fn generate_task(
 mod tests {
     use super::*;
 
-    fn task_with(objects: Vec<Vec<usize>>, adjacency: Vec<(usize, usize)>, pre: Vec<(usize, u8)>, val: Vec<(usize, u8)>, truth: Vec<u8>) -> ObjectTask {
+    fn task_with(
+        objects: Vec<Vec<usize>>,
+        adjacency: Vec<(usize, usize)>,
+        pre: Vec<(usize, u8)>,
+        val: Vec<(usize, u8)>,
+        truth: Vec<u8>,
+    ) -> ObjectTask {
         ObjectTask {
             w: 4,
             h: 4,

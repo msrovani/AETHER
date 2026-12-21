@@ -386,7 +386,13 @@ fn onda1_host_origin_content_type_e_cap_remember() {
     assert!(payload.contains("forbidden_host"), "{payload}");
 
     // 2) Origin não-local → 403
-    let (st, payload) = request_h(addr, "GET", "/health", "", &[("origin", "https://evil.example")]);
+    let (st, payload) = request_h(
+        addr,
+        "GET",
+        "/health",
+        "",
+        &[("origin", "https://evil.example")],
+    );
     assert_eq!(st, 403, "{payload}");
     assert!(payload.contains("forbidden_origin"), "{payload}");
 

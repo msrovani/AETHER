@@ -52,14 +52,19 @@ fn gate_p1_adaptacao_test_time_reduz_candidatos() {
     // OOD: token nunca corrigido continua sem candidato (abstem).
     let mut ood = ParserPort::new();
     ood.feedback("zork", "capital");
-    assert!(ood.relation_candidates_for("qual blip do brasil").is_empty());
+    assert!(ood
+        .relation_candidates_for("qual blip do brasil")
+        .is_empty());
 
     // Determinismo: mesma sequência de correções => mesmo ranking.
     let mut other = ParserPort::new();
     for _ in 0..5 {
         other.feedback("zork", "capital");
     }
-    assert_eq!(other.relation_candidates_for(TEXT), port.relation_candidates_for(TEXT));
+    assert_eq!(
+        other.relation_candidates_for(TEXT),
+        port.relation_candidates_for(TEXT)
+    );
 
     // Cap: a memória não cresce sem limite.
     let mut capped = ParserPort::new();
@@ -77,5 +82,8 @@ fn gate_p1_adaptacao_test_time_reduz_candidatos() {
         b.feedback(&tok, "capital");
     }
     assert_eq!(a.memory().len(), b.memory().len());
-    assert_eq!(a.memory().count("tok0", "capital"), b.memory().count("tok0", "capital"));
+    assert_eq!(
+        a.memory().count("tok0", "capital"),
+        b.memory().count("tok0", "capital")
+    );
 }

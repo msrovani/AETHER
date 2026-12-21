@@ -3,8 +3,8 @@
 
 #![deny(unsafe_code)]
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
 use aether_engine::core::gpu::{self, hv_scan::HvScan};
+use criterion::{black_box, criterion_group, criterion_main, Criterion};
 
 const WORDS: usize = 32;
 const BLOCK_ATOMS: usize = 4_096;
@@ -47,14 +47,17 @@ fn bench_hybrid_hv_scan(c: &mut Criterion) {
         let mut out = vec![0u32; Q_BATCH * BLOCK_ATOMS];
         g.bench_function("gpu_hit_resident_scan_1block_q8", |b| {
             b.iter(|| {
-                scan.scan_into(black_box(&queries), Q_BATCH, &mut out).unwrap();
+                scan.scan_into(black_box(&queries), Q_BATCH, &mut out)
+                    .unwrap();
                 black_box(out[0])
             })
         });
         g.bench_function("gpu_miss_upload_and_scan_1block_q8", |b| {
             b.iter(|| {
-                scan.upload_bank(black_box(&block), BLOCK_ATOMS, WORDS).unwrap();
-                scan.scan_into(black_box(&queries), Q_BATCH, &mut out).unwrap();
+                scan.upload_bank(black_box(&block), BLOCK_ATOMS, WORDS)
+                    .unwrap();
+                scan.scan_into(black_box(&queries), Q_BATCH, &mut out)
+                    .unwrap();
                 black_box(out[0])
             })
         });

@@ -168,7 +168,9 @@ pub fn cpu_reference(cfg: &BlockGibbsConfig<'_>, particle: u32) -> Vec<i8> {
     let k = cfg.block_k().unwrap_or(0);
     let mut state = vec![0i8; cfg.n];
     for (i, s) in state.iter_mut().enumerate() {
-        let h = hash32(cfg.seed ^ particle.wrapping_mul(0x9E37_79B9) ^ (i as u32).wrapping_mul(0x85EB_CA6B));
+        let h = hash32(
+            cfg.seed ^ particle.wrapping_mul(0x9E37_79B9) ^ (i as u32).wrapping_mul(0x85EB_CA6B),
+        );
         *s = if h & 1 == 1 { 1 } else { -1 };
     }
     let t = cfg.temp.max(1e-6);
@@ -202,7 +204,12 @@ pub fn cpu_reference(cfg: &BlockGibbsConfig<'_>, particle: u32) -> Vec<i8> {
             for mask in 0..nm {
                 total += (-(energy(&state, block, mask) - emin) / t).exp();
             }
-            let mut draw = uniform(cfg.seed, particle, sweep * cfg.blocks.len() as u32 + b as u32, 0) * total;
+            let mut draw = uniform(
+                cfg.seed,
+                particle,
+                sweep * cfg.blocks.len() as u32 + b as u32,
+                0,
+            ) * total;
             let mut chosen = nm - 1;
             for mask in 0..nm {
                 let w = (-(energy(&state, block, mask) - emin) / t).exp();
@@ -285,15 +292,30 @@ impl BlockGibbsGpu {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let out = storage(&device, "block-gibbs-out", (MAX_PARTICLES * MAX_N * 4) as u64, true);
-        let blocks = storage(&device, "block-gibbs-blocks", (MAX_BLOCKS * MAX_K * 4) as u64, false);
+        let out = storage(
+            &device,
+            "block-gibbs-out",
+            (MAX_PARTICLES * MAX_N * 4) as u64,
+            true,
+        );
+        let blocks = storage(
+            &device,
+            "block-gibbs-blocks",
+            (MAX_BLOCKS * MAX_K * 4) as u64,
+            false,
+        );
         let factor_vars = storage(
             &device,
             "block-gibbs-fvars",
             (MAX_FACTORS * MAX_SCOPE * 4) as u64,
             false,
         );
-        let factor_meta = storage(&device, "block-gibbs-fmeta", (MAX_FACTORS * 8) as u64, false);
+        let factor_meta = storage(
+            &device,
+            "block-gibbs-fmeta",
+            (MAX_FACTORS * 8) as u64,
+            false,
+        );
         let tables = storage(&device, "block-gibbs-tables", (MAX_TABLE * 4) as u64, false);
         let stage = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("block-gibbs-stage"),
@@ -437,7 +459,8 @@ impl BlockGibbsGpu {
             let vals: &[i32] = bytemuck::cast_slice(&view);
             for (dst, &v) in out[..cfg.particles * cfg.n].iter_mut().zip(vals) {
                 *dst = v as i8;
-            }        }
+            }
+        }
         self.stage.unmap();
         Ok(())
     }
@@ -566,7 +589,10 @@ mod tests {
         // saída pequena
         let cfg = config(&f, &b);
         let mut small = vec![0i8; 3];
-        assert_eq!(gpu.run(&cfg, &mut small), Err(BlockGibbsError::InvalidShape));
+        assert_eq!(
+            gpu.run(&cfg, &mut small),
+            Err(BlockGibbsError::InvalidShape)
+        );
     }
 
     #[test]
@@ -601,6 +627,10 @@ mod tests {
             "Block-Gibbs {} partículas × {} varreduras × n={}: GPU {:.3} ms · CPU {:.3} ms · speedup {:.1}× (adapter {})",
             cfg.particles, cfg.sweeps, n, gpu_ms, cpu_ms, cpu_ms / gpu_ms.max(1e-9), gpu.adapter()
         );
-        assert!(cpu_ms / gpu_ms >= 2.0, "speedup abaixo de 2×: {:.2}", cpu_ms / gpu_ms);
+        assert!(
+            cpu_ms / gpu_ms >= 2.0,
+            "speedup abaixo de 2×: {:.2}",
+            cpu_ms / gpu_ms
+        );
     }
 }

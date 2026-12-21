@@ -342,7 +342,10 @@ mod tests {
         ] {
             let r = parse_q3_report(&bad, PathBuf::from(Q3_REPORT_REL_PATH))
                 .expect("json sintaticamente valido");
-            assert!(!r.verdict_pass(), "veredito deve falhar quando piso/invariante viola");
+            assert!(
+                !r.verdict_pass(),
+                "veredito deve falhar quando piso/invariante viola"
+            );
         }
     }
 

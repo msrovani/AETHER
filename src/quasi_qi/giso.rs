@@ -202,8 +202,7 @@ pub fn decide_episode(
             .collect(),
         rhs: ep.rhs,
     };
-    if !crate::agent::law_pruning::invariant_verified_on(&inv, &ep.target_clauses, ep.n, node_cap)
-    {
+    if !crate::agent::law_pruning::invariant_verified_on(&inv, &ep.target_clauses, ep.n, node_cap) {
         return GisoDecision::Abstain {
             reason: GisoAbstain::InstanceVerification,
             distance,
@@ -315,12 +314,7 @@ mod tests {
     }
 
     fn witness(root: u64) -> Witness {
-        Witness::inference(
-            crate::agent::ExpertId::Logic,
-            root,
-            "aether",
-            "macro",
-        )
+        Witness::inference(crate::agent::ExpertId::Logic, root, "aether", "macro")
     }
 
     #[test]
@@ -428,7 +422,16 @@ mod tests {
     #[test]
     fn deterministico() {
         let (a, b) = near();
-        let run = || decide_with(&a, &b, &law(), &[(0, 1.0), (1, -0.25)], &[witness(9)], |_| true);
+        let run = || {
+            decide_with(
+                &a,
+                &b,
+                &law(),
+                &[(0, 1.0), (1, -0.25)],
+                &[witness(9)],
+                |_| true,
+            )
+        };
         assert_eq!(run(), run());
     }
 

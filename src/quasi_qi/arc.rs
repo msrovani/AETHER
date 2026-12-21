@@ -704,10 +704,7 @@ mod tests {
 
     #[test]
     fn pistas_contraditorias_nao_tem_candidato() {
-        let clues = BinaryGrid::from_rows(&[
-            &[Some(true), None],
-            &[None, None],
-        ]);
+        let clues = BinaryGrid::from_rows(&[&[Some(true), None], &[None, None]]);
         let task = ArcTask {
             w: 2,
             h: 2,
@@ -922,7 +919,10 @@ mod tests {
         let mut grid = full_truth(&t);
         assert!(verify_binary(&t, &grid));
         grid.cells[0] = grid.cells[0].map(|v| !v);
-        assert!(!verify_binary(&t, &grid), "quebrar a simetria tem de falhar");
+        assert!(
+            !verify_binary(&t, &grid),
+            "quebrar a simetria tem de falhar"
+        );
     }
 
     #[test]

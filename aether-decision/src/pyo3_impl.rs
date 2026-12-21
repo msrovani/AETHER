@@ -361,7 +361,9 @@ fn install_feature_cache(
 ) -> PyResult<()> {
     match tools_dir {
         Some(t) if t.join("vega_disk_cache.py").exists() => {
-            eprintln!("[aether-decision] G1: instalando cache de features tag={tag} fp={fp} tools={t:?}");
+            eprintln!(
+                "[aether-decision] G1: instalando cache de features tag={tag} fp={fp} tools={t:?}"
+            );
         }
         Some(t) => {
             eprintln!("[aether-decision] G1: modulo vega_disk_cache ausente em {t:?} — sem cache");

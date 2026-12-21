@@ -70,7 +70,14 @@ impl Witness {
         relation: &str,
     ) -> Self {
         Self {
-            chain: chain_digest(scope, provenance.code(), source.code(), root, subject, relation),
+            chain: chain_digest(
+                scope,
+                provenance.code(),
+                source.code(),
+                root,
+                subject,
+                relation,
+            ),
             authority: 0,
         }
     }

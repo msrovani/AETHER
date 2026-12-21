@@ -3,9 +3,9 @@
 
 #![deny(unsafe_code)]
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
 use aether_engine::core::logic_pipeline::Clause3;
 use aether_engine::quasi_qi::two_sat;
+use criterion::{black_box, criterion_group, criterion_main, Criterion};
 
 #[derive(Clone, Copy)]
 struct Edge {
@@ -14,7 +14,14 @@ struct Edge {
     sign: f32,
 }
 
-fn sentinel_dense_eval(n: usize, edges: &[Edge], state: &mut [f32], next: &mut [f32], reach: &mut [f32], next_r: &mut [f32]) -> f32 {
+fn sentinel_dense_eval(
+    n: usize,
+    edges: &[Edge],
+    state: &mut [f32],
+    next: &mut [f32],
+    reach: &mut [f32],
+    next_r: &mut [f32],
+) -> f32 {
     for i in 0..n {
         state[i] = 0.0;
         reach[i] = 0.0;
@@ -51,20 +58,77 @@ fn bench_crucible_vs_twosat(c: &mut Criterion) {
     let mut g = c.benchmark_group("tema2_crucible_vs_twosat");
     let n = 16usize;
     let mut edges = Vec::new();
-    let mut clauses = vec![Clause3 { i: 0, si: 1, j: 0, sj: 1, k: usize::MAX, sk: 0 }];
+    let mut clauses = vec![Clause3 {
+        i: 0,
+        si: 1,
+        j: 0,
+        sj: 1,
+        k: usize::MAX,
+        sk: 0,
+    }];
     for u in 0..n - 1 {
-        edges.push(Edge { from: u, to: u + 1, sign: 1.0 });
-        clauses.push(Clause3 { i: u, si: -1, j: u + 1, sj: 1, k: usize::MAX, sk: 0 });
-        clauses.push(Clause3 { i: u, si: 1, j: u + 1, sj: -1, k: usize::MAX, sk: 0 });
+        edges.push(Edge {
+            from: u,
+            to: u + 1,
+            sign: 1.0,
+        });
+        clauses.push(Clause3 {
+            i: u,
+            si: -1,
+            j: u + 1,
+            sj: 1,
+            k: usize::MAX,
+            sk: 0,
+        });
+        clauses.push(Clause3 {
+            i: u,
+            si: 1,
+            j: u + 1,
+            sj: -1,
+            k: usize::MAX,
+            sk: 0,
+        });
     }
     // Fork contraditório
-    edges.push(Edge { from: 0, to: n - 1, sign: -1.0 });
-    clauses.push(Clause3 { i: 0, si: -1, j: n - 1, sj: -1, k: usize::MAX, sk: 0 });
-    clauses.push(Clause3 { i: 0, si: 1, j: n - 1, sj: 1, k: usize::MAX, sk: 0 });
+    edges.push(Edge {
+        from: 0,
+        to: n - 1,
+        sign: -1.0,
+    });
+    clauses.push(Clause3 {
+        i: 0,
+        si: -1,
+        j: n - 1,
+        sj: -1,
+        k: usize::MAX,
+        sk: 0,
+    });
+    clauses.push(Clause3 {
+        i: 0,
+        si: 1,
+        j: n - 1,
+        sj: 1,
+        k: usize::MAX,
+        sk: 0,
+    });
 
-    let (mut st, mut nx, mut r, mut nr) = (vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n], vec![0.0f32; n]);
+    let (mut st, mut nx, mut r, mut nr) = (
+        vec![0.0f32; n],
+        vec![0.0f32; n],
+        vec![0.0f32; n],
+        vec![0.0f32; n],
+    );
     g.bench_function("sentinel_n16_zero_alloc", |b| {
-        b.iter(|| black_box(sentinel_dense_eval(n, black_box(&edges), &mut st, &mut nx, &mut r, &mut nr)))
+        b.iter(|| {
+            black_box(sentinel_dense_eval(
+                n,
+                black_box(&edges),
+                &mut st,
+                &mut nx,
+                &mut r,
+                &mut nr,
+            ))
+        })
     });
     g.bench_function("two_sat_n16_cfc", |b| {
         b.iter(|| black_box(two_sat::solve(black_box(&clauses), n).status))

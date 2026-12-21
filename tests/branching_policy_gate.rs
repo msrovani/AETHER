@@ -51,7 +51,11 @@ fn gate_p4_politica_aprendida_e_ferramenta() {
 
     assert_eq!(rep.unsound, 0, "testemunho inválido");
     assert!(rep.all_agree, "vereditos divergiram");
-    assert_eq!(rep, evaluate(sel.chosen, held, NODE_CAP), "não determinístico");
+    assert_eq!(
+        rep,
+        evaluate(sel.chosen, held, NODE_CAP),
+        "não determinístico"
+    );
 
     let verdict = if reduction >= 0.20 { "GO" } else { "NO-GO" };
     let totals: Vec<String> = sel
@@ -94,7 +98,10 @@ fn sonda_p4_corpus_ampliado() {
         .collect();
     files.sort();
     if files.len() < 100 {
-        println!("sonda P4: corpus ampliado ausente ({} arquivos)", files.len());
+        println!(
+            "sonda P4: corpus ampliado ausente ({} arquivos)",
+            files.len()
+        );
         return;
     }
     let mut hasher = CanonicalHasher::new();
@@ -109,11 +116,7 @@ fn sonda_p4_corpus_ampliado() {
         let inst = dimacs::parse_file(path).expect("dimacs");
         corpus.push((inst.clauses, inst.n));
     }
-    let manifest: String = hasher
-        .finish()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let manifest: String = hasher.finish().iter().map(|b| format!("{b:02x}")).collect();
     // Treino fixo em 200; o resto é held-out.
     let train_n = 200.min(corpus.len() / 2);
     let (train, held) = corpus.split_at(train_n);

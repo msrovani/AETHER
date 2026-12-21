@@ -14,10 +14,10 @@
 
 pub mod arc;
 pub mod arena;
-pub mod dimacs;
-pub mod egraph;
 pub mod batch;
 pub mod branching_policy;
+pub mod dimacs;
+pub mod egraph;
 pub mod gibbs;
 pub mod giso;
 pub mod instrument;

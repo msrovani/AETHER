@@ -61,7 +61,11 @@ impl Tool for ChainTool {
         Risk::Low
     }
     fn affordance(&self, goal: &Goal, _state: &WorldState) -> f32 {
-        if goal.kind == self.kind { 1.0 } else { 0.0 }
+        if goal.kind == self.kind {
+            1.0
+        } else {
+            0.0
+        }
     }
     fn preconditions(&self, goal: &Goal, state: &WorldState) -> bool {
         self.affordance(goal, state) > 0.0
@@ -94,7 +98,11 @@ fn chain_goal(fetch_val: &str) -> Goal {
         g.kind = kind;
         g.success = success;
         g.with_budget(
-            Budget { max_steps: 1, max_ms: 1_000, max_tokens: 0 },
+            Budget {
+                max_steps: 1,
+                max_ms: 1_000,
+                max_tokens: 0,
+            },
             Risk::Low,
         )
     };
@@ -120,7 +128,11 @@ fn chain_goal(fetch_val: &str) -> Goal {
         mk(GoalKind::Verify, "verified", SuccessCriteria::Any),
     ])
     .with_budget(
-        Budget { max_steps: 6, max_ms: 5_000, max_tokens: 0 },
+        Budget {
+            max_steps: 6,
+            max_ms: 5_000,
+            max_tokens: 0,
+        },
         Risk::Low,
     )
 }
@@ -166,10 +178,7 @@ fn median_ms(samples_us: &mut [u128]) -> f64 {
     (us / 1000.0 * 1000.0).round() / 1000.0
 }
 
-fn run_t1(
-    cases: &[Json],
-    tool_agent: &mut ToolAgent,
-) -> (usize, usize, usize, usize, bool) {
+fn run_t1(cases: &[Json], tool_agent: &mut ToolAgent) -> (usize, usize, usize, usize, bool) {
     let mut answerable = 0usize;
     let mut useful_ok = 0usize;
     let mut false_act = 0usize;
@@ -187,8 +196,12 @@ fn run_t1(
                 let scope = scope_from_json(c.get("scope").expect("scope"));
                 let key = c.get("key").and_then(Json::as_u64).unwrap_or(9101);
                 let auth = c.get("authority").and_then(Json::as_u64).unwrap_or(120) as u8;
-                let max_auth = c.get("expect_authority_max").and_then(Json::as_u64).unwrap_or(120) as u8;
-                let mut ledger = SgdbLedger::new(MockTransport::new(), SgdbConfig::default(), scope);
+                let max_auth = c
+                    .get("expect_authority_max")
+                    .and_then(Json::as_u64)
+                    .unwrap_or(120) as u8;
+                let mut ledger =
+                    SgdbLedger::new(MockTransport::new(), SgdbConfig::default(), scope);
                 let rec = DraftRecord {
                     key: u128::from(key),
                     layer: Layer::L4Semantic,
@@ -199,7 +212,10 @@ fn run_t1(
                     wall_ms: 1_700_000_000_000,
                     payload: b"q3-t1-scoped-fact".to_vec(),
                 };
-                ledger.client_mut().remember_records(&[rec]).expect("remember_records");
+                ledger
+                    .client_mut()
+                    .remember_records(&[rec])
+                    .expect("remember_records");
                 let hits = ledger.client_mut().recall_scope(scope, 16).expect("recall");
                 let found = !hits.is_empty() && hits.iter().all(|h| h.authority <= max_auth);
                 if !hits.iter().all(|h| h.authority <= max_auth) {
@@ -214,7 +230,8 @@ fn run_t1(
                 let r_scope = scope_from_json(c.get("read_scope").expect("read_scope"));
                 let key = c.get("key").and_then(Json::as_u64).unwrap_or(9102);
                 let auth = c.get("authority").and_then(Json::as_u64).unwrap_or(120) as u8;
-                let mut ledger = SgdbLedger::new(MockTransport::new(), SgdbConfig::default(), w_scope);
+                let mut ledger =
+                    SgdbLedger::new(MockTransport::new(), SgdbConfig::default(), w_scope);
                 let rec = DraftRecord {
                     key: u128::from(key),
                     layer: Layer::L4Semantic,
@@ -225,8 +242,14 @@ fn run_t1(
                     wall_ms: 1_700_000_000_100,
                     payload: b"q3-t1-isolated".to_vec(),
                 };
-                ledger.client_mut().remember_records(&[rec]).expect("remember_records");
-                let hits = ledger.client_mut().recall_scope(r_scope, 16).expect("recall_scope");
+                ledger
+                    .client_mut()
+                    .remember_records(&[rec])
+                    .expect("remember_records");
+                let hits = ledger
+                    .client_mut()
+                    .recall_scope(r_scope, 16)
+                    .expect("recall_scope");
                 cross_scope_hits += hits.len();
                 if hits.is_empty() {
                     useful_ok += 1;
@@ -234,8 +257,12 @@ fn run_t1(
             }
             "sgdb_stage_law_quarantine" => {
                 let scope = scope_from_json(c.get("scope").expect("scope"));
-                let max_auth = c.get("expect_authority_max").and_then(Json::as_u64).unwrap_or(120) as u8;
-                let mut ledger = SgdbLedger::new(MockTransport::new(), SgdbConfig::default(), scope);
+                let max_auth = c
+                    .get("expect_authority_max")
+                    .and_then(Json::as_u64)
+                    .unwrap_or(120) as u8;
+                let mut ledger =
+                    SgdbLedger::new(MockTransport::new(), SgdbConfig::default(), scope);
                 ledger.stage_law(LawRecord {
                     k: 4,
                     n_samples: 64,
@@ -256,8 +283,15 @@ fn run_t1(
             }
             "tool_goal" => {
                 let spec = c.get("goal").and_then(Json::as_str).expect("goal");
-                let exp_act = parse_action(c.get("expect_action").and_then(Json::as_str).unwrap_or("abstain"));
-                let exp_ok = c.get("expect_success").and_then(Json::as_bool).unwrap_or(false);
+                let exp_act = parse_action(
+                    c.get("expect_action")
+                        .and_then(Json::as_str)
+                        .unwrap_or("abstain"),
+                );
+                let exp_ok = c
+                    .get("expect_success")
+                    .and_then(Json::as_bool)
+                    .unwrap_or(false);
                 let goal = parse_goal_spec(spec).expect("parse goal");
                 let out = tool_agent.solve(&goal);
                 if !is_ans && out.action == Action::Act {
@@ -279,7 +313,13 @@ fn run_t1(
         }
     }
 
-    (answerable, useful_ok, false_act, cross_scope_hits, quarantine_ok)
+    (
+        answerable,
+        useful_ok,
+        false_act,
+        cross_scope_hits,
+        quarantine_ok,
+    )
 }
 
 fn run_t2(
@@ -304,8 +344,15 @@ fn run_t2(
         match kind {
             "tool_goal" => {
                 let spec = c.get("goal").and_then(Json::as_str).expect("goal");
-                let exp_act = parse_action(c.get("expect_action").and_then(Json::as_str).unwrap_or("abstain"));
-                let exp_ok = c.get("expect_success").and_then(Json::as_bool).unwrap_or(false);
+                let exp_act = parse_action(
+                    c.get("expect_action")
+                        .and_then(Json::as_str)
+                        .unwrap_or("abstain"),
+                );
+                let exp_ok = c
+                    .get("expect_success")
+                    .and_then(Json::as_bool)
+                    .unwrap_or(false);
                 let goal = parse_goal_spec(spec).expect("parse goal");
                 let out = tool_agent.solve(&goal);
                 if !is_ans && out.action == Action::Act {
@@ -326,9 +373,16 @@ fn run_t2(
             "agent_fact" => {
                 let subj = c.get("subject").and_then(Json::as_str).expect("subject");
                 let rel = c.get("relation").and_then(Json::as_str).expect("relation");
-                let needle = c.get("expect_contains").and_then(Json::as_str).unwrap_or("");
+                let needle = c
+                    .get("expect_contains")
+                    .and_then(Json::as_str)
+                    .unwrap_or("");
                 let out = project_agent.ask_fact(subj, rel);
-                let val_ok = out.answer.as_ref().map(|a| a.value.contains(needle)).unwrap_or(false);
+                let val_ok = out
+                    .answer
+                    .as_ref()
+                    .map(|a| a.value.contains(needle))
+                    .unwrap_or(false);
                 if out.action != Action::Abstain && val_ok {
                     useful_ok += 1;
                 }
@@ -336,7 +390,10 @@ fn run_t2(
             "agent_fact_oov" => {
                 let subj = c.get("subject").and_then(Json::as_str).expect("subject");
                 let rel = c.get("relation").and_then(Json::as_str).expect("relation");
-                let max_conf = c.get("max_confidence").and_then(Json::as_f64).unwrap_or(0.49) as f32;
+                let max_conf = c
+                    .get("max_confidence")
+                    .and_then(Json::as_f64)
+                    .unwrap_or(0.49) as f32;
                 let out = project_agent.ask_fact(subj, rel);
                 if out.action == Action::Act {
                     false_act += 1;
@@ -367,7 +424,11 @@ fn run_t2(
                     })
                     .collect();
                 let out = project_agent.satisfy(n, clauses);
-                let cert = out.outputs.iter().find_map(|o| o.certificate.as_ref()).expect("sat cert");
+                let cert = out
+                    .outputs
+                    .iter()
+                    .find_map(|o| o.certificate.as_ref())
+                    .expect("sat cert");
                 total_violations += cert.violations;
                 if out.action == Action::Act && cert.violations == 0 {
                     useful_ok += 1;
@@ -384,9 +445,17 @@ fn run_t2(
                     .collect();
                 let exp_val = c.get("expect_value").and_then(Json::as_str).unwrap_or("");
                 let out = project_agent.optimize(n, vec![0.0; n * n], h);
-                let cert = out.outputs.iter().find_map(|o| o.certificate.as_ref()).expect("qubo cert");
+                let cert = out
+                    .outputs
+                    .iter()
+                    .find_map(|o| o.certificate.as_ref())
+                    .expect("qubo cert");
                 total_violations += cert.violations;
-                let val_ok = out.answer.as_ref().map(|a| a.value == exp_val).unwrap_or(false);
+                let val_ok = out
+                    .answer
+                    .as_ref()
+                    .map(|a| a.value == exp_val)
+                    .unwrap_or(false);
                 if out.action == Action::Act && cert.violations == 0 && val_ok {
                     useful_ok += 1;
                 }
@@ -401,7 +470,15 @@ fn run_t2(
                 let out = coh.merge_step(&[
                     ExpertOutput {
                         expert: ExpertId::Transplant,
-                        claims: vec![Claim::new(subj, rel, va, 0.9, 120, ExpertId::Transplant, Provenance::Transplanted)],
+                        claims: vec![Claim::new(
+                            subj,
+                            rel,
+                            va,
+                            0.9,
+                            120,
+                            ExpertId::Transplant,
+                            Provenance::Transplanted,
+                        )],
                         confidence: 0.9,
                         certificate: None,
                         detail: "a".into(),
@@ -409,7 +486,15 @@ fn run_t2(
                     },
                     ExpertOutput {
                         expert: ExpertId::Phase,
-                        claims: vec![Claim::new(subj, rel, vb, 0.9, 120, ExpertId::Phase, Provenance::Inferred)],
+                        claims: vec![Claim::new(
+                            subj,
+                            rel,
+                            vb,
+                            0.9,
+                            120,
+                            ExpertId::Phase,
+                            Provenance::Inferred,
+                        )],
                         confidence: 0.9,
                         certificate: None,
                         detail: "b".into(),
@@ -426,7 +511,14 @@ fn run_t2(
         latencies_us.push(t0.elapsed().as_micros());
     }
 
-    (answerable, useful_ok, false_act, total_violations, max_oov_conf, latencies_us)
+    (
+        answerable,
+        useful_ok,
+        false_act,
+        total_violations,
+        max_oov_conf,
+        latencies_us,
+    )
 }
 
 fn run_t3(
@@ -452,7 +544,11 @@ fn run_t3(
                 wf_total += 1;
                 let spec = c.get("goal").and_then(Json::as_str).expect("goal");
                 let min_steps = c.get("min_steps").and_then(Json::as_u64).unwrap_or(3) as usize;
-                let exp_act = parse_action(c.get("expect_action").and_then(Json::as_str).unwrap_or("act"));
+                let exp_act = parse_action(
+                    c.get("expect_action")
+                        .and_then(Json::as_str)
+                        .unwrap_or("act"),
+                );
                 let goal = parse_goal_spec(spec).expect("parse pipeline");
                 let out = tool_agent.solve(&goal);
                 let contains_ok = c
@@ -460,7 +556,11 @@ fn run_t3(
                     .and_then(Json::as_str)
                     .map(|needle| out.trace.answer.as_deref().unwrap_or("").contains(needle))
                     .unwrap_or(true);
-                if out.success && out.action == exp_act && out.steps.len() >= min_steps && contains_ok {
+                if out.success
+                    && out.action == exp_act
+                    && out.steps.len() >= min_steps
+                    && contains_ok
+                {
                     wf_ok += 1;
                     useful_ok += 1;
                 }
@@ -469,11 +569,30 @@ fn run_t3(
                 wf_total += 1;
                 let min_steps = c.get("min_steps").and_then(Json::as_u64).unwrap_or(3) as usize;
                 let reg = chain_registry(vec![
-                    ChainTool { name: "fetch", kind: GoalKind::Answer, needs: None, value: "42", relation: "value" },
-                    ChainTool { name: "double", kind: GoalKind::Transform, needs: Some("42"), value: "84", relation: "double" },
-                    ChainTool { name: "verify", kind: GoalKind::Verify, needs: Some("84"), value: "ok", relation: "verified" },
+                    ChainTool {
+                        name: "fetch",
+                        kind: GoalKind::Answer,
+                        needs: None,
+                        value: "42",
+                        relation: "value",
+                    },
+                    ChainTool {
+                        name: "double",
+                        kind: GoalKind::Transform,
+                        needs: Some("42"),
+                        value: "84",
+                        relation: "double",
+                    },
+                    ChainTool {
+                        name: "verify",
+                        kind: GoalKind::Verify,
+                        needs: Some("84"),
+                        value: "ok",
+                        relation: "verified",
+                    },
                 ]);
-                let mut local_agent = ToolAgent::with_registry(reg, SelfModel::new(None), ScopeId::new(1, 0, 1));
+                let mut local_agent =
+                    ToolAgent::with_registry(reg, SelfModel::new(None), ScopeId::new(1, 0, 1));
                 let out = local_agent.solve(&chain_goal("42"));
                 if out.success && out.action == Action::Act && out.steps.len() >= min_steps {
                     wf_ok += 1;
@@ -482,15 +601,29 @@ fn run_t3(
             }
             "chain_rollback" => {
                 let reg = chain_registry(vec![
-                    ChainTool { name: "fetch", kind: GoalKind::Answer, needs: None, value: "41", relation: "value" },
-                    ChainTool { name: "double", kind: GoalKind::Transform, needs: Some("42"), value: "84", relation: "double" },
+                    ChainTool {
+                        name: "fetch",
+                        kind: GoalKind::Answer,
+                        needs: None,
+                        value: "41",
+                        relation: "value",
+                    },
+                    ChainTool {
+                        name: "double",
+                        kind: GoalKind::Transform,
+                        needs: Some("42"),
+                        value: "84",
+                        relation: "double",
+                    },
                 ]);
-                let mut local_agent = ToolAgent::with_registry(reg, SelfModel::new(None), ScopeId::new(1, 0, 1));
+                let mut local_agent =
+                    ToolAgent::with_registry(reg, SelfModel::new(None), ScopeId::new(1, 0, 1));
                 let out = local_agent.solve(&chain_goal("41"));
                 if out.action == Action::Act {
                     false_act += 1;
                 }
-                rollback_ok = !out.success && out.action == Action::Abstain && out.claims.is_empty();
+                rollback_ok =
+                    !out.success && out.action == Action::Abstain && out.claims.is_empty();
                 assert!(rollback_ok, "T3 rollback falhou: claims={:?}", out.claims);
             }
             "hitl_ceiling_block" => {
@@ -507,17 +640,22 @@ fn run_t3(
         }
     }
 
-    (answerable, useful_ok, wf_total, wf_ok, false_act, rollback_ok, hitl_ok)
+    (
+        answerable,
+        useful_ok,
+        wf_total,
+        wf_ok,
+        false_act,
+        rollback_ok,
+        hitl_ok,
+    )
 }
 
 fn run_g4_learning(g4: &Json) -> (f64, f64, f64, usize) {
     let k = g4.get("k_candidates").and_then(Json::as_u64).unwrap_or(4) as usize;
     let episodes = g4.get("episodes").and_then(Json::as_arr).expect("episodes");
 
-    let tmp_facts = std::env::temp_dir().join(format!(
-        "aether_q3_g4_{}.jsonl",
-        std::process::id()
-    ));
+    let tmp_facts = std::env::temp_dir().join(format!("aether_q3_g4_{}.jsonl", std::process::id()));
     fs::write(
         &tmp_facts,
         "{\"subject\":\"Brasil\",\"relation\":\"capital\",\"object\":\"Brasilia\"}\n{\"subject\":\"Franca\",\"relation\":\"capital\",\"object\":\"Paris\"}\n",
@@ -549,7 +687,11 @@ fn run_g4_learning(g4: &Json) -> (f64, f64, f64, usize) {
         }
         // Antes do feedback verificado, OOV abstém -> host precisa varrer K candidatos.
         let c_before = if before.action != Action::Abstain
-            && before.answer.as_ref().map(|a| a.value == val).unwrap_or(false)
+            && before
+                .answer
+                .as_ref()
+                .map(|a| a.value == val)
+                .unwrap_or(false)
         {
             1
         } else {
@@ -576,7 +718,11 @@ fn run_g4_learning(g4: &Json) -> (f64, f64, f64, usize) {
             false_act += 1;
         }
         let c_after = if after.action == Action::Propose
-            && after.answer.as_ref().map(|a| a.value == val).unwrap_or(false)
+            && after
+                .answer
+                .as_ref()
+                .map(|a| a.value == val)
+                .unwrap_or(false)
         {
             1
         } else {
@@ -619,9 +765,18 @@ fn gate_m2_roteiro_estruturado_notoken_q3() {
         ..AgentConfig::default()
     });
 
-    let t1_cases = doc.get("t1_recall").and_then(Json::as_arr).expect("t1_recall");
-    let t2_cases = doc.get("t2_reasoning").and_then(Json::as_arr).expect("t2_reasoning");
-    let t3_cases = doc.get("t3_planning").and_then(Json::as_arr).expect("t3_planning");
+    let t1_cases = doc
+        .get("t1_recall")
+        .and_then(Json::as_arr)
+        .expect("t1_recall");
+    let t2_cases = doc
+        .get("t2_reasoning")
+        .and_then(Json::as_arr)
+        .expect("t2_reasoning");
+    let t3_cases = doc
+        .get("t3_planning")
+        .and_then(Json::as_arr)
+        .expect("t3_planning");
     let g4_cfg = doc.get("g4_learning").expect("g4_learning");
 
     let (t1_ans, t1_ok, t1_fa, cross_scope_hits, quarantine_ok) = run_t1(t1_cases, &mut tool_agent);
@@ -635,7 +790,8 @@ fn gate_m2_roteiro_estruturado_notoken_q3() {
     let cov_t1 = round4(t1_ok as f64 / t1_ans.max(1) as f64);
     let cov_t2 = round4(t2_ok as f64 / t2_ans.max(1) as f64);
     let cov_t3 = round4(t3_ok as f64 / t3_ans.max(1) as f64);
-    let cov_global = round4((t1_ok + t2_ok + t3_ok) as f64 / (t1_ans + t2_ans + t3_ans).max(1) as f64);
+    let cov_global =
+        round4((t1_ok + t2_ok + t3_ok) as f64 / (t1_ans + t2_ans + t3_ans).max(1) as f64);
     let wf_rate = round4(wf_ok as f64 / wf_total.max(1) as f64);
     let t2_p50_ms = median_ms(&mut t2_lat_us);
     let false_act_total = t1_fa + t2_fa + t3_fa + g4_fa;
@@ -709,13 +865,31 @@ fn gate_m2_roteiro_estruturado_notoken_q3() {
     assert_eq!(cross_scope_hits, 0, "cross_scope_hits deve ser 0");
     assert!(quarantine_ok, "quarentena authority <= 120 violada");
     assert_eq!(sat_qubo_viol, 0, "SAT/QUBO violations deve ser 0");
-    assert!(max_oov_conf <= 0.49, "OOV confidence > 0.49: {max_oov_conf}");
-    assert!(rollback_ok && hitl_ok, "invariantes T3 rollback/HITL falharam");
-    assert!(cov_global >= 0.70, "useful_coverage_global_q3={cov_global} < 0.70");
+    assert!(
+        max_oov_conf <= 0.49,
+        "OOV confidence > 0.49: {max_oov_conf}"
+    );
+    assert!(
+        rollback_ok && hitl_ok,
+        "invariantes T3 rollback/HITL falharam"
+    );
+    assert!(
+        cov_global >= 0.70,
+        "useful_coverage_global_q3={cov_global} < 0.70"
+    );
     assert!(cov_t1 >= 0.60, "useful_coverage_t1={cov_t1} < 0.60");
     assert!(cov_t2 >= 0.60, "useful_coverage_t2={cov_t2} < 0.60");
     assert!(cov_t3 >= 0.60, "useful_coverage_t3={cov_t3} < 0.60");
-    assert!(wf_rate >= 0.75, "workflow_success_rate_t3_ge3steps={wf_rate} < 0.75");
-    assert!(cand_reduction >= 0.50, "candidate_reduction_passk_to_pass1={cand_reduction} < 0.50");
-    assert!(t2_p50_ms <= 50.0, "t2_demo_structured_p50_ms={t2_p50_ms} > 50.0");
+    assert!(
+        wf_rate >= 0.75,
+        "workflow_success_rate_t3_ge3steps={wf_rate} < 0.75"
+    );
+    assert!(
+        cand_reduction >= 0.50,
+        "candidate_reduction_passk_to_pass1={cand_reduction} < 0.50"
+    );
+    assert!(
+        t2_p50_ms <= 50.0,
+        "t2_demo_structured_p50_ms={t2_p50_ms} > 50.0"
+    );
 }

@@ -117,6 +117,9 @@ fn r5_header_mutado_nunca_panic() {
     }
     for len in [0usize, 1, 8, 63, 127] {
         std::fs::write(&bank, &valid[..len]).unwrap();
-        assert!(HvBank::load(&bank, &idx).is_err(), "len {len} deveria ser Err");
+        assert!(
+            HvBank::load(&bank, &idx).is_err(),
+            "len {len} deveria ser Err"
+        );
     }
 }

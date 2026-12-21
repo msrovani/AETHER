@@ -211,7 +211,10 @@ impl EGraph {
             Op::Atom(_) => None,
             Op::Neg => {
                 let k = self.find(node.kids[0]);
-                let inner = self.nodes[k].iter().find(|e| e.op == Op::Neg).map(|e| e.kids[0])?;
+                let inner = self.nodes[k]
+                    .iter()
+                    .find(|e| e.op == Op::Neg)
+                    .map(|e| e.kids[0])?;
                 Some(inner)
             }
             Op::Add | Op::Mul => {
@@ -403,7 +406,11 @@ mod tests {
         let mut g = EGraph::new();
         let a = g.add_expr(&add(var(7), var(9)));
         let b = g.add_expr(&add(var(9), var(7)));
-        assert_ne!(g.find(a), g.find(b), "antes da saturação são classes distintas");
+        assert_ne!(
+            g.find(a),
+            g.find(b),
+            "antes da saturação são classes distintas"
+        );
         let steps = g.saturate(100);
         assert!(steps >= 1);
         assert_eq!(g.find(a), g.find(b), "comutatividade uniu as classes");

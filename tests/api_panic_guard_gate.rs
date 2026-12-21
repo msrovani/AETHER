@@ -54,8 +54,9 @@ fn request_malformado_nao_derruba_a_borda() {
     // 3) corpo menor que o content-length declarado → read_exact curto → Err.
     let mut s3 = TcpStream::connect(addr).expect("connect 3");
     s3.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    let _ =
-        s3.write_all(b"POST /v1/aether/cue HTTP/1.1\r\nhost: localhost\r\ncontent-length: 100\r\n\r\n{}");
+    let _ = s3.write_all(
+        b"POST /v1/aether/cue HTTP/1.1\r\nhost: localhost\r\ncontent-length: 100\r\n\r\n{}",
+    );
     drop(s3);
 
     // O servidor segue vivo e responde saúde normal.

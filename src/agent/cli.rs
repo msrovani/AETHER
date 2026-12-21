@@ -1632,7 +1632,9 @@ fn demo(args: &Args, out: &mut dyn Write) -> i32 {
             },
         );
         let after = agent.run(&task);
-        if after.action != Action::Abstain && after.answer.as_ref().is_some_and(|c| c.value == value) {
+        if after.action != Action::Abstain
+            && after.answer.as_ref().is_some_and(|c| c.value == value)
+        {
             learned_ok += 1;
         }
     }

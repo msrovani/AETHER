@@ -521,10 +521,7 @@ impl EdgeMemory {
 
 /// Canônica estável do léxico de relações.
 fn canonical_of(name: &str) -> Option<&'static str> {
-    RELATIONS
-        .iter()
-        .map(|(_, c)| *c)
-        .find(|c| *c == name)
+    RELATIONS.iter().map(|(_, c)| *c).find(|c| *c == name)
 }
 
 /// Porta adaptativa: envolve qualquer [`LanguagePort`] com a memória de

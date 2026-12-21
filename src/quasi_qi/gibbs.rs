@@ -258,11 +258,8 @@ mod tests {
         let mut fg = FactorGraph::new(n);
         for i in 0..n {
             let j = (i + 1) % n;
-            let f = Factor::new(
-                vec![i, j],
-                vec![coupling, -coupling, -coupling, coupling],
-            )
-            .expect("tabela 2×2");
+            let f = Factor::new(vec![i, j], vec![coupling, -coupling, -coupling, coupling])
+                .expect("tabela 2×2");
             fg.add(f);
         }
         fg

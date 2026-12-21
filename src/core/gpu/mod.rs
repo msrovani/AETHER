@@ -21,14 +21,14 @@
 //! core::spsc_ring; nada de ponteiro solto, nada de I/O.
 #![allow(unsafe_code)]
 
+#[cfg(feature = "gpu")]
+pub mod block_gibbs;
 pub mod fft;
 #[cfg(feature = "gpu")]
 pub mod hv_scan;
 pub mod ising;
 pub mod jl;
 pub mod jl_tiled;
-#[cfg(feature = "gpu")]
-pub mod block_gibbs;
 #[cfg(feature = "gpu")]
 pub mod langevin;
 

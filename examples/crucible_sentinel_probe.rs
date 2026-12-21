@@ -101,7 +101,7 @@ struct Edge {
 #[derive(Clone, Copy, Debug)]
 struct Anchor {
     node: usize,
-    value: f32,      // +1.0 ou -1.0
+    value: f32, // +1.0 ou -1.0
     confidence: f32,
     active: bool,
     scope: u8,
@@ -483,10 +483,38 @@ fn build_cases() -> Vec<GraphCase> {
         let mid2 = 2;
         let target = n - 1;
         let edges = vec![
-            Edge { from: 0, to: mid1, sign: 1.0, confidence: 1.0, active: true, scope: 0 },
-            Edge { from: mid1, to: target, sign: 1.0, confidence: 1.0, active: true, scope: 0 },
-            Edge { from: 0, to: mid2, sign: 1.0, confidence: 1.0, active: true, scope: 0 },
-            Edge { from: mid2, to: target, sign: -1.0, confidence: 1.0, active: true, scope: 0 },
+            Edge {
+                from: 0,
+                to: mid1,
+                sign: 1.0,
+                confidence: 1.0,
+                active: true,
+                scope: 0,
+            },
+            Edge {
+                from: mid1,
+                to: target,
+                sign: 1.0,
+                confidence: 1.0,
+                active: true,
+                scope: 0,
+            },
+            Edge {
+                from: 0,
+                to: mid2,
+                sign: 1.0,
+                confidence: 1.0,
+                active: true,
+                scope: 0,
+            },
+            Edge {
+                from: mid2,
+                to: target,
+                sign: -1.0,
+                confidence: 1.0,
+                active: true,
+                scope: 0,
+            },
         ];
         cases.push(GraphCase {
             n_nodes: n,
@@ -517,15 +545,45 @@ fn build_cases() -> Vec<GraphCase> {
             target: 2,
             active_scope: 0,
             anchors: vec![
-                Anchor { node: 0, value: 1.0, confidence: c1, active: true, scope: 0 },
-                Anchor { node: 1, value: s2, confidence: c2, active: true, scope: 0 },
+                Anchor {
+                    node: 0,
+                    value: 1.0,
+                    confidence: c1,
+                    active: true,
+                    scope: 0,
+                },
+                Anchor {
+                    node: 1,
+                    value: s2,
+                    confidence: c2,
+                    active: true,
+                    scope: 0,
+                },
             ],
             edges: vec![
-                Edge { from: 0, to: 2, sign: 1.0, confidence: c1, active: true, scope: 0 },
-                Edge { from: 1, to: 2, sign: 1.0, confidence: c2, active: true, scope: 0 },
+                Edge {
+                    from: 0,
+                    to: 2,
+                    sign: 1.0,
+                    confidence: c1,
+                    active: true,
+                    scope: 0,
+                },
+                Edge {
+                    from: 1,
+                    to: 2,
+                    sign: 1.0,
+                    confidence: c2,
+                    active: true,
+                    scope: 0,
+                },
             ],
             is_impossible: conflict,
-            kind: if conflict { "continuous_conflict" } else { "continuous_valid" },
+            kind: if conflict {
+                "continuous_conflict"
+            } else {
+                "continuous_valid"
+            },
         });
     }
 
@@ -594,15 +652,25 @@ fn main() {
         }
         match c.kind {
             "impossible_cycle" => {
-                if sat_unsat { sat_tp_cycle += 1; }
-                if alarm >= threshold { sent_tp_cycle += 1; }
+                if sat_unsat {
+                    sat_tp_cycle += 1;
+                }
+                if alarm >= threshold {
+                    sent_tp_cycle += 1;
+                }
             }
             "undefined_target" => {
-                if alarm >= threshold { sent_tp_undef += 1; }
+                if alarm >= threshold {
+                    sent_tp_undef += 1;
+                }
             }
             "live_fork" => {
-                if sat_unsat { sat_tp_fork += 1; }
-                if alarm >= threshold { sent_tp_fork += 1; }
+                if sat_unsat {
+                    sat_tp_fork += 1;
+                }
+                if alarm >= threshold {
+                    sent_tp_fork += 1;
+                }
             }
             _ => {}
         }
@@ -644,7 +712,15 @@ fn main() {
     let coh = CoherenceEngine::default();
     let out_pos = ExpertOutput {
         expert: ExpertId::Transplant,
-        claims: vec![Claim::new("x", "sign", "+1", 0.9, 120, ExpertId::Transplant, Provenance::Observed)],
+        claims: vec![Claim::new(
+            "x",
+            "sign",
+            "+1",
+            0.9,
+            120,
+            ExpertId::Transplant,
+            Provenance::Observed,
+        )],
         confidence: 0.9,
         certificate: None,
         detail: String::new(),
@@ -652,7 +728,15 @@ fn main() {
     };
     let out_neg = ExpertOutput {
         expert: ExpertId::Phase,
-        claims: vec![Claim::new("x", "sign", "-1", 0.9, 120, ExpertId::Phase, Provenance::Observed)],
+        claims: vec![Claim::new(
+            "x",
+            "sign",
+            "-1",
+            0.9,
+            120,
+            ExpertId::Phase,
+            Provenance::Observed,
+        )],
         confidence: 0.9,
         certificate: None,
         detail: String::new(),
@@ -671,7 +755,11 @@ fn main() {
     let item22_go = sentinel_us < 50.0
         && hot_bytes == 0
         && (captures_beyond_twosat || speedup_vs_twosat >= 3.0);
-    let verdict = if item21_go && item22_go { "GO" } else { "NO-GO" };
+    let verdict = if item21_go && item22_go {
+        "GO"
+    } else {
+        "NO-GO"
+    };
 
     println!("=== TEMA 2: CRUCIBLE SENTINEL vs TWO_SAT & COHERENCE ===");
     println!(

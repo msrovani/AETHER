@@ -157,7 +157,13 @@ impl MacroLibrary {
                     let sum: i64 = inv
                         .terms
                         .iter()
-                        .map(|&(v, c)| if w.get(v).copied().unwrap_or(1) > 0 { c } else { 0 })
+                        .map(|&(v, c)| {
+                            if w.get(v).copied().unwrap_or(1) > 0 {
+                                c
+                            } else {
+                                0
+                            }
+                        })
                         .sum();
                     sum == inv.rhs
                 })
@@ -618,8 +624,9 @@ fn project_component(
         .iter()
         .filter(|c| comp_of[c.lit(0).0] == id)
         .map(|c| {
-            let lits: Vec<(usize, i8)> =
-                (0..c.len()).map(|k| (map[c.lit(k).0], c.lit(k).1)).collect();
+            let lits: Vec<(usize, i8)> = (0..c.len())
+                .map(|k| (map[c.lit(k).0], c.lit(k).1))
+                .collect();
             match lits.as_slice() {
                 [(a, sa)] => Clause3::new2(*a, *sa, *a, *sa),
                 [(a, sa), (b, sb)] => Clause3::new2(*a, *sa, *b, *sb),
@@ -1036,8 +1043,7 @@ mod tests {
         lib.minimize();
         let base_len = lib.len();
         let nodes = |l: &MacroLibrary| -> usize {
-            held
-                .iter()
+            held.iter()
                 .map(|q| {
                     let invs = l.verified_on(q, n, cap);
                     Dpll::new(q, n, cap).with_invariants(&invs).solve().2
@@ -1066,11 +1072,15 @@ mod tests {
         };
         println!("veredito P3 busca: {verdict}");
         // Gate: trava o medido; se virar ganho, atualize aqui e no documento.
-        assert_eq!(verdict, "NO-GO", "P3 busca mudou de veredito: reveja o gate");
+        assert_eq!(
+            verdict, "NO-GO",
+            "P3 busca mudou de veredito: reveja o gate"
+        );
     }
 
     /// Família em que todo testemunho tem `x0=1` e `x1=0` (invariante x0+x1=1).
-    fn planted_family(n: usize, m: usize, count: usize, seed: u64) -> Vec<Vec<Clause3>> {        let star: Vec<i8> = (0..n)
+    fn planted_family(n: usize, m: usize, count: usize, seed: u64) -> Vec<Vec<Clause3>> {
+        let star: Vec<i8> = (0..n)
             .map(|v| match v {
                 0 => 1,
                 1 => -1,
@@ -1207,9 +1217,7 @@ mod tests {
     /// Cada grupo de 3 tem exatamente uma variável verdadeira.
     fn exactly_one_family(groups: usize, count: usize, seed: u64) -> Vec<Vec<Clause3>> {
         let n = groups * 3;
-        let star: Vec<i8> = (0..n)
-            .map(|v| if v % 3 == 0 { 1 } else { -1 })
-            .collect();
+        let star: Vec<i8> = (0..n).map(|v| if v % 3 == 0 { 1 } else { -1 }).collect();
         let mut next = rng(seed);
         (0..count)
             .map(|_| {
@@ -1339,7 +1347,11 @@ mod tests {
         let rep = measure_components(&lib, &fam[10..], n, 20_000);
         println!("components: {rep:?} redução {:.3}", rep.reduction());
         assert_eq!(rep.unsound, 0);
-        assert!(rep.max_components >= blocks, "componentes {}", rep.max_components);
+        assert!(
+            rep.max_components >= blocks,
+            "componentes {}",
+            rep.max_components
+        );
         // Direção NÃO afirmada: nesta família o split não bateu o DPLL
         // inteiro (38 vs 40 nós). O número fica registrado, não vira gate.
     }
@@ -1456,11 +1468,7 @@ mod tests {
         // da propagação de unidades que as próprias cláusulas já dão.
         assert!(rep.nodes_after <= rep.nodes_before);
         println!("familia estrutural: {rep:?}");
-        assert!(
-            rep.accepted,
-            "MDL corrigido recusou: {:?}",
-            rep.candidate
-        );
+        assert!(rep.accepted, "MDL corrigido recusou: {:?}", rep.candidate);
     }
 
     #[test]

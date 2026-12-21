@@ -256,7 +256,8 @@ fn main() {
         for x in &mut tiny_spec {
             *x *= 0.05; // norma = 0.05 < eps_min (0.25)
         }
-        let h_r = compose_rmsnorm_gated(&base_noise, &bias_noise, 3.0, &tiny_spec, ref_rms, eps_min);
+        let h_r =
+            compose_rmsnorm_gated(&base_noise, &bias_noise, 3.0, &tiny_spec, ref_rms, eps_min);
         let (_, sim_r, _) = nearest_concept(&h_r, &codebook);
         if sim_r >= act_sim_threshold {
             g7_false_act_rms += 1;
@@ -282,8 +283,16 @@ fn main() {
     let rms_ns = t0.elapsed().as_nanos() as f64 / iters as f64;
     std::hint::black_box(sink);
 
-    let recall_3x_naive = naive_recalls.iter().find(|(a, _)| (*a - 3.0).abs() < 1e-6).unwrap().1;
-    let recall_3x_rms = rms_recalls.iter().find(|(a, _)| (*a - 3.0).abs() < 1e-6).unwrap().1;
+    let recall_3x_naive = naive_recalls
+        .iter()
+        .find(|(a, _)| (*a - 3.0).abs() < 1e-6)
+        .unwrap()
+        .1;
+    let recall_3x_rms = rms_recalls
+        .iter()
+        .find(|(a, _)| (*a - 3.0).abs() < 1e-6)
+        .unwrap()
+        .1;
     let gain_3x_pp = (recall_3x_rms - recall_3x_naive) * 100.0;
 
     // Critérios congelados do Plano (Tema 3):
@@ -349,16 +358,25 @@ fn main() {
   "verdict": "{}"
 }}
 "#,
-        naive_recalls[0].1, rms_recalls[0].1,
-        naive_recalls[1].1, rms_recalls[1].1,
-        naive_recalls[2].1, rms_recalls[2].1,
-        naive_recalls[3].1, rms_recalls[3].1,
-        naive_recalls[4].1, rms_recalls[4].1,
+        naive_recalls[0].1,
+        rms_recalls[0].1,
+        naive_recalls[1].1,
+        rms_recalls[1].1,
+        naive_recalls[2].1,
+        rms_recalls[2].1,
+        naive_recalls[3].1,
+        rms_recalls[3].1,
+        naive_recalls[4].1,
+        rms_recalls[4].1,
         gain_3x_pp,
-        brier_clean_naive, ece_clean_naive,
-        brier_clean_rms, ece_clean_rms,
-        brier_3x_naive, ece_3x_naive,
-        brier_3x_rms, ece_3x_rms,
+        brier_clean_naive,
+        ece_clean_naive,
+        brier_clean_rms,
+        ece_clean_rms,
+        brier_3x_naive,
+        ece_3x_naive,
+        brier_3x_rms,
+        ece_3x_rms,
         g7_false_act_rms,
         g7_false_act_rate,
         rms_ns,

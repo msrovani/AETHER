@@ -45,7 +45,17 @@ fn main() {
     // --- Igualdade GPU×CPU em corrida curta ---
     let mut short = vec![0.0f32; particles * n];
     gpu.run(
-        &j, &h, n, particles, steps_match, seed, dt, temp, a0, gamma, &mut short,
+        &j,
+        &h,
+        n,
+        particles,
+        steps_match,
+        seed,
+        dt,
+        temp,
+        a0,
+        gamma,
+        &mut short,
     )
     .expect("curta");
     let mut max_diff = 0.0f32;
@@ -60,12 +70,32 @@ fn main() {
     // --- Tempo em corrida longa ---
     let mut states = vec![0.0f32; particles * n];
     gpu.run(
-        &j, &h, n, particles, steps_time, seed, dt, temp, a0, gamma, &mut states,
+        &j,
+        &h,
+        n,
+        particles,
+        steps_time,
+        seed,
+        dt,
+        temp,
+        a0,
+        gamma,
+        &mut states,
     )
     .expect("aquece");
     let t = std::time::Instant::now();
     gpu.run(
-        &j, &h, n, particles, steps_time, seed, dt, temp, a0, gamma, &mut states,
+        &j,
+        &h,
+        n,
+        particles,
+        steps_time,
+        seed,
+        dt,
+        temp,
+        a0,
+        gamma,
+        &mut states,
     )
     .expect("gpu");
     let gpu_ms = t.elapsed().as_secs_f64() * 1000.0;

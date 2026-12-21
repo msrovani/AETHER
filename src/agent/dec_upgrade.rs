@@ -658,8 +658,7 @@ pub fn apply_smoke_result(state: &mut DecUpgradeState, smoke: &Json) -> Result<(
         state.lamps.quarantine = LampColor::Yellow;
         state.lamps.ok_geral = LampColor::Off;
         state.hitl_cutover_id = None;
-        state.reason =
-            "smoke dry_run verde — não enfileira HITL 255 (execute smoke --live)".into();
+        state.reason = "smoke dry_run verde — não enfileira HITL 255 (execute smoke --live)".into();
         return state.save();
     }
 

@@ -108,9 +108,7 @@ pub fn run_policy(
     node_cap: usize,
 ) -> PolicyRun {
     let ord = order(policy, clauses, n);
-    let (r, w, nodes) = Dpll::new(clauses, n, node_cap)
-        .with_order(&ord)
-        .solve();
+    let (r, w, nodes) = Dpll::new(clauses, n, node_cap).with_order(&ord).solve();
     PolicyRun {
         policy,
         verdict: label(r),
