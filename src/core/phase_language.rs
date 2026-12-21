@@ -215,11 +215,28 @@ impl Q15Atom {
 pub struct AtomBook {
     pub clean: Vec<BVec>,
     pub acf: Vec<BVec>,
-    pub clean_q: Vec<Q15Atom>,
     pub acf_q: Vec<Q15Atom>,
 }
 
 impl AtomBook {
+    /// Átomo Q15 do índice `i`, derivado do codebook limpo sob demanda.
+    ///
+    /// A05: guardar a cópia Q15 custava 640 B por entidade (≈297 KB com
+    /// `N_ENT=464`); a validação usa um átomo por consulta, então derivar
+    /// (`from_phases` é determinístico) é equivalente e barato. O caminho
+    /// frio que varre o codebook inteiro materializa um `Vec` temporário.
+    pub fn clean_q_at(&self, i: usize) -> Q15Atom {
+        Q15Atom::from_phases(self.clean[i].as_slice())
+    }
+
+    /// Codebook Q15 completo materializado (caminho frio: varredura inteira).
+    pub fn clean_q_all(&self) -> Vec<Q15Atom> {
+        self.clean
+            .iter()
+            .map(|v| Q15Atom::from_phases(v.as_slice()))
+            .collect()
+    }
+
     /// Codebook a partir de vetores já em fase.
     ///
     /// A cópia ACF é a mesma base com um deslocamento determinístico pequeno
@@ -237,10 +254,6 @@ impl AtomBook {
             })
             .collect();
         Self {
-            clean_q: clean
-                .iter()
-                .map(|v| Q15Atom::from_phases(v.as_slice()))
-                .collect(),
             acf_q: acf
                 .iter()
                 .map(|v| Q15Atom::from_phases(v.as_slice()))
@@ -253,34 +266,20 @@ impl AtomBook {
     fn random(n: usize, rng: &mut ChaCha8Rng, with_q15: bool) -> Self {
         let clean = random_codebook(n, rng);
         let acf = jitter_codebook(&clean, rng, JITTER_FRAC);
-        let (clean_q, acf_q) = if with_q15 {
-            (
-                clean
-                    .iter()
-                    .map(|v| Q15Atom::from_phases(v.as_slice()))
-                    .collect(),
-                acf.iter()
-                    .map(|v| Q15Atom::from_phases(v.as_slice()))
-                    .collect(),
-            )
+        let acf_q = if with_q15 {
+            acf.iter()
+                .map(|v| Q15Atom::from_phases(v.as_slice()))
+                .collect()
         } else {
-            (Vec::new(), Vec::new())
+            Vec::new()
         };
-        Self {
-            clean,
-            acf,
-            clean_q,
-            acf_q,
-        }
+        Self { clean, acf, acf_q }
     }
 
     fn memory_bytes(&self) -> usize {
         let one = std::mem::size_of::<BVec>();
         let q = std::mem::size_of::<Q15Atom>();
-        self.clean.len() * one
-            + self.acf.len() * one
-            + self.clean_q.len() * q
-            + self.acf_q.len() * q
+        self.clean.len() * one + self.acf.len() * one + self.acf_q.len() * q
     }
 }
 
@@ -323,14 +322,6 @@ impl Codebooks {
             ROLE_S | ROLE_O => &self.ent.acf,
             ROLE_V => &self.verb.acf,
             _ => &self.modu.acf,
-        }
-    }
-
-    pub fn clean_q(&self, role: usize) -> &[Q15Atom] {
-        match role {
-            ROLE_S | ROLE_O => &self.ent.clean_q,
-            ROLE_V => &self.verb.clean_q,
-            _ => &self.modu.clean_q,
         }
     }
 
@@ -1042,7 +1033,7 @@ pub fn resonate_pair(sc: &mut QueryScratch, cb: &Codebooks, a: &Anchors) -> Pair
         &mut sc.cue_re,
         &mut sc.cue_im,
     );
-    let sim_obj = atom_sim(&sc.cue_re, &sc.cue_im, &cb.ent.clean_q[o]);
+    let sim_obj = atom_sim(&sc.cue_re, &sc.cue_im, &cb.ent.clean_q_at(o));
 
     term_phasor_into(
         &a.o,
@@ -1061,7 +1052,7 @@ pub fn resonate_pair(sc: &mut QueryScratch, cb: &Codebooks, a: &Anchors) -> Pair
         &mut sc.cue_re,
         &mut sc.cue_im,
     );
-    let sim_mod = atom_sim(&sc.cue_re, &sc.cue_im, &cb.modu.clean_q[m]);
+    let sim_mod = atom_sim(&sc.cue_re, &sc.cue_im, &cb.modu.clean_q_at(m));
     let validated = sim_obj > SIM_FLOOR && sim_mod > SIM_FLOOR;
 
     PairFactors {
@@ -1104,12 +1095,8 @@ pub fn evidence_sims(
         &mut sc.cue_re,
         &mut sc.cue_im,
     );
-    let _ = cleanup_complex(
-        &sc.cue_re,
-        &sc.cue_im,
-        cb.ent.clean_q.as_slice(),
-        &mut sc.sims,
-    );
+    let ent_q = cb.ent.clean_q_all();
+    let _ = cleanup_complex(&sc.cue_re, &sc.cue_im, &ent_q, &mut sc.sims);
     obj_sims[..N_ENT].copy_from_slice(&sc.sims[..N_ENT]);
 
     term_phasor_into(
@@ -1129,12 +1116,8 @@ pub fn evidence_sims(
         &mut sc.cue_re,
         &mut sc.cue_im,
     );
-    let _ = cleanup_complex(
-        &sc.cue_re,
-        &sc.cue_im,
-        cb.modu.clean_q.as_slice(),
-        &mut sc.sims,
-    );
+    let mod_q = cb.modu.clean_q_all();
+    let _ = cleanup_complex(&sc.cue_re, &sc.cue_im, &mod_q, &mut sc.sims);
     mod_sims[..N_MOD].copy_from_slice(&sc.sims[..N_MOD]);
 }
 
