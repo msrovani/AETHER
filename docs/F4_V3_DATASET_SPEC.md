@@ -102,3 +102,23 @@ documento de origem**), corpus de 1.878 documentos:
   rerank) com o embedder real; isso exige o servidor de embedding e o hash
   acima publicado. Sem essa corrida, A19 segue aberto.
 
+### Corrida 1 (2026-12-21, BGE-M3 em CPU) — NO-GO medido
+
+| Sistema | hit@5 | hard | lexical | semantic |
+|---|---:|---:|---:|---:|
+| BM25 | 0,9259 | 0,9879 | 1,0000 | 0,8283 |
+| BGE-M3 denso (1024d) | **0,5356** | 0,7970 | 0,0588 | 0,8160 |
+| Híbrido RRF60 | **0,9367** | 0,9348 | 1,0000 | 0,8822 |
+
+Gate 0,974: `embed_pass=false`, `hybrid_pass=false`, `beats_lexical=false`.
+Latência: BM25 12 s; embedding 1.609 s (CPU). Artefato:
+`data/reports/f4_v3_bge_m3_eval.json`; servidor de embedding via
+`tools/embed_http.py`.
+
+Leitura: o estrato lexical (token puro) derruba o denso (0,0588) porque um
+token isolado não carrega contexto; o híbrido recupera o lexical (1,0000) mas
+ainda fica 3,7 pp abaixo do gate. Pela regra do projeto o NO-GO fica registrado
+com números — o dataset não é ajustado depois de ver o placar. O rerank
+sancionado segue como próximo teste (a fila V3 do v2 ganhava +0,007…+0,021
+sobre o denso, não sobre o híbrido).
+
