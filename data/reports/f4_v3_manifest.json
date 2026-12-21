@@ -1,0 +1,37 @@
+{
+  "schema": "aether.f4_v3_manifest/1",
+  "date": "2026-12-20",
+  "seed": 62467,
+  "dev_frac": 0.3,
+  "groups": 4185,
+  "n_docs": 1878,
+  "dump_restored": 0,
+  "dev": {
+    "n": 2038,
+    "strata": {
+      "hard": 431,
+      "lexical": 795,
+      "semantic": 812
+    },
+    "sha256": "0d7a9b4808e06bab26b60e9c9a96c9ae35ec666a60f5f97e948c50f809289c58"
+  },
+  "gate": {
+    "n": 4899,
+    "strata": {
+      "hard": 1074,
+      "lexical": 1787,
+      "semantic": 2038
+    },
+    "sha256": "b6126df83af633c4eb7e42e072210ddbdfcea945c25fce3f3a4107990bd21c98"
+  },
+  "gate_cfg": {
+    "hit5": 0.974,
+    "k": 5,
+    "k_rrf": 60
+  },
+  "notes": [
+    "consultas novas: nenhuma é cópia normalizada de uma consulta do v2",
+    "split por documento de origem (sem documentos compartilhados entre dev e gate)",
+    "todas as consultas são em português por construção (template); a lingua do documento de origem não entra no template"
+  ]
+}

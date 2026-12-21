@@ -82,3 +82,23 @@ sancionado.
 
 Este documento precisa da sua sanção para virar execução. Sem ele, A19
 permanece bloqueada e F4 continua congelada.
+
+## 9. Estado da coleta (2026-12-20, sancionada)
+
+Coleta executada por `tools/gen_f4_v3.py` (seed `0xF403`, split 30/70 **por
+documento de origem**), corpus de 1.878 documentos:
+
+| Conjunto | n | lexical | semantic | hard | SHA-256 |
+|---|---:|---:|---:|---:|---|
+| dev | 2.038 | 795 | 812 | 431 | `0d7a9b4808e06bab26b60e9c9a96c9ae35ec666a60f5f97e948c50f809289c58` |
+| gate | 4.899 | 1.787 | 2.038 | 1.074 | `b6126df83af633c4eb7e42e072210ddbdfcea945c25fce3f3a4107990bd21c98` |
+
+- Nenhuma consulta é cópia normalizada de uma consulta do v2.
+- O dump do nsgdb foi reconstruído do corpus congelado do v2 (`target/` é
+  efêmero); `gen_f4_v3.py` o recria.
+- Linha de base lexical (BM25) no gate: **hit@5 = 0,9259** (lexical 1,0000;
+  hard 0,9879; semantic 0,8283) — `data/reports/f4_v3_bm25_baseline.json`.
+- **Pendente**: correm os 3 sistemas sancionados (BGE-M3 denso, híbrido RRF,
+  rerank) com o embedder real; isso exige o servidor de embedding e o hash
+  acima publicado. Sem essa corrida, A19 segue aberto.
+
