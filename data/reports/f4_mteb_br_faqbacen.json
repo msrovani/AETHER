@@ -1,0 +1,9 @@
+{
+  "schema": "aether.f4_mteb_br_task/1",
+  "benchmark": "MTEB-BR (por) via mteb 2.28.13 + mteb_pt",
+  "task": "FaqBacenRetrieval",
+  "model": "BAAI/bge-m3",
+  "main_score": 0.67,
+  "date": "2026-12-21",
+  "note": "main_score impresso por mteb.evaluate; retrieval nativo PT-BR. Log completo foi efêmero (target/). Demais tarefas do MTEB-BR pendentes."
+}

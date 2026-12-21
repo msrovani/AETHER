@@ -1,0 +1,29 @@
+{
+  "schema": "aether.f4_v3_splade/1",
+  "model": "naver/splade-cocondenser-ensembledistil",
+  "set": "data/f4_v3_gate.jsonl",
+  "set_sha256": "b6126df83af633c4eb7e42e072210ddbdfcea945c25fce3f3a4107990bd21c98",
+  "n_docs": 1878,
+  "n_queries": 4899,
+  "topk_terms": 128,
+  "hit5": 0.674,
+  "per_kind": {
+    "hard": {
+      "n": 1074,
+      "hit5": 0.8901
+    },
+    "lexical": {
+      "n": 1787,
+      "hit5": 0.3033
+    },
+    "semantic": {
+      "n": 2038,
+      "hit5": 0.8852
+    }
+  },
+  "misses_count": 1597,
+  "latency_s": {
+    "docs": 399.0,
+    "queries": 130.6
+  }
+}

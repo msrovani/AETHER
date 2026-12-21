@@ -1,0 +1,40 @@
+{
+  "schema": "aether.f4_v3_stats/1",
+  "eval": "data/reports/f4_v3_bge_m3_eval.json",
+  "set": "data/f4_v3_gate.jsonl",
+  "n_queries": 4899,
+  "draws": 10000,
+  "seed": 62467,
+  "hit5": {
+    "lexical_bm25": 0.9259,
+    "embed_minilm": 0.5356,
+    "hybrid_rrf60": 0.9367
+  },
+  "pairs": {
+    "hybrid_rrf60 - lexical_bm25": {
+      "delta_hit5": 0.0108,
+      "ci95": [
+        0.0041,
+        0.0176
+      ],
+      "p_bilateral": 0.0014
+    },
+    "hybrid_rrf60 - embed_minilm": {
+      "delta_hit5": 0.4011,
+      "ci95": [
+        0.3864,
+        0.4158
+      ],
+      "p_bilateral": 0.0
+    },
+    "embed_minilm - lexical_bm25": {
+      "delta_hit5": -0.3903,
+      "ci95": [
+        -0.4058,
+        -0.3744
+      ],
+      "p_bilateral": 0.0
+    }
+  },
+  "note": "bootstrap pareado por consulta; IC 95% percentil; p bicaudal = 2*min(P(Δ≤0), P(Δ≥0))"
+}

@@ -72,6 +72,13 @@ def main() -> int:
     ap.add_argument("--queries", type=int, default=0, help="0 = todas (para medir custo)")
     ap.add_argument("--protocol-sha", default="")
     ap.add_argument("--out", default="data/aether_f4_v3_rerank.json")
+    ap.add_argument("--device", default="cpu", help="cpu | cuda")
+    ap.add_argument(
+        "--pool-source",
+        choices=["ensemble", "bm25"],
+        default="ensemble",
+        help="ranking que define o pool de candidatos",
+    )
     args = ap.parse_args()
 
     set_path = ROOT / args.set
@@ -86,13 +93,16 @@ def main() -> int:
         raise SystemExit("cache pooled de outro dataset")
     doc_vecs, q_instr = z["doc"], z["qi"]
     bm25 = ev.BM25(docs)
-    S = np.vstack(
-        [
-            WEIGHTS["dense_instr"] * minmax(q_instr[qi] @ doc_vecs.T)
-            + WEIGHTS["bm25"] * minmax(bm25_scores(bm25, q["q"]))
-            for qi, q in enumerate(queries)
-        ]
-    )
+    if args.pool_source == "bm25":
+        S = np.vstack([bm25_scores(bm25, q["q"]) for q in queries])
+    else:
+        S = np.vstack(
+            [
+                WEIGHTS["dense_instr"] * minmax(q_instr[qi] @ doc_vecs.T)
+                + WEIGHTS["bm25"] * minmax(bm25_scores(bm25, q["q"]))
+                for qi, q in enumerate(queries)
+            ]
+        )
     order = np.argsort(-S, axis=1)
     ceiling = {k: sum(1 for qi in range(len(queries)) if gold[qi] & {id_of[i] for i in order[qi][:k]}) for k in (5, 10, 15, 20)}
     need = int(np.ceil(GATE * len(queries)))
@@ -104,7 +114,8 @@ def main() -> int:
 
     torch.set_num_threads(int(os.environ.get("AETHER_RERANK_THREADS", "8")))
     tok = AutoTokenizer.from_pretrained(args.model, padding_side="left")
-    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.float32).eval()
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.float32)
+    model = model.eval().to(args.device)
     prefix_tokens = tok.encode(PREFIX, add_special_tokens=False)
     suffix_tokens = tok.encode(SUFFIX, add_special_tokens=False)
     true_id = tok.convert_tokens_to_ids("yes")
@@ -138,11 +149,12 @@ def main() -> int:
         )
         ids = [prefix_tokens + e + suffix_tokens for e in enc["input_ids"]]
         enc = tok.pad({"input_ids": ids}, padding=True, return_tensors="pt", max_length=MAX_LEN)
+        enc = {k: v.to(args.device) for k, v in enc.items()}
         with torch.no_grad():
             logits = model(**enc).logits[:, -1, :]
         two = torch.stack([logits[:, false_id], logits[:, true_id]], dim=1)
         two = torch.nn.functional.log_softmax(two, dim=1)
-        vals = two[:, 1].exp().numpy()
+        vals = two[:, 1].exp().cpu().numpy()
         for pos, i in enumerate(idxs):
             scores[i] = vals[pos]
         if start % 160 == 0:
@@ -174,6 +186,7 @@ def main() -> int:
         "instruction": INSTRUCT,
         "max_len": MAX_LEN,
         "ensemble_weights": WEIGHTS,
+        "pool_source": args.pool_source,
         "candidates": {"k": k, "ceiling": ceiling, "need": need, "pairs": len(pairs)},
         "n_queries": nq,
         "ensemble_hit5": round(ens_hits / nq, 4),
