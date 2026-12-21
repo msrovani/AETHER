@@ -209,9 +209,10 @@ fn g1_sharding_holds_1000_facts_and_flat_collapses() {
         "working set {working_set} B >= 1,25 MB"
     );
     println!(
-        "E1.G1 recall sharded={r:.4} plano={fr:.4} max_load={} cap={SHARD_CAP} working_set={} KB",
+        "E1.G1 recall sharded={r:.4} plano={fr:.4} max_load={} cap={SHARD_CAP} working_set={} KB folga={} B",
         mem.max_load(),
-        working_set / 1024
+        working_set / 1024,
+        1_250_000usize.saturating_sub(working_set)
     );
 }
 

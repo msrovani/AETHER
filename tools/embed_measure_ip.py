@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Mediação atômica de um embedder no set congelado (2026-11-20, G8-V3-A).
+"""OBSOLETO (2026-12-21): depende da API antiga do `embed_server`
+(`State`, `Handler`, `load_model`), removida quando o embed_server passou a ser
+stdio/torch-transformers. Nao executa; mantido como historia.
+Use `tools/embed_measure.ps1` (ponte `tools/embed_http.py`).
+
+Mediação atômica de um embedder no set congelado (2026-11-20, G8-V3-A).
 
 Estratégia de venenidiço: TODO em um processo —
   * servidor `embed_server.Handler` em thread (em-processo) sobre a porta 8790

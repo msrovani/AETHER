@@ -101,6 +101,9 @@ documento de origem**), corpus de 1.878 documentos:
 - **Pendente**: correm os 3 sistemas sancionados (BGE-M3 denso, híbrido RRF,
   rerank) com o embedder real; isso exige o servidor de embedding e o hash
   acima publicado. Sem essa corrida, A19 segue aberto.
+- **Peso**: cada arquivo carrega o corpus inteiro porque o harness lê os
+  documentos do próprio set; dev+gate somam ~6,2 MB, com o corpus idêntico nos
+  dois (só as consultas diferem).
 
 ### Corrida 1 (2026-12-21, BGE-M3 em CPU) — NO-GO medido
 

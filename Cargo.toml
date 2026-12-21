@@ -161,6 +161,8 @@ cranelift-frontend = { version = "0.113.1", optional = true }
 cranelift-native = { version = "0.113.1", optional = true }
 core_affinity = { version = "0.8.3", optional = true }
 num_cpus = { version = "1.17", optional = true }
+# eframe 0.38: o default virou wgpu; neste host o wgpu-hal 30 nao compila
+# (bindings D3D12) e o dashboard sempre usou glow. NAO reativar default-features.
 eframe = { version = "0.38", optional = true, default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "x11"] }
 egui = { version = "0.38", optional = true }
 serde = { version = "1", optional = true, features = ["derive"] }
