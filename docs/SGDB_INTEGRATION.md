@@ -4,18 +4,24 @@
 > sistema de mentir sobre eles**. Este documento descreve o encaixe que saiu do
 > papel: transporte, formato, outbox, leitura de fase, CLI e gates.
 
-**Contrato conferido contra `neural-sgdb` 1.8.3** (2026-12-20, contrato MCP
-`1.8.3`,
+**Contrato conferido contra `neural-sgdb` 1.8.5** (2026-12-20, contrato MCP
+`1.8.5`,
 ferramentas `remember/recall/health/curate/decide`; `set_ttl`,
 `audit_checkpoint` e `commit_run` seguem como ops do `curate(op=...)`). Os
 aliases homônimos de ferramenta autônoma aparecem como `deprecated` no
 `contract.json` do servidor e **não** são chamados pelo AETHER. O handshake é o
 legado (`initialize`); a era moderna (`2026-07-28`, via `_meta` sem
-`initialize`) não é usada. Mudanças 1.8.0–1.8.3 conferidas e aditivas para nós:
+`initialize`) não é usada. Mudanças 1.8.0–1.8.5 conferidas e aditivas para nós:
 `recall` sempre devolve `hits[]` no `structuredContent`, `health(view=era)`
-devolve objeto nomeado e resultados de lista carregam `ttlMs`/`cacheScope`
-(não usamos `tools/list`). O handshake ponta a ponta não foi re-executado nesta
-passada: o repositório de origem não tinha binário construído.
+devolve objeto nomeado, resultados de lista carregam `ttlMs`/`cacheScope`
+(não usamos `tools/list`) e o servidor compartilha um DB entre instâncias por
+broker local. **Handshake ponta a ponta verificado** em 2026-12-20 contra o
+`mcp_server` 1.8.5 construído do repositório de origem, com banco temporário:
+`doctor` OK (ping 32 ms, recall 0,3 ms) e round-trip `put`/`context` do fato
+`md/L3/mcp/1797817499891000`. A margem de empate do ranking state-first é
+configurável no servidor por `NEURAL_SGDB_TIE_MARGIN` (default 50 ≈ 0,005 de
+cosseno; dentro da faixa a memória mais recente vence, entre faixas o conteúdo
+domina).
 
 ## Início rápido
 
