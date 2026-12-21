@@ -1,0 +1,17 @@
+{
+  "schema": "aether.f4_v3_colbert/1",
+  "model": "jinaai/jina-colbert-v2",
+  "set": "data/f4_v3_gate.jsonl",
+  "set_sha256": "b6126df83af633c4eb7e42e072210ddbdfcea945c25fce3f3a4107990bd21c98",
+  "n_docs": 1878,
+  "n_queries_sample": 300,
+  "sample_stride": 16,
+  "pool": 20,
+  "bm25_hit5_sample": 0.9,
+  "colbert_rerank_hit5": 0.9267,
+  "latency_s": {
+    "docs": 64.1,
+    "queries": 1.0
+  },
+  "note": "amostra uniforme determinística; pool top-P do BM25; MaxSim token-a-token"
+}
