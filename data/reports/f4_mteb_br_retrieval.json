@@ -9,10 +9,9 @@
     "FaQuADIR": 0.82925,
     "MedPTRetrieval": 0.7468,
     "JurisTCU": 0.59088,
-    "Quati": 0.59436
+    "Quati": 0.59436,
+    "BRTaxQAR": 0.37718
   },
-  "not_measured": {
-    "BRTaxQAR": "CUDA out of memory (6 GB de VRAM) durante o encode"
-  },
-  "note": "Subconjunto de retrieval do MTEB-BR (o benchmark completo tem 21 tarefas). Nenhuma tarefa quebra a barreira do gate F4: sao escalas diferentes e o F4 continua NO-GO."
+  "not_measured": {},
+  "note": "Subconjunto de retrieval do MTEB-BR (o benchmark completo tem 21 tarefas). O BRTaxQAR estourou a VRAM de 6 GB na GPU e foi medido em CPU (CUDA_VISIBLE_DEVICES=-1, cuda? False). Nenhuma tarefa quebra a barreira do gate F4: sao escalas diferentes e o F4 continua NO-GO."
 }
