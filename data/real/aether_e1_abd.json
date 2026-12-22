@@ -1,0 +1,16 @@
+{
+  "candidates_before": 10.0,
+  "candidates_after": 9.68,
+  "accuracy_before": 0.2,
+  "accuracy_after": 0.02,
+  "generator": "qwen",
+  "k": 10,
+  "seeds": 1,
+  "n": 200,
+  "aether_resolved": 9,
+  "aether_false_act": 5,
+  "aether_precision_resolved": 0.444444,
+  "gain_candidates": 0.032,
+  "e1_go": false,
+  "note": "E1 real: baseline consome K; AETHER consome ate verificar; acerto global (abstencao = erro). Nao declara --real-tasks."
+}
