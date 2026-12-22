@@ -1,0 +1,221 @@
+{
+  "schema": "aether.f4_mteb_ci/1",
+  "runs": [
+    {
+      "task": "BRTaxQAR",
+      "model": "bm25s",
+      "n_queries": 598,
+      "mean_ndcg_at_10": 0.41094,
+      "ci95": [
+        0.38419,
+        0.43738
+      ],
+      "relevant_per_query": {
+        "min": 1,
+        "max": 21,
+        "mean": 2.92
+      },
+      "docs_scored_max_per_query": 478,
+      "draws": 10000,
+      "seed": 62467
+    },
+    {
+      "task": "FaqBacenRetrieval",
+      "model": "bm25s",
+      "n_queries": 373,
+      "mean_ndcg_at_10": 0.49255,
+      "ci95": [
+        0.44923,
+        0.53558
+      ],
+      "relevant_per_query": {
+        "min": 1,
+        "max": 1,
+        "mean": 1.0
+      },
+      "docs_scored_max_per_query": 1000,
+      "draws": 10000,
+      "seed": 62467
+    },
+    {
+      "task": "FaqBacenRetrieval",
+      "model": "BAAI/bge-m3",
+      "n_queries": 373,
+      "mean_ndcg_at_10": 0.67189,
+      "ci95": [
+        0.63251,
+        0.70979
+      ],
+      "relevant_per_query": {
+        "min": 1,
+        "max": 1,
+        "mean": 1.0
+      },
+      "docs_scored_max_per_query": 1000,
+      "draws": 10000,
+      "seed": 62467
+    },
+    {
+      "task": "FaQuADIR",
+      "model": "bm25s",
+      "n_queries": 900,
+      "mean_ndcg_at_10": 0.89772,
+      "ci95": [
+        0.88206,
+        0.91268
+      ],
+      "relevant_per_query": {
+        "min": 1,
+        "max": 1,
+        "mean": 1.0
+      },
+      "docs_scored_max_per_query": 244,
+      "draws": 10000,
+      "seed": 62467
+    },
+    {
+      "task": "FaQuADIR",
+      "model": "BAAI/bge-m3",
+      "n_queries": 900,
+      "mean_ndcg_at_10": 0.82925,
+      "ci95": [
+        0.80958,
+        0.84816
+      ],
+      "relevant_per_query": {
+        "min": 1,
+        "max": 1,
+        "mean": 1.0
+      },
+      "docs_scored_max_per_query": 244,
+      "draws": 10000,
+      "seed": 62467
+    },
+    {
+      "task": "MedPTRetrieval",
+      "model": "bm25s",
+      "n_queries": 500,
+      "mean_ndcg_at_10": 0.48085,
+      "ci95": [
+        0.44236,
+        0.51861
+      ],
+      "relevant_per_query": {
+        "min": 1,
+        "max": 1,
+        "mean": 1.0
+      },
+      "docs_scored_max_per_query": 500,
+      "draws": 10000,
+      "seed": 62467
+    },
+    {
+      "task": "MedPTRetrieval",
+      "model": "BAAI/bge-m3",
+      "n_queries": 500,
+      "mean_ndcg_at_10": 0.7468,
+      "ci95": [
+        0.7139,
+        0.77784
+      ],
+      "relevant_per_query": {
+        "min": 1,
+        "max": 1,
+        "mean": 1.0
+      },
+      "docs_scored_max_per_query": 500,
+      "draws": 10000,
+      "seed": 62467
+    },
+    {
+      "task": "JurisTCU",
+      "model": "bm25s",
+      "n_queries": 150,
+      "mean_ndcg_at_10": 0.52508,
+      "ci95": [
+        0.48603,
+        0.56341
+      ],
+      "relevant_per_query": {
+        "min": 6,
+        "max": 15,
+        "mean": 12.13
+      },
+      "docs_scored_max_per_query": 1000,
+      "draws": 10000,
+      "seed": 62467
+    },
+    {
+      "task": "JurisTCU",
+      "model": "BAAI/bge-m3",
+      "n_queries": 150,
+      "mean_ndcg_at_10": 0.59088,
+      "ci95": [
+        0.55337,
+        0.62666
+      ],
+      "relevant_per_query": {
+        "min": 6,
+        "max": 15,
+        "mean": 12.13
+      },
+      "docs_scored_max_per_query": 1000,
+      "draws": 10000,
+      "seed": 62467
+    },
+    {
+      "task": "Quati",
+      "model": "bm25s",
+      "n_queries": 50,
+      "mean_ndcg_at_10": 0.4228,
+      "ci95": [
+        0.35792,
+        0.48882
+      ],
+      "relevant_per_query": {
+        "min": 0,
+        "max": 47,
+        "mean": 17.88
+      },
+      "docs_scored_max_per_query": 1000,
+      "draws": 10000,
+      "seed": 62467
+    },
+    {
+      "task": "Quati",
+      "model": "BAAI/bge-m3",
+      "n_queries": 50,
+      "mean_ndcg_at_10": 0.59436,
+      "ci95": [
+        0.52168,
+        0.66214
+      ],
+      "relevant_per_query": {
+        "min": 0,
+        "max": 47,
+        "mean": 17.88
+      },
+      "docs_scored_max_per_query": 1000,
+      "draws": 10000,
+      "seed": 62467
+    },
+    {
+      "task": "BRTaxQAR",
+      "model": "BAAI/bge-m3",
+      "n_queries": 598,
+      "mean_ndcg_at_10": 0.37718,
+      "ci95": [
+        0.35136,
+        0.40317
+      ],
+      "relevant_per_query": {
+        "min": 1,
+        "max": 21,
+        "mean": 2.92
+      },
+      "docs_scored_max_per_query": 478,
+      "draws": 10000,
+      "seed": 62467
+    }
+  ]
+}

@@ -31,6 +31,12 @@ def main() -> int:
     ap.add_argument("--model", required=True)
     ap.add_argument("--draws", type=int, default=10_000)
     ap.add_argument("--seed", type=int, default=0xF403)
+    ap.add_argument(
+        "--batch",
+        type=int,
+        default=0,
+        help="batch do encode (0 = default do mteb; use 4-8 para caber em 6 GB)",
+    )
     args = ap.parse_args()
 
     import pytrec_eval
@@ -58,7 +64,10 @@ def main() -> int:
     model = mteb.get_model(args.model)
     # "always": sem isso o cache do mteb devolve o agregado e o pytrec_eval
     # (onde os scores por consulta existem) nem é chamado.
-    mteb.evaluate(model, tasks=[task], overwrite_strategy="always")
+    encode_kwargs = {"batch_size": args.batch} if args.batch > 0 else None
+    mteb.evaluate(
+        model, tasks=[task], overwrite_strategy="always", encode_kwargs=encode_kwargs
+    )
 
     cap = next((c for c in captures if c["per_query"] and METRIC in next(iter(c["per_query"].values()), {})), None)
     if cap is None:
