@@ -376,7 +376,7 @@ Sem split declarado, a sonda não é registrada.
 
 | # | Pergunta | Por que bloqueia | Default se não decidir |
 |---|---|---|---|
-| **H1** | EP é “sem backward global” ou “sem qualquer gradiente”? | define se S2 é aderente ou só exploratória | tratar como não aderente e não abrir gate |
+| **H1** | EP é “sem backward global” ou “sem qualquer gradiente”? | **DECIDIDA em 2026-12-21 pelo dono: “sem backward global”** (não “sem gradiente”); EP/PC/delta aderem como regras locais de duas passagens | — |
 | **H2** | Hardware entra no próximo ciclo? | define se itens C são roadmap ou só evidência | manter só o núcleo matemático |
 | **H3** | Alguma sonda pode virar gate? | exige critério congelado e artefato | permanece sonda |
 | **H4** | Artefatos em `target/notoken/` ou `data/reports/`? | proveniência durável | `target/notoken/` |
@@ -448,3 +448,45 @@ Leituras:
   hipótese: recuperação por instância em vez de média, ou `λ` escolhido em A.
 - Registros: `md/L3/mcp/1797902139994012` (S1), `md/L3/mcp/1797902527229000` (S2),
   `md/L3/mcp/1797902987685001` (S2b), `md/L3/mcp/1797902995542002` (S4).
+
+---
+
+## 16. Ciclo 2 (P1–P5, 2026-12-21)
+
+**H1 decidida pelo dono:** “vamos tentar sem backward” = a premissa cobre *sem passo para
+trás global*, não *sem qualquer gradiente* (`md/L3/mcp/1797903452044004`). EP/predictive
+coding/delta aderem como regras locais de duas passagens; nada vira gate sem critério
+congelado.
+
+| Sonda | Artefato | Qualidade | Amostras | CPU (wall) | Heap | Interferência | Veredito |
+|---|---|---|---|---|---|---|---|
+| **S2c** RLS focado | `target/notoken/s2c_rls_tuned.json` | `rls/ridge = 0,487` (MG `0,033`; NARMA `0,941`) | 24.000 | 1,714 s | 1.616 B | −0,1823 | **GO-rls** |
+| **S4b** proposta FHRR por instância | `target/notoken/s4b_fhrr_proposal.json` | vitórias `0,00`, `ΔH = +4,432` | 360 | 0,067 s | 131.136 B | +1,4287 | **NO-GO-fhrr-prior** |
+| **S5** lacuna de energia como abstenção | `target/notoken/s5_energy_gap.json` | AUC(gap) `0,515`; role `1,000` | 192 | 0,008 s | 666.112 B | −0,2563 | **NO-GO-gap** |
+| **S1b** fronteira do cleanup denso | `target/notoken/s1b_dense_boundary.json` | `M8/M1 = ∞` (`M1 = 0`; `M8 = 256`) com 128 ocultas | 480 | 23,174 s | 5.242.880 B (m=8192) | +256 | **GO-iters** |
+| **S3** reservoir de fase | `target/notoken/s3_phase_reservoir.json` | `phase/tanh = 27.176` | 12.000 | 0,521 s | 340.408 B | +24,2297 | **NO-GO-phase** |
+
+Leituras:
+- **S2c:** RLS é a melhor regra local e **bate o ridge** nos dois benchmarks (NARMA `0,941`,
+  MG `0,033`). É segunda ordem (usa a inversa da correlação), mas não usa backward global;
+  com H1 decidida, adere à premissa. Não é gate.
+- **S4b:** a proposta FHRR por instância piora mais que a média; o controle embaralhado
+  também piora. A perturbação de `h` em λ=1 é o problema dominante. Próxima hipótese, se
+  houver: λ pequeno escolhido em A.
+- **S5:** a lacuna de energia **não separa** (AUC `~0,51`); o warrant/papel existente separa
+  perfeitamente (`1,000`). Abstenção deve usar o segundo, não a margem.
+- **S1b:** com 128 ocultas, 1–2 iterações falham e 4–8 passam → o teto de 8 é útil e 4 é o
+  mínimo efetivo nessa escala. Capacidade densa é `T1/T2`: 5,2 MB em 8192 padrões, muito
+  acima do `T0`.
+- **S3:** reservoir de fase é rapidíssimo (p50 6–7 µs) e pequeno (340 KB), mas a qualidade é
+  inutilizável com os parâmetros fixos (leak 0,3; coupling 0,5; input 0,5). NO-GO; tunar
+  esses parâmetros seria experimento novo.
+- Registros: `md/L3/mcp/1797903452044004` (H1). Sondas do ciclo 2: ver §17.
+
+## 17. Registro das sondas do ciclo 2
+
+- `md/L3/mcp/1797904097122005` (S2c)
+- `md/L3/mcp/1797904097130006` (S4b)
+- `md/L3/mcp/1797904097134007` (S5)
+- `md/L3/mcp/1797904097139008` (S1b)
+- `md/L3/mcp/1797904097159009` (S3)

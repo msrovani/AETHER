@@ -136,7 +136,13 @@ fn store_run(m: usize, bits: u32, seed: u64) -> StoreRun {
 
 /// Erro angular médio nas posições ocultas e bytes dos padrões.
 /// `control = true` desalinha padrões e pistas (a pista não está no banco).
-fn dense_run(m: usize, iters: usize, seed: u64, control: bool) -> (f32, usize) {
+fn dense_run(
+    m: usize,
+    iters: usize,
+    seed: u64,
+    control: bool,
+    hidden_target: usize,
+) -> (f32, usize) {
     let mut rng = ChaCha8Rng::seed_from_u64(
         seed ^ ((iters as u64) << 32) ^ (m as u64) ^ if control { 0xDEAD_BEEF } else { 0 },
     );
@@ -151,7 +157,7 @@ fn dense_run(m: usize, iters: usize, seed: u64, control: bool) -> (f32, usize) {
         patterns.clone()
     };
 
-    let hidden = 64.min(DIM / 2);
+    let hidden = hidden_target.min(DIM - 8);
     // stride 37 é coprimo de 160: posições ocultas distintas.
     let hide: Vec<usize> = (0..hidden).map(|h| (h * 37 + 11) % DIM).collect();
     let mut is_hidden = vec![false; DIM];
@@ -248,7 +254,7 @@ fn s1_phase_precision_capacity() {
     for iters in ITER_SWEEP {
         let mut m_max = 0usize;
         for m in DENSE_M {
-            let (err, _) = dense_run(m, iters, SEED, false);
+            let (err, _) = dense_run(m, iters, SEED, false, 64);
             if err < ANGULAR_GATE {
                 m_max = m;
             }
@@ -258,7 +264,7 @@ fn s1_phase_precision_capacity() {
 
     let ref128 = store_run(128, 8, SEED);
     let ctrl_store = store_run(64, 8, SEED).control;
-    let (dense_ctrl, dense_bytes) = dense_run(256, CLEANUP_CAP, SEED, true);
+    let (dense_ctrl, dense_bytes) = dense_run(256, CLEANUP_CAP, SEED, true, 64);
     let elapsed = t0.elapsed().as_secs_f64();
 
     let verdict = if ratio8 >= 0.9 {
@@ -546,7 +552,7 @@ fn s2_local_learning_readout() {
     let ctrl_delta = nmse(&learned_predict(&dl, &xte), &yte_f);
 
     let elapsed = t0.elapsed().as_secs_f64();
-    eprintln!("S2 SONDA (nao gate) H1 pendente: EP/delta adere a 'sem backward global', nao a 'sem gradiente'");
+    eprintln!("S2 SONDA (nao gate) H1 decidida: sem backward global, nao sem gradiente");
     eprintln!("task  ridge  delta  rls  delta/ridge  rls/ridge  interferencia");
     for (n, r, d, l, rd, rl, it) in &table {
         eprintln!("{n:>12}  {r:.4}  {d:.4}  {l:.4}  {rd:.3}  {rl:.3}  {it:+.4}");
@@ -577,7 +583,7 @@ fn s2_local_learning_readout() {
         "NO-GO-local"
     };
     let json = format!(
-        "{{\n  \"probe\": \"S2\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"seeds\": {},\n  \"train_len\": {train_len},\n  \"test_len\": {test_len},\n  \"washout\": {washout},\n  \"h1_pending\": true,\n  \"tasks\": [\n{rows}\n  ],\n  \"five_numbers\": {{\n    \"qualidade_delta_over_ridge\": {:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_readout_bytes\": {},\n    \"interferencia_delta\": {:.4}\n  }},\n  \"control_ridge_inverted\": {ctrl_ridge:.4},\n  \"control_delta_inverted\": {ctrl_delta:.4},\n  \"verdict\": \"{verdict}\"\n}}\n",
+        "{{\n  \"probe\": \"S2\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"seeds\": {},\n  \"train_len\": {train_len},\n  \"test_len\": {test_len},\n  \"washout\": {washout},\n  \"h1\": \"decidida 2026-12-21: sem backward global\",\n  \"tasks\": [\n{rows}\n  ],\n  \"five_numbers\": {{\n    \"qualidade_delta_over_ridge\": {:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_readout_bytes\": {},\n    \"interferencia_delta\": {:.4}\n  }},\n  \"control_ridge_inverted\": {ctrl_ridge:.4},\n  \"control_delta_inverted\": {ctrl_delta:.4},\n  \"verdict\": \"{verdict}\"\n}}\n",
         seeds.len(),
         table.iter().map(|r| r.4).sum::<f64>() / table.len() as f64,
         train_len * seeds.len() * tasks.len(),
@@ -690,7 +696,9 @@ fn s2b_local_learning_tuned() {
     }
 
     let elapsed = t0.elapsed().as_secs_f64();
-    eprintln!("S2b SONDA (nao gate) H1 pendente: eta/epocas por validacao interna");
+    eprintln!(
+        "S2b SONDA (nao gate) H1 decidida: sem backward global; eta/epocas por validacao interna"
+    );
     eprintln!("task  ridge  delta  delta/ridge  eta  epochs  interferencia");
     for (n, r, d, rd, eta, ep, it) in &table {
         eprintln!("{n:>12}  {r:.4}  {d:.4}  {rd:.3}  {eta:.4}  {ep:.1}  {it:+.4}");
@@ -718,7 +726,7 @@ fn s2b_local_learning_tuned() {
         "NO-GO-local-tuned"
     };
     let json = format!(
-        "{{\n  \"probe\": \"S2b\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"seeds\": {},\n  \"train_len\": {train_len},\n  \"test_len\": {test_len},\n  \"washout\": {washout},\n  \"h1_pending\": true,\n  \"validation\": \"ultimos 200 do treino (nunca o teste)\",\n  \"grid\": {{\"eta\": [0.001, 0.002, 0.005, 0.01, 0.02], \"epochs\": [5, 10, 20, 40]}},\n  \"tasks\": [\n{rows}\n  ],\n  \"five_numbers\": {{\n    \"qualidade_delta_over_ridge\": {ratio_mean:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_readout_bytes\": {},\n    \"interferencia_delta\": {:.4}\n  }},\n  \"verdict\": \"{verdict}\"\n}}\n",
+        "{{\n  \"probe\": \"S2b\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"seeds\": {},\n  \"train_len\": {train_len},\n  \"test_len\": {test_len},\n  \"washout\": {washout},\n  \"h1\": \"decidida 2026-12-21: sem backward global\",\n  \"validation\": \"ultimos 200 do treino (nunca o teste)\",\n  \"grid\": {{\"eta\": [0.001, 0.002, 0.005, 0.01, 0.02], \"epochs\": [5, 10, 20, 40]}},\n  \"tasks\": [\n{rows}\n  ],\n  \"five_numbers\": {{\n    \"qualidade_delta_over_ridge\": {ratio_mean:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_readout_bytes\": {},\n    \"interferencia_delta\": {:.4}\n  }},\n  \"verdict\": \"{verdict}\"\n}}\n",
         seeds.len(),
         train_len * seeds.len() * tasks.len(),
         (cfg_base.n + 1) * std::mem::size_of::<f64>() * 3,
@@ -939,4 +947,826 @@ fn s4_solver_guided_proposal() {
         e_prior.iter().all(|e| e.is_finite()),
         "energia proposta invalida"
     );
+}
+
+// ---------------------------------------------------------------------------
+// S2c — RLS focado (λ/esquecimento por validação)
+// ---------------------------------------------------------------------------
+
+fn rls_fit(x: &[Vec<f32>], y: &[f32], dim: usize, lambda: f32, forget: f32) -> RlsReadout {
+    let mut r = RlsReadout::new(dim, lambda, forget).expect("rls");
+    for (s, &t) in x.iter().zip(y) {
+        r.observe(s, t).expect("obs");
+    }
+    r
+}
+
+fn rls_predict(r: &RlsReadout, x: &[Vec<f32>]) -> Vec<f64> {
+    let mut out = [0.0f32; 1];
+    let mut p = Vec::with_capacity(x.len());
+    for s in x {
+        r.predict_into(s, &mut out).expect("pred");
+        p.push(out[0] as f64);
+    }
+    p
+}
+
+#[test]
+#[ignore = "sonda: rodar com -- --ignored --nocapture"]
+fn s2c_rls_tuned() {
+    let t0 = Instant::now();
+    let cfg_base = ReservoirConfig::default();
+    let (washout, train_len, test_len) = (100usize, 1200usize, 500usize);
+    let seeds: Vec<u64> = (0..10u64).map(|i| SEED ^ ((i + 1) * 0x9E37_79B9)).collect();
+    let mg = mackey_pairs(train_len + test_len + washout + 1);
+    let (ni, nt) = narma10(train_len + test_len + washout + 1, 42);
+    let tasks: Vec<(&str, Vec<f32>, Vec<f32>)> =
+        vec![("mackey_glass", mg.0, mg.1), ("narma10", ni, nt)];
+    let lambdas = [0.01f32, 0.05, 0.1];
+    let forgets = [1.0f32, 0.995];
+
+    let mut table: Vec<(String, f64, f64, f64, f64, f64, f64)> = Vec::new();
+    for (name, inputs, targets) in &tasks {
+        let mut ridge_v = Vec::new();
+        let mut rls_v = Vec::new();
+        let mut lam_v = Vec::new();
+        let mut fg_v = Vec::new();
+        let mut inter_v = Vec::new();
+        for &seed in &seeds {
+            let cfg = ReservoirConfig { seed, ..cfg_base };
+            let mut states = collect_states(inputs, cfg, washout);
+            states.truncate(train_len + test_len);
+            let y: Vec<f32> = targets[washout..washout + train_len + test_len].to_vec();
+            let (mut xtr, mut xte) = (states[..train_len].to_vec(), states[train_len..].to_vec());
+            standardize(&mut xtr, &mut xte);
+            let (ytr, yte) = (&y[..train_len], &y[train_len..]);
+            let yte_f: Vec<f64> = yte.iter().map(|&v| v as f64).collect();
+
+            let mut ridge = RidgeReadout::new(cfg.n).expect("ridge");
+            for (s, &t) in xtr.iter().zip(ytr) {
+                ridge.observe(s, t).expect("obs");
+            }
+            ridge.solve(1e-4).expect("solve");
+            ridge_v.push(nmse(
+                &xte.iter()
+                    .map(|s| ridge.predict(s).expect("p") as f64)
+                    .collect::<Vec<_>>(),
+                &yte_f,
+            ));
+
+            // λ/esquecimento escolhidos SÓ na validação interna do treino.
+            let inner = train_len - 200;
+            let (xi, xv) = (&xtr[..inner], &xtr[inner..]);
+            let (yi, yv) = (&ytr[..inner], &ytr[inner..]);
+            let yv_f: Vec<f64> = yv.iter().map(|&v| v as f64).collect();
+            let mut best = (f64::INFINITY, lambdas[0], forgets[0]);
+            for &l in &lambdas {
+                for &f in &forgets {
+                    let r = rls_fit(xi, yi, cfg.n, l, f);
+                    let e = nmse(&rls_predict(&r, xv), &yv_f);
+                    if e < best.0 {
+                        best = (e, l, f);
+                    }
+                }
+            }
+            let r = rls_fit(&xtr, ytr, cfg.n, best.1, best.2);
+            rls_v.push(nmse(&rls_predict(&r, &xte), &yte_f));
+            lam_v.push(best.1 as f64);
+            fg_v.push(best.2 as f64);
+
+            // Interferência com os mesmos λ/esquecimento.
+            let q = train_len / 4;
+            let mut ri = rls_fit(&xtr[..q], &ytr[..q], cfg.n, best.1, best.2);
+            let a_test = &xtr[q..2 * q];
+            let a_ref: Vec<f64> = ytr[q..2 * q].iter().map(|&v| v as f64).collect();
+            let a1 = nmse(&rls_predict(&ri, a_test), &a_ref);
+            for (s, &t) in xtr[2 * q..4 * q].iter().zip(&ytr[2 * q..4 * q]) {
+                ri.observe(s, t).expect("obs");
+            }
+            let a2 = nmse(&rls_predict(&ri, a_test), &a_ref);
+            inter_v.push(a2 - a1);
+        }
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+        let (mr, ml) = (mean(&ridge_v), mean(&rls_v));
+        table.push((
+            name.to_string(),
+            mr,
+            ml,
+            ml / mr,
+            mean(&lam_v),
+            mean(&fg_v),
+            mean(&inter_v),
+        ));
+    }
+
+    let elapsed = t0.elapsed().as_secs_f64();
+    eprintln!("S2c SONDA (nao gate): RLS com λ/esquecimento por validacao interna");
+    eprintln!("task  ridge  rls  rls/ridge  lambda  forget  interferencia");
+    for (n, r, l, rl, la, fg, it) in &table {
+        eprintln!("{n:>12}  {r:.4}  {l:.4}  {rl:.3}  {la:.3}  {fg:.3}  {it:+.4}");
+    }
+    let ratio_mean = table.iter().map(|r| r.3).sum::<f64>() / table.len() as f64;
+    eprintln!(
+        "5 numeros: qualidade rls/ridge={ratio_mean:.3}; amostras={}; cpu_wall={elapsed:.3}s; heap_readout={} B; interferencia={:+.4}",
+        train_len * seeds.len() * tasks.len(),
+        (cfg_base.n + 1) * std::mem::size_of::<f64>() * 2,
+        table.iter().map(|r| r.6).sum::<f64>() / table.len() as f64
+    );
+
+    let rows = table
+        .iter()
+        .map(|(n, r, l, rl, la, fg, it)| {
+            format!(
+                "    {{\"task\": \"{n}\", \"ridge_nmse\": {r:.6}, \"rls_nmse\": {l:.6}, \"rls_over_ridge\": {rl:.4}, \"lambda\": {la:.4}, \"forget\": {fg:.4}, \"interference_rls\": {it:.4}}}"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",\n");
+    let verdict = if ratio_mean <= 1.2 {
+        "GO-rls"
+    } else {
+        "NO-GO-rls"
+    };
+    let json = format!(
+        "{{\n  \"probe\": \"S2c\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"seeds\": {},\n  \"train_len\": {train_len},\n  \"test_len\": {test_len},\n  \"washout\": {washout},\n  \"h1\": \"decidida 2026-12-21: sem backward global (nao sem gradiente)\",\n  \"validation\": \"ultimos 200 do treino (nunca o teste)\",\n  \"grid\": {{\"lambda\": [0.01, 0.05, 0.1], \"forget\": [1.0, 0.995]}},\n  \"tasks\": [\n{rows}\n  ],\n  \"five_numbers\": {{\n    \"qualidade_rls_over_ridge\": {ratio_mean:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_readout_bytes\": {},\n    \"interferencia_rls\": {:.4}\n  }},\n  \"verdict\": \"{verdict}\"\n}}\n",
+        seeds.len(),
+        train_len * seeds.len() * tasks.len(),
+        (cfg_base.n + 1) * std::mem::size_of::<f64>() * 2,
+        table.iter().map(|r| r.6).sum::<f64>() / table.len() as f64
+    );
+    let dir = Path::new("target/notoken");
+    fs::create_dir_all(dir).expect("create target/notoken");
+    fs::write(dir.join("s2c_rls_tuned.json"), json).expect("write s2c artifact");
+
+    assert!(
+        table.iter().all(|r| r.1.is_finite() && r.1 > 0.0),
+        "ridge invalido"
+    );
+    assert!(table.iter().all(|r| r.2.is_finite()), "rls invalido");
+}
+
+// ---------------------------------------------------------------------------
+// S4b — proposta por instância via memória FHRR (não a média)
+// ---------------------------------------------------------------------------
+
+fn encode_phase(v: &[f64], n: usize, dim: usize) -> Vec<f32> {
+    let mut p = vec![0.0f32; dim];
+    for i in 0..n {
+        p[i] = if v[i] >= 0.0 {
+            0.0
+        } else {
+            std::f32::consts::PI
+        };
+    }
+    p
+}
+
+#[test]
+#[ignore = "sonda: rodar com -- --ignored --nocapture"]
+fn s4b_fhrr_proposal() {
+    let t0 = Instant::now();
+    let n = 48usize;
+    let dim = 160usize;
+    let restarts = 5usize;
+    let families = 24usize;
+    let lambda = 1.0f64;
+    let mut rng = ChaCha8Rng::seed_from_u64(SEED);
+    let mut core = BsbCore::new(n, 200, 0.05);
+
+    // Família A: experiência do solver gravada em FHRR (chave = h, valor = solução).
+    let mut a_solutions: Vec<Vec<i8>> = Vec::new();
+    let role: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * TAU).collect();
+    let mut mem = FhrrStore::with_traces(dim, 6).expect("fhrr");
+    for _ in 0..families {
+        let (j, h) = ising_instance(n, &mut rng, 6);
+        let states = solve_states(&mut core, &j, &h, n, restarts, rng.gen());
+        let (best, _) = best_energy(&states, &j, &h, n);
+        let sf: Vec<f64> = best.iter().map(|&x| x as f64).collect();
+        mem.add_fact(&encode_phase(&h, n, dim), &role, &encode_phase(&sf, n, dim))
+            .expect("add_fact");
+        a_solutions.push(best);
+    }
+    let mask = vec![true; dim];
+
+    let mut e_base = Vec::new();
+    let mut e_prop = Vec::new();
+    let mut e_ctrl = Vec::new();
+    let mut ov = Vec::new();
+    let mut fallbacks = 0usize;
+    for _ in 0..families {
+        let (j, h) = ising_instance(n, &mut rng, 6);
+        let (sb, base) = best_energy(
+            &solve_states(&mut core, &j, &h, n, restarts, rng.gen()),
+            &j,
+            &h,
+            n,
+        );
+        let q = mem
+            .query_match(&encode_phase(&h, n, dim), &role, &mask)
+            .expect("query");
+        let proposal: Vec<f64> = if q.value_index < a_solutions.len() {
+            a_solutions[q.value_index]
+                .iter()
+                .map(|&x| x as f64)
+                .collect()
+        } else {
+            fallbacks += 1;
+            vec![0.0; n]
+        };
+        let h_prop: Vec<f64> = (0..n).map(|i| h[i] + lambda * proposal[i]).collect();
+        let ep = best_energy(
+            &solve_states(&mut core, &j, &h_prop, n, restarts, rng.gen()),
+            &j,
+            &h,
+            n,
+        )
+        .1;
+        // Controle: solução aleatória de A, mesma escala, sem recuperação.
+        let pick = rng.gen_range(0..a_solutions.len());
+        let ctrl: Vec<f64> = a_solutions[pick].iter().map(|&x| x as f64).collect();
+        let h_ctrl: Vec<f64> = (0..n).map(|i| h[i] + lambda * ctrl[i]).collect();
+        let ec = best_energy(
+            &solve_states(&mut core, &j, &h_ctrl, n, restarts, rng.gen()),
+            &j,
+            &h,
+            n,
+        )
+        .1;
+        e_base.push(base);
+        e_prop.push(ep);
+        e_ctrl.push(ec);
+        ov.push(phase_overlap(&sb, &proposal));
+    }
+
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    let win_prop =
+        e_base.iter().zip(&e_prop).filter(|(b, p)| p < b).count() as f64 / families as f64;
+    let win_ctrl =
+        e_base.iter().zip(&e_ctrl).filter(|(b, p)| p < b).count() as f64 / families as f64;
+    let dh: Vec<f64> = e_prop.iter().zip(&e_base).map(|(p, b)| p - b).collect();
+    let dh_ctrl: Vec<f64> = e_ctrl.iter().zip(&e_base).map(|(p, b)| p - b).collect();
+    let mut order: Vec<usize> = (0..families).collect();
+    order.sort_by(|&a, &b| ov[a].partial_cmp(&ov[b]).unwrap());
+    let q = families / 4;
+    let dh_low = mean(&order[..q].iter().map(|&i| dh[i]).collect::<Vec<_>>());
+    let dh_high = mean(
+        &order[families - q..]
+            .iter()
+            .map(|&i| dh[i])
+            .collect::<Vec<_>>(),
+    );
+
+    let elapsed = t0.elapsed().as_secs_f64();
+    eprintln!("S4b SONDA (nao gate): proposta por instancia via FHRR; lambda={lambda}; fallbacks={fallbacks}");
+    eprintln!(
+        "energia media: base {:.3}  proposta {:.3}  controle {:.3}",
+        mean(&e_base),
+        mean(&e_prop),
+        mean(&e_ctrl)
+    );
+    eprintln!(
+        "vitorias: proposta {win_prop:.2}  controle {win_ctrl:.2}  | delta H medio proposta {:+.4}  controle {:+.4}",
+        mean(&dh),
+        mean(&dh_ctrl)
+    );
+    eprintln!(
+        "interferencia por sobreposicao: quartil baixo {:+.4}  quartil alto {:+.4}",
+        dh_low, dh_high
+    );
+    eprintln!(
+        "5 numeros: qualidade win={win_prop:.2} dH={:+.4}; amostras={}; cpu_wall={elapsed:.3}s; heap={} B; interferencia(baixo-alto)={:+.4}",
+        mean(&dh),
+        families * restarts * 3,
+        mem.memory_bytes(),
+        dh_low - dh_high
+    );
+
+    let verdict = if win_prop >= 0.6 && mean(&dh) < 0.0 && win_ctrl <= win_prop {
+        "GO-fhrr-prior"
+    } else {
+        "NO-GO-fhrr-prior"
+    };
+    let json = format!(
+        "{{\n  \"probe\": \"S4b\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"n\": {n},\n  \"dim\": {dim},\n  \"families_a\": {families},\n  \"families_b\": {families},\n  \"restarts\": {restarts},\n  \"lambda\": {lambda},\n  \"fallbacks\": {fallbacks},\n  \"mean_energy\": {{\"baseline\": {:.6}, \"proposal\": {:.6}, \"control\": {:.6}}},\n  \"win_rate\": {{\"proposal\": {win_prop:.4}, \"control\": {win_ctrl:.4}}},\n  \"mean_delta_h\": {{\"proposal\": {:.6}, \"control\": {:.6}}},\n  \"interference_by_overlap\": {{\"low\": {dh_low:.6}, \"high\": {dh_high:.6}}},\n  \"five_numbers\": {{\n    \"qualidade_win_proposal\": {win_prop:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_bytes\": {},\n    \"interferencia_low_minus_high\": {:.4}\n  }},\n  \"verdict\": \"{verdict}\"\n}}\n",
+        mean(&e_base),
+        mean(&e_prop),
+        mean(&e_ctrl),
+        mean(&dh),
+        mean(&dh_ctrl),
+        families * restarts * 3,
+        mem.memory_bytes(),
+        dh_low - dh_high
+    );
+    let dir = Path::new("target/notoken");
+    fs::create_dir_all(dir).expect("create target/notoken");
+    fs::write(dir.join("s4b_fhrr_proposal.json"), json).expect("write s4b artifact");
+
+    assert!(
+        e_base.iter().all(|e| e.is_finite()),
+        "energia base invalida"
+    );
+    assert!(
+        e_prop.iter().all(|e| e.is_finite()),
+        "energia proposta invalida"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// S5 — lacuna de energia normalizada como sinal de abstenção
+// ---------------------------------------------------------------------------
+
+fn auc(scores: &[f64], positive: &[bool]) -> f64 {
+    let mut wins = 0.0f64;
+    let mut pos = 0.0f64;
+    let mut neg = 0.0f64;
+    for i in 0..scores.len() {
+        if !positive[i] {
+            continue;
+        }
+        pos += 1.0;
+        for j in 0..scores.len() {
+            if positive[j] {
+                continue;
+            }
+            if scores[i] > scores[j] {
+                wins += 1.0;
+            } else if scores[i] == scores[j] {
+                wins += 0.5;
+            }
+        }
+    }
+    for &p in positive {
+        if !p {
+            neg += 1.0;
+        }
+    }
+    if pos == 0.0 || neg == 0.0 {
+        return 0.5;
+    }
+    wins / (pos * neg)
+}
+
+fn percentile(sorted: &[f64], p: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    let idx = ((sorted.len() as f64 - 1.0) * p).round() as usize;
+    sorted[idx.min(sorted.len() - 1)]
+}
+
+#[test]
+#[ignore = "sonda: rodar com -- --ignored --nocapture"]
+fn s5_energy_gap_abstention() {
+    let t0 = Instant::now();
+    let dim = 160usize;
+    let traces = 6usize;
+    let m = 64usize;
+    let mut rng = ChaCha8Rng::seed_from_u64(SEED);
+    let relation: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * TAU).collect();
+    let relation_other: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * TAU).collect();
+    let mut store = FhrrStore::with_traces(dim, traces).expect("store");
+    let mut entities: Vec<Vec<f32>> = Vec::new();
+    for _ in 0..m {
+        let e: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * TAU).collect();
+        let v: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * TAU).collect();
+        store.add_fact(&e, &relation, &v).expect("add");
+        entities.push(e);
+    }
+    let mask = vec![true; dim];
+
+    // (is_id, correct, sim, role, margin, margin/|sim|)
+    let mut rows: Vec<(bool, bool, f64, f64, f64, f64)> = Vec::new();
+    let push = |rows: &mut Vec<(bool, bool, f64, f64, f64, f64)>,
+                h: aether_engine::core::fhrr::FhrrMatch,
+                is_id: bool,
+                expected: Option<usize>| {
+        let sim = h.similarity as f64;
+        let margin = h.margin as f64;
+        rows.push((
+            is_id,
+            expected.is_some_and(|i| h.value_index == i),
+            sim,
+            h.role_similarity as f64,
+            margin,
+            margin / sim.abs().max(1e-6),
+        ));
+    };
+    for i in 0..m {
+        let h = store
+            .query_match(&entities[i], &relation, &mask)
+            .expect("q");
+        push(&mut rows, h, true, Some(i));
+    }
+    for _ in 0..m {
+        let e: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * TAU).collect();
+        let h = store.query_match(&e, &relation, &mask).expect("q");
+        push(&mut rows, h, false, None);
+    }
+    for i in 0..m {
+        let h = store
+            .query_match(&entities[i], &relation_other, &mask)
+            .expect("q");
+        push(&mut rows, h, false, None);
+    }
+
+    let labels: Vec<bool> = rows.iter().map(|r| r.0).collect();
+    let scores: [Vec<f64>; 4] = [
+        rows.iter().map(|r| r.2).collect(),
+        rows.iter().map(|r| r.3).collect(),
+        rows.iter().map(|r| r.4).collect(),
+        rows.iter().map(|r| r.5).collect(),
+    ];
+    let names = ["sim", "role", "margin", "margin_norm"];
+    let mut per_score: Vec<(String, f64, f64, f64, f64)> = Vec::new();
+    for (k, sc) in scores.iter().enumerate() {
+        let cal: Vec<usize> = (0..rows.len()).filter(|&i| i % 2 == 0).collect();
+        let tst: Vec<usize> = (0..rows.len()).filter(|&i| i % 2 == 1).collect();
+        let mut id_cal: Vec<f64> = cal.iter().filter(|&&i| labels[i]).map(|&i| sc[i]).collect();
+        id_cal.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let thr = percentile(&id_cal, 0.30);
+        let id_t: Vec<usize> = tst.iter().copied().filter(|&i| labels[i]).collect();
+        let neg_t: Vec<usize> = tst.iter().copied().filter(|&i| !labels[i]).collect();
+        let coverage = id_t.iter().filter(|&&i| sc[i] >= thr).count() as f64 / id_t.len() as f64;
+        let abst = neg_t.iter().filter(|&&i| sc[i] < thr).count() as f64 / neg_t.len() as f64;
+        let false_act =
+            id_t.iter().filter(|&&i| sc[i] >= thr && !rows[i].1).count() as f64 / id_t.len() as f64;
+        per_score.push((
+            names[k].into(),
+            auc(
+                &tst.iter().map(|&i| sc[i]).collect::<Vec<_>>(),
+                &tst.iter().map(|&i| labels[i]).collect::<Vec<_>>(),
+            ),
+            coverage,
+            abst,
+            false_act,
+        ));
+    }
+
+    // Interferência: margem dos 64 primeiros após gravar mais 64.
+    let before: Vec<f64> = (0..m)
+        .map(|i| {
+            store
+                .query_match(&entities[i], &relation, &mask)
+                .expect("q")
+                .margin as f64
+        })
+        .collect();
+    for _ in 0..m {
+        let e: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * TAU).collect();
+        let v: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * TAU).collect();
+        store.add_fact(&e, &relation, &v).expect("add");
+    }
+    let after: Vec<f64> = (0..m)
+        .map(|i| {
+            store
+                .query_match(&entities[i], &relation, &mask)
+                .expect("q")
+                .margin as f64
+        })
+        .collect();
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    let interference = mean(&after) - mean(&before);
+
+    let elapsed = t0.elapsed().as_secs_f64();
+    eprintln!("S5 SONDA (nao gate): lacuna de energia como abstencao; m={m} D={dim}");
+    eprintln!("score  AUC  cobertura  abstencao  false_act");
+    for (n, a, c, ab, fa) in &per_score {
+        eprintln!("{n:>12}  {a:.3}  {c:.3}  {ab:.3}  {fa:.3}");
+    }
+    let best = per_score
+        .iter()
+        .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap())
+        .expect("score");
+    let gap_row = per_score
+        .iter()
+        .filter(|s| s.0 == "margin" || s.0 == "margin_norm")
+        .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap())
+        .expect("gap score");
+    eprintln!(
+        "5 numeros: qualidade AUC(gap {})={:.3}; melhor score geral {} AUC={:.3}; amostras={}; cpu_wall={elapsed:.3}s; heap={} B; interferencia(margem)={interference:+.4}",
+        gap_row.0,
+        gap_row.1,
+        best.0,
+        best.1,
+        rows.len(),
+        store.memory_bytes()
+    );
+
+    // O veredito é da HIPÓTESE (lacuna), não do melhor score da tabela: o papel
+    // (role) já é um sinal existente e não conta como descoberta desta sonda.
+    let verdict = if gap_row.1 > 0.8 && gap_row.3 >= 0.95 && gap_row.2 >= 0.7 && gap_row.4 == 0.0 {
+        "GO-gap"
+    } else {
+        "NO-GO-gap"
+    };
+    let rows_json = per_score
+        .iter()
+        .map(|(n, a, c, ab, fa)| {
+            format!(
+                "    {{\"score\": \"{n}\", \"auc\": {a:.4}, \"coverage\": {c:.4}, \"abstention\": {ab:.4}, \"false_act\": {fa:.4}}}"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",\n");
+    let json = format!(
+        "{{\n  \"probe\": \"S5\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"dim\": {dim},\n  \"facts\": {m},\n  \"queries\": {},\n  \"scores\": [\n{rows_json}\n  ],\n  \"gap_auc_melhor\": {:.4},\n  \"best_score_overall\": \"{}\",\n  \"five_numbers\": {{\n    \"qualidade_auc_gap\": {:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_bytes\": {},\n    \"interferencia_margem\": {interference:.4}\n  }},\n  \"verdict\": \"{verdict}\"\n}}\n",
+        rows.len(),
+        gap_row.1,
+        best.0,
+        gap_row.1,
+        rows.len(),
+        store.memory_bytes()
+    );
+    let dir = Path::new("target/notoken");
+    fs::create_dir_all(dir).expect("create target/notoken");
+    fs::write(dir.join("s5_energy_gap.json"), json).expect("write s5 artifact");
+
+    assert!(per_score.iter().all(|s| s.1.is_finite()), "AUC invalida");
+    assert!(interference.is_finite(), "interferencia invalida");
+}
+
+// ---------------------------------------------------------------------------
+// S1b — fronteira do cleanup denso (máscara mais difícil, 128 ocultas)
+// ---------------------------------------------------------------------------
+
+#[test]
+#[ignore = "sonda: rodar com -- --ignored --nocapture"]
+fn s1b_dense_cleanup_boundary() {
+    let t0 = Instant::now();
+    let hidden = 128usize;
+    let ms = [256usize, 512, 1024, 2048, 4096, 8192];
+    let iters_sweep = [1usize, 2, 4, 8];
+    let mut rows: Vec<(usize, usize)> = Vec::new();
+    for iters in iters_sweep {
+        let mut m_max = 0usize;
+        for &m in &ms {
+            let (err, _) = dense_run(m, iters, SEED, false, hidden);
+            if err < ANGULAR_GATE {
+                m_max = m;
+            }
+        }
+        rows.push((iters, m_max));
+    }
+    let (ctrl, _) = dense_run(256, CLEANUP_CAP, SEED, true, hidden);
+    let heap_largest = *ms.last().unwrap() * DIM * std::mem::size_of::<f32>();
+    let elapsed = t0.elapsed().as_secs_f64();
+    let m1 = rows[0].1;
+    let m8 = rows[rows.len() - 1].1;
+    let verdict = if m8 > m1 { "GO-iters" } else { "NO-GO-iters" };
+    eprintln!("S1b SONDA (nao gate): fronteira do cleanup denso; hidden={hidden} D={DIM}");
+    eprintln!("iters  M_max(erro < {ANGULAR_GATE} rad)");
+    for (i, m) in &rows {
+        eprintln!("  {i:>2}  {m}");
+    }
+    eprintln!(
+        "5 numeros: qualidade M8/M1={:.2}; amostras={}; cpu_wall={elapsed:.3}s; heap_m8192={heap_largest} B; interferencia(M8-M1)={}",
+        if m1 == 0 { 0.0 } else { m8 as f64 / m1 as f64 },
+        ms.len() * iters_sweep.len() * 20,
+        m8 as i64 - m1 as i64
+    );
+
+    let rows_json = rows
+        .iter()
+        .map(|(i, m)| format!("    {{\"iters\": {i}, \"m_max\": {m}}}"))
+        .collect::<Vec<_>>()
+        .join(",\n");
+    let json = format!(
+        "{{\n  \"probe\": \"S1b\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"dim\": {DIM},\n  \"hidden\": {hidden},\n  \"m_sweep\": {:?},\n  \"capacity\": [\n{rows_json}\n  ],\n  \"control_m256_rad\": {ctrl:.4},\n  \"five_numbers\": {{\n    \"qualidade_m8_over_m1\": {:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_m8192_bytes\": {heap_largest},\n    \"interferencia_m8_minus_m1\": {}\n  }},\n  \"verdict\": \"{verdict}\"\n}}\n",
+        ms,
+        if m1 == 0 { 0.0 } else { m8 as f64 / m1 as f64 },
+        ms.len() * iters_sweep.len() * 20,
+        m8 as i64 - m1 as i64
+    );
+    let dir = Path::new("target/notoken");
+    fs::create_dir_all(dir).expect("create target/notoken");
+    fs::write(dir.join("s1b_dense_boundary.json"), json).expect("write s1b artifact");
+
+    assert!(ctrl >= 0.5, "controle denso {ctrl} rad baixo demais");
+    assert!(rows.iter().all(|r| r.1 <= *ms.last().unwrap()));
+}
+
+// ---------------------------------------------------------------------------
+// S3 — reservoir de fase (dinâmica de Kuramoto congelada + readout ridge)
+// ---------------------------------------------------------------------------
+
+struct PhaseReservoir {
+    n: usize,
+    rows: Vec<Vec<(usize, f32)>>,
+    w_in: Vec<f32>,
+    theta: Vec<f32>,
+    delta: Vec<f32>,
+    leak: f32,
+    coupling: f32,
+    input_scale: f32,
+}
+
+impl PhaseReservoir {
+    fn new(n: usize, degree: usize, seed: u64) -> Self {
+        let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        let scale = 1.0 / (degree as f32).sqrt();
+        let rows: Vec<Vec<(usize, f32)>> = (0..n)
+            .map(|_| {
+                (0..degree)
+                    .map(|_| (rng.gen_range(0..n), (rng.gen::<f32>() * 2.0 - 1.0) * scale))
+                    .collect()
+            })
+            .collect();
+        let w_in = (0..n).map(|_| rng.gen::<f32>() * 2.0 - 1.0).collect();
+        let theta = (0..n).map(|_| rng.gen::<f32>() * TAU).collect();
+        Self {
+            n,
+            rows,
+            w_in,
+            theta,
+            delta: vec![0.0; n],
+            leak: 0.3,
+            coupling: 0.5,
+            input_scale: 0.5,
+        }
+    }
+
+    fn step(&mut self, u: f32) {
+        for j in 0..self.n {
+            let th_j = self.theta[j];
+            let mut s = 0.0f32;
+            for &(k, w) in &self.rows[j] {
+                s += w * (self.theta[k] - th_j).sin();
+            }
+            self.delta[j] = self.coupling * s + self.input_scale * self.w_in[j] * u;
+        }
+        for j in 0..self.n {
+            self.theta[j] = (self.theta[j] + self.leak * self.delta[j]).rem_euclid(TAU);
+        }
+    }
+
+    fn features(&self) -> Vec<f32> {
+        let mut f = Vec::with_capacity(2 * self.n);
+        for j in 0..self.n {
+            f.push(self.theta[j].cos());
+            f.push(self.theta[j].sin());
+        }
+        f
+    }
+
+    fn heap_bytes(&self) -> usize {
+        self.rows
+            .iter()
+            .map(|r| r.capacity() * std::mem::size_of::<(usize, f32)>())
+            .sum::<usize>()
+            + (self.w_in.len() + self.theta.len() + self.delta.len()) * std::mem::size_of::<f32>()
+    }
+}
+
+fn p50(mut v: Vec<f64>) -> f64 {
+    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    if v.is_empty() {
+        0.0
+    } else {
+        v[v.len() / 2]
+    }
+}
+
+fn fit_eval_lam(xtr: &[Vec<f32>], ytr: &[f32], xte: &[Vec<f32>], yte: &[f64], lambda: f64) -> f64 {
+    let dim = xtr[0].len();
+    let mut r = RidgeReadout::new(dim).expect("ridge");
+    for (s, &t) in xtr.iter().zip(ytr) {
+        r.observe(s, t).expect("obs");
+    }
+    r.solve(lambda).expect("solve");
+    let pred: Vec<f64> = xte
+        .iter()
+        .map(|s| r.predict(s).expect("pred") as f64)
+        .collect();
+    nmse(&pred, yte)
+}
+
+#[test]
+#[ignore = "sonda: rodar com -- --ignored --nocapture"]
+fn s3_phase_reservoir() {
+    let t0 = Instant::now();
+    let cfg_base = ReservoirConfig::default();
+    let (washout, train_len, test_len) = (100usize, 1200usize, 500usize);
+    let seeds: [u64; 5] = [SEED, SEED ^ 0x11, SEED ^ 0x22, SEED ^ 0x33, SEED ^ 0x44];
+    let mg = mackey_pairs(train_len + test_len + washout + 1);
+    let (ni, nt) = narma10(train_len + test_len + washout + 1, 42);
+    let tasks: Vec<(&str, Vec<f32>, Vec<f32>)> =
+        vec![("mackey_glass", mg.0, mg.1), ("narma10", ni, nt)];
+
+    let fit_eval = |xtr: &[Vec<f32>], ytr: &[f32], xte: &[Vec<f32>], yte: &[f64]| -> f64 {
+        // λ escolhido na validação interna (nunca no teste), para os dois braços.
+        let inner = xtr.len().saturating_sub(200).max(1);
+        let yv: Vec<f64> = ytr[inner..].iter().map(|&v| v as f64).collect();
+        let mut best = (f64::INFINITY, 1e-4f64);
+        for lam in [1e-4f64, 1e-2, 1.0] {
+            let e = fit_eval_lam(&xtr[..inner], &ytr[..inner], &xtr[inner..], &yv, lam);
+            if e < best.0 {
+                best = (e, lam);
+            }
+        }
+        fit_eval_lam(xtr, ytr, xte, yte, best.1)
+    };
+
+    let mut table: Vec<(String, f64, f64, f64, f64, f64)> = Vec::new(); // task, tanh, phase, ratio, p50us, inter
+    for (name, inputs, targets) in &tasks {
+        let mut tanh_v = Vec::new();
+        let mut phase_v = Vec::new();
+        let mut p50_v = Vec::new();
+        let mut inter_v = Vec::new();
+        for &seed in &seeds {
+            let mut tanh_states =
+                collect_states(inputs, ReservoirConfig { seed, ..cfg_base }, washout);
+            tanh_states.truncate(train_len + test_len);
+
+            let mut pr = PhaseReservoir::new(100, 10, seed);
+            let mut phase_states = Vec::new();
+            let mut times = Vec::new();
+            for (t, &u) in inputs.iter().enumerate() {
+                let s = Instant::now();
+                pr.step(u);
+                let dt = s.elapsed().as_secs_f64() * 1e6;
+                if t >= washout {
+                    phase_states.push(pr.features());
+                    times.push(dt);
+                }
+            }
+            phase_states.truncate(train_len + test_len);
+            p50_v.push(p50(times));
+
+            let y: Vec<f32> = targets[washout..washout + train_len + test_len].to_vec();
+            let (mut tt, mut tp) = (
+                tanh_states[..train_len].to_vec(),
+                phase_states[..train_len].to_vec(),
+            );
+            let (mut te_t, mut te_p) = (
+                tanh_states[train_len..].to_vec(),
+                phase_states[train_len..].to_vec(),
+            );
+            standardize(&mut tt, &mut te_t);
+            standardize(&mut tp, &mut te_p);
+            let (ytr, yte) = (&y[..train_len], &y[train_len..]);
+            let yte_f: Vec<f64> = yte.iter().map(|&v| v as f64).collect();
+            tanh_v.push(fit_eval(&tt, ytr, &te_t, &yte_f));
+            phase_v.push(fit_eval(&tp, ytr, &te_p, &yte_f));
+
+            // Interferência: readout treinado em B avaliado em A_test, menos
+            // readout treinado em A avaliado em A_test (braço de fase).
+            let q = train_len / 4;
+            let a_ref: Vec<f64> = ytr[q..2 * q].iter().map(|&v| v as f64).collect();
+            let a1 = fit_eval(&tp[..q], &ytr[..q], &tp[q..2 * q], &a_ref);
+            let a2 = fit_eval(&tp[2 * q..4 * q], &ytr[2 * q..4 * q], &tp[q..2 * q], &a_ref);
+            inter_v.push(a2 - a1);
+        }
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+        let (mt, mp) = (mean(&tanh_v), mean(&phase_v));
+        table.push((
+            name.to_string(),
+            mt,
+            mp,
+            mp / mt,
+            mean(&p50_v),
+            mean(&inter_v),
+        ));
+    }
+
+    let elapsed = t0.elapsed().as_secs_f64();
+    eprintln!("S3 SONDA (nao gate): reservoir de fase (Kuramoto congelado) x tanh");
+    eprintln!("task  tanh  phase  phase/tanh  p50_us  interferencia");
+    for (n, t, p, r, p50v, it) in &table {
+        eprintln!("{n:>12}  {t:.4}  {p:.4}  {r:.3}  {p50v:.1}  {it:+.4}");
+    }
+    let ratio_mean = table.iter().map(|r| r.3).sum::<f64>() / table.len() as f64;
+    let p50_max = table.iter().map(|r| r.4).fold(0.0, f64::max);
+    let inter_mean = table.iter().map(|r| r.5).sum::<f64>() / table.len() as f64;
+    let heap = PhaseReservoir::new(100, 10, SEED).heap_bytes()
+        + (2 * 100 + 1) * (2 * 100 + 1) * std::mem::size_of::<f64>();
+    eprintln!(
+        "5 numeros: qualidade phase/tanh={ratio_mean:.3}; amostras={}; cpu_wall={elapsed:.3}s; heap={heap} B; interferencia={inter_mean:+.4}",
+        train_len * seeds.len() * tasks.len()
+    );
+
+    let verdict = if ratio_mean <= 2.0 && p50_max <= 10_000.0 {
+        "GO-phase"
+    } else {
+        "NO-GO-phase"
+    };
+    let rows = table
+        .iter()
+        .map(|(n, t, p, r, p50v, it)| {
+            format!(
+                "    {{\"task\": \"{n}\", \"tanh_nmse\": {t:.6}, \"phase_nmse\": {p:.6}, \"phase_over_tanh\": {r:.4}, \"p50_us\": {p50v:.3}, \"interference_phase\": {it:.4}}}"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",\n");
+    let json = format!(
+        "{{\n  \"probe\": \"S3\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"seeds\": {},\n  \"n\": 100,\n  \"degree\": 10,\n  \"leak\": 0.3,\n  \"coupling\": 0.5,\n  \"input_scale\": 0.5,\n  \"train_len\": {train_len},\n  \"test_len\": {test_len},\n  \"washout\": {washout},\n  \"tasks\": [\n{rows}\n  ],\n  \"five_numbers\": {{\n    \"qualidade_phase_over_tanh\": {ratio_mean:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_bytes\": {heap},\n    \"interferencia_phase\": {inter_mean:.4}\n  }},\n  \"verdict\": \"{verdict}\"\n}}\n",
+        seeds.len(),
+        train_len * seeds.len() * tasks.len()
+    );
+    let dir = Path::new("target/notoken");
+    fs::create_dir_all(dir).expect("create target/notoken");
+    fs::write(dir.join("s3_phase_reservoir.json"), json).expect("write s3 artifact");
+
+    assert!(table.iter().all(|r| r.1.is_finite() && r.2.is_finite()));
+    assert!(p50_max <= 10_000.0, "p50 {p50_max} us acima de 10 ms");
 }
