@@ -18,6 +18,8 @@ use super::tool::{
 };
 use super::{Claim, ExpertId};
 use crate::core::certificate::Provenance;
+#[cfg(feature = "rls_edge_readout")]
+use crate::core::reservoir::RlsReadout;
 
 /// Adapta texto → [`Goal`] na borda (chamar **antes** do `ToolAgent`; sem ciclo).
 pub fn adapt_text(text: &str) -> Result<Goal, LanguageError> {
@@ -519,6 +521,106 @@ impl EdgeMemory {
     }
 }
 
+#[cfg(feature = "rls_edge_readout")]
+const RLS_FEATURES: usize = 6;
+
+/// Seleção da memória de borda por readout local (RLS), atrás da feature
+/// `rls_edge_readout`. Desligada, é um ZST e o caminho é `EdgeMemory::best`.
+#[derive(Debug, Default)]
+struct EdgeScorer {
+    #[cfg(feature = "rls_edge_readout")]
+    rls: Option<RlsReadout>,
+    #[cfg(feature = "rls_edge_readout")]
+    updates: u64,
+}
+
+impl EdgeScorer {
+    /// Melhor relação para o token: RLS quando treinado, senão contagem.
+    fn best(&self, memory: &EdgeMemory, fold: &str) -> Option<(&'static str, u32)> {
+        #[cfg(not(feature = "rls_edge_readout"))]
+        {
+            let _ = self;
+            memory.best(fold)
+        }
+        #[cfg(feature = "rls_edge_readout")]
+        {
+            let Some(rls) = self.rls.as_ref().filter(|_| self.updates > 0) else {
+                return memory.best(fold);
+            };
+            let mut entries: Vec<(&'static str, u32, usize)> = memory
+                .entries
+                .iter()
+                .enumerate()
+                .filter(|(_, ((t, _), _))| t == fold)
+                .map(|(i, ((_, c), n))| (*c, *n, i))
+                .collect();
+            if entries.len() < 2 {
+                return memory.best(fold);
+            }
+            entries.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)));
+            let total = entries.len();
+            let mut best: Option<(&'static str, u32, f32)> = None;
+            let mut out = [0.0f32; 1];
+            for (rank, (c, n, _)) in entries.iter().enumerate() {
+                let f = Self::features(*n, rank, total, c);
+                rls.predict_into(&f, &mut out).expect("rls");
+                if best.map_or(true, |(_, _, s)| out[0] > s) {
+                    best = Some((*c, *n, out[0]));
+                }
+            }
+            best.map(|(c, n, _)| (c, n))
+        }
+    }
+
+    /// Aprende com uma correção do host quando o token tem 2+ relações.
+    fn learn(&mut self, memory: &EdgeMemory, fold: &str, canon: &'static str) {
+        #[cfg(not(feature = "rls_edge_readout"))]
+        {
+            let _ = (self, memory, fold, canon);
+        }
+        #[cfg(feature = "rls_edge_readout")]
+        {
+            let mut entries: Vec<(&'static str, u32, usize)> = memory
+                .entries
+                .iter()
+                .enumerate()
+                .filter(|(_, ((t, _), _))| t == fold)
+                .map(|(i, ((_, c), n))| (*c, *n, i))
+                .collect();
+            if entries.len() < 2 {
+                return;
+            }
+            entries.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)));
+            let total = entries.len();
+            let rls = self
+                .rls
+                .get_or_insert_with(|| RlsReadout::new(RLS_FEATURES, 0.05, 1.0).expect("rls"));
+            for (rank, (c, n, _)) in entries.iter().enumerate() {
+                let f = Self::features(*n, rank, total, c);
+                let target = if *c == canon { 1.0 } else { 0.0 };
+                rls.observe(&f, target).expect("rls observe");
+            }
+            self.updates += 1;
+        }
+    }
+
+    #[cfg(feature = "rls_edge_readout")]
+    fn features(count: u32, rank: usize, total: usize, canonical: &str) -> [f32; RLS_FEATURES] {
+        [
+            (count as f32 / 5.0).min(1.0),
+            1.0 / (1.0 + rank as f32),
+            if rank == 0 { 1.0 } else { 0.0 },
+            if canonical_of(canonical).is_some() {
+                1.0
+            } else {
+                0.0
+            },
+            (total as f32 - rank as f32) / total as f32,
+            1.0,
+        ]
+    }
+}
+
 /// Canônica estável do léxico de relações.
 fn canonical_of(name: &str) -> Option<&'static str> {
     RELATIONS.iter().map(|(_, c)| *c).find(|c| *c == name)
@@ -632,6 +734,7 @@ impl<P: LanguagePort> LanguagePort for AdaptivePort<P> {
 pub struct ParserPort {
     next_id: u64,
     memory: EdgeMemory,
+    scorer: EdgeScorer,
 }
 
 impl ParserPort {
@@ -651,6 +754,10 @@ impl ParserPort {
     /// descartável e capado por [`EDGE_MEMORY_CAP`].
     pub fn feedback(&mut self, token: &str, canonical: &str) {
         self.memory.record(token, canonical);
+        let fold = fold_text(token.trim());
+        if let Some(canon) = canonical_of(canonical) {
+            self.scorer.learn(&self.memory, &fold, canon);
+        }
     }
 
     /// Memória de adaptação (telemetria/auditoria).
@@ -662,7 +769,7 @@ impl ParserPort {
     pub fn relation_candidates_for(&self, text: &str) -> Vec<(&'static str, f32)> {
         let toks = tokenize(text.trim());
         let consumed = vec![false; toks.len()];
-        relation_candidates(&toks, &consumed, &self.memory)
+        relation_candidates(&toks, &consumed, &self.memory, &self.scorer)
             .into_iter()
             .map(|c| (c.canonical, c.weight))
             .collect()
@@ -712,7 +819,7 @@ impl ParserPort {
 
         match hit.intent {
             "ask" => {
-                let cands = relation_candidates(&toks, &consumed, &self.memory);
+                let cands = relation_candidates(&toks, &consumed, &self.memory, &self.scorer);
                 margin = relation_margin(&cands);
                 match cands.first().copied() {
                     Some(chosen) => {
@@ -733,7 +840,7 @@ impl ParserPort {
                 }
             }
             "verify" => {
-                let cands = relation_candidates(&toks, &consumed, &self.memory);
+                let cands = relation_candidates(&toks, &consumed, &self.memory, &self.scorer);
                 if !cands.is_empty() {
                     margin = relation_margin(&cands);
                 }
@@ -990,7 +1097,12 @@ fn find_intent(toks: &[Tok<'_>]) -> Option<IntentHit> {
     None
 }
 
-fn relation_candidates(toks: &[Tok<'_>], consumed: &[bool], memory: &EdgeMemory) -> Vec<RelCand> {
+fn relation_candidates(
+    toks: &[Tok<'_>],
+    consumed: &[bool],
+    memory: &EdgeMemory,
+    scorer: &EdgeScorer,
+) -> Vec<RelCand> {
     let mut out: Vec<RelCand> = Vec::new();
     for (idx, tok) in toks.iter().enumerate() {
         if consumed[idx] {
@@ -1011,7 +1123,7 @@ fn relation_candidates(toks: &[Tok<'_>], consumed: &[bool], memory: &EdgeMemory)
         }
         // Adaptação test-time: a correção do host entra como evidência. Peso
         // cresce com a contagem; só sobrepõe o léxico quando a evidência basta.
-        if let Some((canon, n)) = memory.best(&tok.fold) {
+        if let Some((canon, n)) = scorer.best(memory, &tok.fold) {
             let mem_w = 8.0 + 2.0 * n as f32;
             match best {
                 Some((c, w)) if c == canon => best = Some((c, w + n as f32)),

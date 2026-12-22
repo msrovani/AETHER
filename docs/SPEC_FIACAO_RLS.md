@@ -101,3 +101,23 @@ caminho atual bit-a-bit; nenhum dado do SGDB é reescrito.
 3. Rodar **G-AQ** e **G-T0**.
 4. Registrar os cinco números (`qualidade`, `amostras`, `CPU`, `heap`, `interferência`) e
    levar o resultado ao dono: só HITL decide ligar o default.
+
+## 10. Resultados (2026-12-21)
+
+A implementação revelou que C1, como escrito, não tem alavanca: `relation_candidates`
+devolve no máximo **um** candidato por token, então re-ranquear depois dele não muda a
+escolha. A competição real está dentro da `EdgeMemory` (um token pode acumular várias
+correções canônicas). A fiação implementada é **C1'**: o RLS pontua as entradas da memória de
+borda.
+
+- Feature Cargo `rls_edge_readout`, **off** por default; desligada é um ZST e o caminho é
+  `EdgeMemory::best` bit-a-bit.
+- `EdgeScorer` em `src/agent/language.rs`: 6 features (contagem, rank, topo, canônico no
+  léxico, posição, viés), `RlsReadout` com `λ = 0,05`.
+- `tests/rls_edge_readout_gate.rs` (feature ligada): **4/4 PASS** — G-NEG, G-AQ,
+  determinismo e competição com duas relações.
+- Regressão do caminho default (feature desligada): `language_port_gate` **9/9 PASS**.
+- `G-T0`: pendente; só é exigido no dia em que o default for ligado.
+
+Veredito: plumbing válido e sem dano; **vantagem de qualidade não demonstrada** (o teste
+prova o mínimo, não que o RLS bata a memória por contagem).

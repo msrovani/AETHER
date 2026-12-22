@@ -86,6 +86,9 @@ jit = [
 affinity = ["dep:core_affinity", "dep:num_cpus"]
 # Fase 1 (OPENCODE): fonte de entropia de hardware opt-in.
 hw-entropy = []
+# G4-RLS: readout local (RLS) na seleção da memória de borda do parser (T2).
+# Off por default; spec em docs/SPEC_FIACAO_RLS.md.
+rls_edge_readout = []
 # GPU opt-in (docs/GPU_PLAN.md): GEMM do transplante. Sem a feature o crate e
 # CPU-only completo; com ela, fallback CPU se nao houver adapter.
 gpu = ["dep:wgpu", "dep:bytemuck"]
