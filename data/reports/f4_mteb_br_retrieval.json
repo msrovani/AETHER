@@ -12,6 +12,6 @@
     "Quati": { "bge_m3": 0.59436, "bm25s": 0.4228, "random_encoder": 0.0 },
     "BRTaxQAR": { "bge_m3": 0.37718, "bm25s": 0.41094, "random_encoder": 0.01332 }
   },
-  "reading": "BGE-M3 supera o BM25 em 4 de 6 tarefas (FaqBacen, MedPT, JurisTCU, Quati) e perde em 2 (FaQuADIR, BRTaxQAR); todos os sistemas ficam muito acima do acaso. Dominio juridico/tributario tende a favorecer termo exato.",
+  "reading": "Descritivo: BGE-M3 ganhou em 4 das 6 medidas (FaqBacen, MedPT, JurisTCU, Quati) e perdeu em 2 (FaQuADIR, BRTaxQAR). O teste de sinal NAO e significativo: P(>=4 | 6, p=0,5) = 22/64 ~= 0,34. Logo, 2 das 6 tarefas favorecem o lexical e o padrao por dominio NAO e consistente (JurisTCU tambem e juridico e o denso vence). Todos os sistemas ficam ordens de grandeza acima do acaso; no BRTaxQAR o piso relevante e o BM25 (0,411) e a diferenca denso-BM25 (-0,034) so vira conclusao com IC por consulta.",
   "note": "Subconjunto de retrieval do MTEB-BR (o benchmark completo tem 21 tarefas). O BRTaxQAR estourou a VRAM de 6 GB na GPU e foi medido em CPU. Evidencia bruta: nao e claim de gate."
 }
