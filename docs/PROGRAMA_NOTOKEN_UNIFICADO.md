@@ -513,3 +513,24 @@ Leituras:
   allocador no `step_into`.
 - Registros: `md/L3/mcp/1797904740018010` (G4), `md/L3/mcp/1797904740043011` (S4c),
   `md/L3/mcp/1797904740059012` (S5b), `md/L3/mcp/1797904740064013` (T0-coexistência).
+
+## 19. Integração do laço e G-T0 com RLS (2026-12-21)
+
+| Corrida | Artefato | Resultado | Veredito |
+|---|---|---|---|
+| **G-T0** com `rls_edge_readout` ligada | `t0_envelope_gate` | footprint `227.380` B (teto `1.250.000`), `hot_allocs = 0`, pico `0,22 MB` | **PASS** — a fiação RLS custa `0 B` no `T0` |
+| **S-LAÇO** (6 etapas num fluxo) | `target/notoken/notoken_loop.json` | cobertura `0,92` vs baseline `1,00`; acerto `0,92`; `false_act 0,25` nos dois; abst. OOD `0,00` nos dois; one-hot do solver `1,00`; `cpu 0,004 s` | **GO técnico pelo critério fraco; NO-GO pela invariante `false_act = 0`** |
+
+Leituras:
+- O laço **integra**: as seis etapas executam sobre um `NotokenState` tipado, o QUBO one-hot
+  resolve (`1,00`) e o artefato sai. Mas ele **não abstém OOD** e comete `false_act`.
+- **O critério congelado era fraco**: comparei com o baseline em vez de exigir a invariante
+  do projeto (`false_act = 0`). Pela invariante, o resultado é NO-GO. Lição para os próximos
+  probes: critério absoluto primeiro, comparação relativa depois.
+- Causa provável: a similaridade FHRR não cai em OOD e a margem não separa (consistente com
+  S5); o sinal que separa é `role` (S5b, AUC `1,0`). O próximo probe deve usar `role` na
+  decisão, com critério novo congelado.
+- `docs/T0_ENVELOPE.md` congela `225.460` B; a corrida de hoje mede `227.380` B. O drift de
+  `+1.920` B é anterior à feature RLS e continua dentro do teto, mas o doc precisa ser
+  reconciliado.
+- Registros: `md/L3/mcp/1797906446727016` (G-T0), `md/L3/mcp/1797906446735017` (S-LAÇO).
