@@ -1,6 +1,7 @@
 # Especificação do gate G4-RLS (candidato)
 
-Data: **2026-12-21** · Status: **candidato; NÃO promovido**. A promoção exige HITL.
+Data: **2026-12-21** · Status: **PASS técnico + AUTORIZADO pelo dono em 2026-12-21** (chat).
+A marca `255`/HITL server-side não é concedida por texto; o registro da decisão fica em autoridade `120`.
 Base: sonda S2c em `docs/PROGRAMA_NOTOKEN_UNIFICADO.md` §16.
 
 ## Claim
@@ -19,9 +20,21 @@ reservatório congelado**, sem passo para trás global.
   3. interferência média `<= 0`.
 - **FAIL** se qualquer um falhar.
 
+## Decisão (2026-12-21)
+
+O dono autorizou o G4-RLS após o PASS técnico na corrida de confirmação:
+Mackey-Glass `0,036` · NARMA-10 `1,020` · interferência média `−0,2432`.
+
+Fica **autorizado o uso de RLS como regra de aprendizado local de readout**. Nenhum default,
+dependência ou escopo muda por esta decisão. A fiação de RLS em qualquer caminho do núcleo
+exige spec própria e medição no gate correspondente.
+
+Registro da decisão: `md/L3/mcp/1797904955886014` (autoridade `120`).
+
 ## O que o PASS não é
 
-- Não é promoção a gate nem autoridade `255`.
+- Não é autoridade `255` no DB: a autorização do dono é uma decisão registrada em `120`;
+  `255` exige o segredo HITL do servidor.
 - RLS é segunda ordem (usa `P`); “local” aqui = **sem backward global**.
 - Não cobre EP não-linear nem redes profundas.
 - Não muda default, dependência ou escopo.

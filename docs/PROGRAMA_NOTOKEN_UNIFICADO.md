@@ -495,7 +495,7 @@ Leituras:
 
 | Item | Ensaio/sonda | Resultado | Veredito |
 |---|---|---|---|
-| **1** G4-RLS | ensaio de gate (`docs/SPEC_G4_RLS_GATE.md`) | seeds novas: MG `0,036`; NARMA `1,020`; média `0,528`; interferência `−0,2432` | **PASS técnico; HITL pendente** |
+| **1** G4-RLS | ensaio de gate (`docs/SPEC_G4_RLS_GATE.md`) | seeds novas: MG `0,036`; NARMA `1,020`; média `0,528`; interferência `−0,2432` | **PASS técnico + autorizado pelo dono (2026-12-21); `255` server-side pendente** |
 | **2** S4c | λ escolhido em A | λ `0,1` (`ΔH_A −0,025`); em B: vitórias `0,04`, `ΔH +0,094`, controle `+0,026`; gap A→B `+0,120` | **NO-GO-lambda-A** |
 | **3** S5b | `role` calibrado para abstenção | cobertura `1,000`; abst. OOD `1,000`; ambígua `1,000`; `false_act 0`; margem `0,793` | **GO-role** |
 | **4** T0-coexistência | soma de `memory_bytes` | PLH `92.160` + FHRR `666.112` + organismo `225.460` = `983.732` B | **cabe** (79% do envelope) |
