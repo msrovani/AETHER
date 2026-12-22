@@ -4,6 +4,7 @@ Data: **2026-12-21** · Status: **PASS técnico + AUTORIZADO pelo dono em 2026-1
 A marca `255`/HITL server-side não é concedida por texto; o registro da decisão está em
 autoridade `200` (promovido pelo dono em 2026-12-21).
 Base: sonda S2c em `docs/PROGRAMA_NOTOKEN_UNIFICADO.md` §16.
+Fiação autorizada por esta decisão: `docs/SPEC_FIACAO_RLS.md` (candidato; gates antes de default).
 
 ## Claim
 
