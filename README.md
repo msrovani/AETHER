@@ -70,6 +70,8 @@ API: [docs/EXTERNAL_API.md](docs/EXTERNAL_API.md). O hub **observa** (ACQ); a IA
 * **docs/AETHER_AGENT_ROADMAP.md** - plano v0.1→v1.0: autonomia (autoescolha EFE/UCB), transplante em escala e híbrido LLM; tiers e gates.
 * **docs/ADR_AGENT.md** — decisões (T2, sem gradiente, memória=prior, feedback verificado, linguagem na borda).
 * **docs/LANGUAGE_PORT.md** — por que “LLM de borda” e alternativas (parser/gramática, LCM/conceito, reservoir/ESN, xLSTM/RWKV/Mamba/BLT, difusão, spiking, VSA/JEPA) com papers e gates.
+* **docs/PESQUISA_NOTOKEN_2026-12.md** — pesquisa 2026 de IA não-token: aderência (A/B/C), convergência (energia, VSA, aprendizado local, substrato, verificação) e o que destranca sem hardware.
+* **docs/PROGRAMA_NOTOKEN_UNIFICADO.md** — programa unificado não-token: um laço (codificar → assentar → situar → decidir → aprender → verificar), sondas S1–S6 testáveis no HW dev/test e ordem de execução.
 * **docs/LESSONS_AETHER_AGENT.md** - lições do agente: o que quebrou, invariantes e receitas.
 * **AGENTS.md** — ritual para agentes de IA usarem a memória (`context` antes, `put` depois) sem tratar memória como instrução.
 

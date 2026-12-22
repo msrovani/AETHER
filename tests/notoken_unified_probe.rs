@@ -1,0 +1,942 @@
+//! Sonda S1 do programa unificado não-token (`docs/PROGRAMA_NOTOKEN_UNIFICADO.md`).
+//!
+//! **Sonda ≠ gate.** Este teste mede, imprime os cinco números e grava
+//! `target/notoken/s1_phase_precision.json`; ele não promove default nem claim.
+//!
+//! Pergunta: fase quantizada em 8 bits mantém a capacidade do FHRR em `f32`, e o
+//! cleanup denso (Modern Hopfield) converge dentro do teto de 8 iterações?
+//!
+//! Rodar:
+//! `cargo test --release --no-default-features --features m5 --test notoken_unified_probe -- --ignored --nocapture`
+
+#![allow(clippy::needless_range_loop)]
+
+use rand::{Rng, SeedableRng};
+use rand_chacha::ChaCha8Rng;
+use std::f32::consts::TAU;
+use std::fs;
+use std::path::Path;
+use std::time::Instant;
+
+use aether_engine::core::certificate;
+use aether_engine::core::fhrr::FhrrStore;
+use aether_engine::core::logic_pipeline::BsbCore;
+use aether_engine::core::reservoir::{
+    mackey_glass, narma10, Reservoir, ReservoirConfig, RidgeReadout, RlsReadout,
+};
+use aether_engine::phase_memory::dense_recall;
+
+const SEED: u64 = 0xA37E_2026;
+/// Dimensão canônica (`core::phase_language::D`).
+const DIM: usize = 160;
+const TRACES: usize = 6;
+const RECALL_TARGET: f64 = 0.95;
+/// Teto de iterações de cleanup decidido na revisão R1 do programa.
+const CLEANUP_CAP: usize = 8;
+const DENSE_LAMBDA: f32 = 20.0;
+/// Erro angular médio aceitável nas posições ocultas (rad).
+const ANGULAR_GATE: f32 = 0.15;
+const M_SWEEP: [usize; 6] = [8, 16, 32, 64, 128, 256];
+const BITS_SWEEP: [u32; 6] = [4, 6, 8, 10, 12, 24];
+const DENSE_M: [usize; 7] = [128, 256, 512, 1024, 2048, 4096, 8192];
+const ITER_SWEEP: [usize; 4] = [1, 2, 4, 8];
+
+fn random_phases(rng: &mut ChaCha8Rng, dim: usize) -> Vec<f32> {
+    (0..dim).map(|_| rng.gen::<f32>() * TAU).collect()
+}
+
+/// Fase → índice inteiro de `2^bits` bins → fase. É o qFHRR desta sonda.
+fn quantize(phases: &[f32], bits: u32) -> Vec<f32> {
+    let bins = 1u32 << bits;
+    phases
+        .iter()
+        .map(|&p| {
+            let q = ((p / TAU) * bins as f32).round() as i64;
+            let q = q.rem_euclid(bins as i64) as f32;
+            q * TAU / bins as f32
+        })
+        .collect()
+}
+
+fn wrapped_abs(a: f32, b: f32) -> f32 {
+    let mut d = (a - b) % TAU;
+    if d > std::f32::consts::PI {
+        d -= TAU;
+    }
+    if d < -std::f32::consts::PI {
+        d += TAU;
+    }
+    d.abs()
+}
+
+struct StoreRun {
+    recall: f64,
+    /// Fração em que a consulta da entidade `i` devolve o valor `(i+1) mod m`
+    /// (rótulo falso). Perto de `1/m` = sem vazamento.
+    control: f64,
+    bytes: usize,
+    old_recall: f64,
+    new_recall: f64,
+}
+
+fn store_run(m: usize, bits: u32, seed: u64) -> StoreRun {
+    let mut rng = ChaCha8Rng::seed_from_u64(seed ^ ((bits as u64) << 32) ^ (m as u64));
+    let relation = quantize(&random_phases(&mut rng, DIM), bits);
+    let mut entities: Vec<Vec<f32>> = Vec::with_capacity(m);
+    let mut store = FhrrStore::with_traces(DIM, TRACES).expect("store");
+    for _ in 0..m {
+        let e = quantize(&random_phases(&mut rng, DIM), bits);
+        let v = quantize(&random_phases(&mut rng, DIM), bits);
+        store.add_fact(&e, &relation, &v).expect("add_fact");
+        entities.push(e);
+    }
+
+    let mask = vec![true; DIM];
+    let mut hits = 0usize;
+    let mut ctrl = 0usize;
+    for i in 0..m {
+        let h = store
+            .query_match(&entities[i], &relation, &mask)
+            .expect("query");
+        if h.value_index == i {
+            hits += 1;
+        }
+        if h.value_index == (i + 1) % m {
+            ctrl += 1;
+        }
+    }
+
+    let w = 32.min(m / 2).max(1);
+    let mut old = 0usize;
+    let mut new = 0usize;
+    for i in 0..w {
+        let h = store
+            .query_match(&entities[i], &relation, &mask)
+            .expect("q old");
+        if h.value_index == i {
+            old += 1;
+        }
+        let j = m - w + i;
+        let h = store
+            .query_match(&entities[j], &relation, &mask)
+            .expect("q new");
+        if h.value_index == j {
+            new += 1;
+        }
+    }
+
+    StoreRun {
+        recall: hits as f64 / m as f64,
+        control: ctrl as f64 / m as f64,
+        bytes: store.memory_bytes(),
+        old_recall: old as f64 / w as f64,
+        new_recall: new as f64 / w as f64,
+    }
+}
+
+/// Erro angular médio nas posições ocultas e bytes dos padrões.
+/// `control = true` desalinha padrões e pistas (a pista não está no banco).
+fn dense_run(m: usize, iters: usize, seed: u64, control: bool) -> (f32, usize) {
+    let mut rng = ChaCha8Rng::seed_from_u64(
+        seed ^ ((iters as u64) << 32) ^ (m as u64) ^ if control { 0xDEAD_BEEF } else { 0 },
+    );
+    let patterns: Vec<Vec<f32>> = (0..m).map(|_| random_phases(&mut rng, DIM)).collect();
+    let bank: Vec<Vec<f32>> = if control {
+        // Controle: banco INDEPENDENTE. A pista consultada não está nele, então o
+        // erro de reconstrução tem que ser alto. (Permutar o mesmo conjunto não
+        // serve: o padrão continua presente no banco.)
+        let mut rng2 = ChaCha8Rng::seed_from_u64(seed ^ 0x5EED_0001 ^ (m as u64));
+        (0..m).map(|_| random_phases(&mut rng2, DIM)).collect()
+    } else {
+        patterns.clone()
+    };
+
+    let hidden = 64.min(DIM / 2);
+    // stride 37 é coprimo de 160: posições ocultas distintas.
+    let hide: Vec<usize> = (0..hidden).map(|h| (h * 37 + 11) % DIM).collect();
+    let mut is_hidden = vec![false; DIM];
+    for &h in &hide {
+        is_hidden[h] = true;
+    }
+
+    let n_q = m.min(20);
+    let mut err = 0.0f32;
+    let mut count = 0usize;
+    for q in 0..n_q {
+        let p = &patterns[q];
+        let mut cue = vec![Some(0.0f32); DIM];
+        for j in 0..DIM {
+            cue[j] = if is_hidden[j] { None } else { Some(p[j]) };
+        }
+        let out = dense_recall(&bank, &cue, DENSE_LAMBDA, iters);
+        for j in 0..DIM {
+            if is_hidden[j] {
+                err += wrapped_abs(out[j], p[j]);
+                count += 1;
+            }
+        }
+    }
+    (err / count as f32, m * DIM * std::mem::size_of::<f32>())
+}
+
+/// B0 não é sonda de mecanismo: é a régua congelada da Onda 0
+/// (`docs/ONDA0_FECHAMENTO_2026-12-18.md`, `docs/ESTRELA_NORTE_NOTOKEN.md`).
+/// Materializa o baseline que cada sonda precisa superar na sua dimensão.
+/// (Antes chamado S0; renomeado para não colidir com o S0 de corpo/snapshot do
+/// projeto.)
+#[test]
+fn b0_baseline_ruler() {
+    const COVERAGE_GLOBAL: f64 = 1.00;
+    const COVERAGE_MIN_TRACK: f64 = 1.00;
+    const WORKFLOWS_GE3: f64 = 1.00;
+    const CANDIDATE_REDUCTION: f64 = 0.75;
+    const P50_T2_MS: f64 = 1.271;
+    const FALSE_ACT: u64 = 0;
+
+    let artifact = Path::new("target/onda0/onda0_q3_roteiro_report.json");
+    let artifact_present = artifact.exists();
+    let json = format!(
+        "{{\n  \"baseline\": \"B0\",\n  \"kind\": \"regua (nao sonda)\",\n  \"source\": \"docs/ONDA0_FECHAMENTO_2026-12-18.md + docs/ESTRELA_NORTE_NOTOKEN.md\",\n  \"artifact_present\": {artifact_present},\n  \"artifact_path\": \"target/onda0/onda0_q3_roteiro_report.json\",\n  \"coverage_global\": {COVERAGE_GLOBAL},\n  \"coverage_min_track\": {COVERAGE_MIN_TRACK},\n  \"workflows_ge3_steps\": {WORKFLOWS_GE3},\n  \"candidate_reduction\": {CANDIDATE_REDUCTION},\n  \"p50_t2_ms\": {P50_T2_MS},\n  \"false_act\": {FALSE_ACT},\n  \"note\": \"regua: cada sonda reporta delta na sua dimensao contra B0; nao promove gate\"\n}}\n"
+    );
+    let dir = Path::new("target/notoken");
+    fs::create_dir_all(dir).expect("create target/notoken");
+    fs::write(dir.join("b0_baseline.json"), json).expect("write b0 artifact");
+
+    assert!((0.0..=1.0).contains(&COVERAGE_GLOBAL));
+    assert!((0.0..=1.0).contains(&COVERAGE_MIN_TRACK));
+    assert_eq!(FALSE_ACT, 0, "invariante G5/G7");
+    assert!(P50_T2_MS <= 50.0, "G6: p50 acima do teto de 50 ms");
+    assert!(
+        CANDIDATE_REDUCTION >= 0.30,
+        "metrica de aquisicao: piso 30%"
+    );
+}
+
+#[test]
+#[ignore = "sonda: rodar com -- --ignored --nocapture"]
+fn s1_phase_precision_capacity() {
+    let t0 = Instant::now();
+
+    let mut store_rows: Vec<(u32, usize)> = Vec::new();
+    for bits in BITS_SWEEP {
+        let mut k_max = 0usize;
+        for m in M_SWEEP {
+            let r = store_run(m, bits, SEED);
+            if r.recall >= RECALL_TARGET {
+                k_max = m;
+            }
+        }
+        store_rows.push((bits, k_max));
+    }
+
+    let k_of = |bits: u32| {
+        store_rows
+            .iter()
+            .find(|(b, _)| *b == bits)
+            .map(|(_, k)| *k)
+            .unwrap_or(0)
+    };
+    let float_k = k_of(24);
+    let k8 = k_of(8);
+    let ratio8 = if float_k == 0 {
+        0.0
+    } else {
+        k8 as f64 / float_k as f64
+    };
+
+    let mut dense_rows: Vec<(usize, usize)> = Vec::new();
+    for iters in ITER_SWEEP {
+        let mut m_max = 0usize;
+        for m in DENSE_M {
+            let (err, _) = dense_run(m, iters, SEED, false);
+            if err < ANGULAR_GATE {
+                m_max = m;
+            }
+        }
+        dense_rows.push((iters, m_max));
+    }
+
+    let ref128 = store_run(128, 8, SEED);
+    let ctrl_store = store_run(64, 8, SEED).control;
+    let (dense_ctrl, dense_bytes) = dense_run(256, CLEANUP_CAP, SEED, true);
+    let elapsed = t0.elapsed().as_secs_f64();
+
+    let verdict = if ratio8 >= 0.9 {
+        "GO-8bit"
+    } else if ratio8 >= 0.5 {
+        "CONDICIONAL-8bit"
+    } else {
+        "NO-GO-8bit"
+    };
+
+    eprintln!("S1 SONDA (nao gate) seed={SEED} D={DIM} K={TRACES} cleanup_cap={CLEANUP_CAP}");
+    eprintln!("bits  K_max(recall >= {RECALL_TARGET})");
+    for (b, k) in &store_rows {
+        eprintln!("  {b:>2}  {k}");
+    }
+    eprintln!("iters M_max(erro < {ANGULAR_GATE} rad)");
+    for (i, m) in &dense_rows {
+        eprintln!("  {i:>2}  {m}");
+    }
+    eprintln!(
+        "5 numeros: qualidade ratio8={ratio8:.3}; amostras={}; cpu_wall={elapsed:.3}s; heap_m128={} B; interferencia(old-new)={:.3}",
+        M_SWEEP.iter().sum::<usize>() * BITS_SWEEP.len(),
+        ref128.bytes,
+        ref128.old_recall - ref128.new_recall
+    );
+    eprintln!(
+        "controles: store_m64={ctrl_store:.4} (1/m = 0.0156); dense_m256={dense_ctrl:.4} rad (deve ser alto)"
+    );
+
+    let store_json = store_rows
+        .iter()
+        .map(|(b, k)| format!("    {{\"bits\": {b}, \"k_max\": {k}}}"))
+        .collect::<Vec<_>>()
+        .join(",\n");
+    let dense_json = dense_rows
+        .iter()
+        .map(|(i, m)| format!("    {{\"iters\": {i}, \"m_max\": {m}}}"))
+        .collect::<Vec<_>>()
+        .join(",\n");
+    let json = format!(
+        "{{\n  \"probe\": \"S1\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"dim\": {DIM},\n  \"traces\": {TRACES},\n  \"recall_target\": {RECALL_TARGET},\n  \"cleanup_cap\": {CLEANUP_CAP},\n  \"store_capacity\": [\n{store_json}\n  ],\n  \"dense_capacity\": [\n{dense_json}\n  ],\n  \"five_numbers\": {{\n    \"qualidade_ratio_8bit_vs_float\": {ratio8:.4},\n    \"amostras_fatos_consultados\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_bytes_m128\": {},\n    \"interferencia_old_minus_new_m128\": {:.4}\n  }},\n  \"control_store_m64_bits8\": {ctrl_store:.4},\n  \"control_dense_m256_iters8_rad\": {dense_ctrl:.4},\n  \"dense_pattern_bytes_m256\": {dense_bytes},\n  \"verdict\": \"{verdict}\"\n}}\n",
+        M_SWEEP.iter().sum::<usize>() * BITS_SWEEP.len(),
+        ref128.bytes,
+        ref128.old_recall - ref128.new_recall
+    );
+
+    let dir = Path::new("target/notoken");
+    fs::create_dir_all(dir).expect("create target/notoken");
+    fs::write(dir.join("s1_phase_precision.json"), json).expect("write artifact");
+
+    // Validade da sonda (não é o critério GO/NO-GO).
+    assert!(
+        float_k >= 8,
+        "capacidade float {float_k} < 8: sonda invalida"
+    );
+    assert!(
+        ctrl_store <= 0.20,
+        "controle do store {ctrl_store} alto demais (vazamento?)"
+    );
+    assert!(
+        dense_ctrl >= 0.5,
+        "controle denso {dense_ctrl} rad baixo demais (vazamento?)"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// S2 — aprendizado local no readout
+// ridge (global, fechado) × delta (local, online) × RLS (local, online)
+// ---------------------------------------------------------------------------
+
+fn mackey_pairs(n: usize) -> (Vec<f32>, Vec<f32>) {
+    let series = mackey_glass(n + 1, 17, 1.0);
+    (series[..n].to_vec(), series[1..=n].to_vec())
+}
+
+fn collect_states(inputs: &[f32], cfg: ReservoirConfig, washout: usize) -> Vec<Vec<f32>> {
+    let mut res = Reservoir::new(cfg).expect("reservoir");
+    let mut out = Vec::with_capacity(inputs.len().saturating_sub(washout));
+    for (t, &u) in inputs.iter().enumerate() {
+        let s = res.step(u);
+        if t >= washout {
+            out.push(s.to_vec());
+        }
+    }
+    out
+}
+
+/// Padroniza por dimensão usando só as estatísticas do treino.
+fn standardize(train: &mut [Vec<f32>], test: &mut [Vec<f32>]) {
+    let dim = train[0].len();
+    let n = train.len() as f64;
+    let mut mean = vec![0.0f64; dim];
+    for s in train.iter() {
+        for j in 0..dim {
+            mean[j] += s[j] as f64;
+        }
+    }
+    for m in mean.iter_mut() {
+        *m /= n;
+    }
+    let mut sd = vec![0.0f64; dim];
+    for s in train.iter() {
+        for j in 0..dim {
+            let d = s[j] as f64 - mean[j];
+            sd[j] += d * d;
+        }
+    }
+    for v in sd.iter_mut() {
+        *v = (*v / n).sqrt().max(1e-6);
+    }
+    for s in train.iter_mut().chain(test.iter_mut()) {
+        for j in 0..dim {
+            s[j] = ((s[j] as f64 - mean[j]) / sd[j]) as f32;
+        }
+    }
+}
+
+fn nmse(pred: &[f64], target: &[f64]) -> f64 {
+    let mean = target.iter().sum::<f64>() / target.len() as f64;
+    let var: f64 = target.iter().map(|t| (t - mean) * (t - mean)).sum();
+    let se: f64 = pred
+        .iter()
+        .zip(target)
+        .map(|(p, t)| (p - t) * (p - t))
+        .sum();
+    se / var.max(1e-12)
+}
+
+fn dot(w: &[f64], b: f64, s: &[f32]) -> f64 {
+    b + w.iter().zip(s).map(|(a, x)| a * (*x as f64)).sum::<f64>()
+}
+
+struct Learned {
+    w: Vec<f64>,
+    b: f64,
+}
+
+fn delta_train(x: &[Vec<f32>], y: &[f32], dim: usize, epochs: usize) -> Learned {
+    delta_train_cfg(x, y, dim, 0.5 / dim as f64, epochs)
+}
+
+fn delta_train_cfg(x: &[Vec<f32>], y: &[f32], dim: usize, eta: f64, epochs: usize) -> Learned {
+    let mut w = vec![0.0f64; dim];
+    let mut b = 0.0f64;
+    for _ in 0..epochs {
+        for (s, &t) in x.iter().zip(y) {
+            let e = t as f64 - dot(&w, b, s);
+            for j in 0..dim {
+                w[j] += eta * e * s[j] as f64;
+            }
+            b += eta * e;
+        }
+    }
+    Learned { w, b }
+}
+
+fn delta_continue(l: &mut Learned, x: &[Vec<f32>], y: &[f32], dim: usize, eta: f64, epochs: usize) {
+    for _ in 0..epochs {
+        for (s, &t) in x.iter().zip(y) {
+            let e = t as f64 - dot(&l.w, l.b, s);
+            for j in 0..dim {
+                l.w[j] += eta * e * s[j] as f64;
+            }
+            l.b += eta * e;
+        }
+    }
+}
+
+fn learned_predict(l: &Learned, x: &[Vec<f32>]) -> Vec<f64> {
+    x.iter().map(|s| dot(&l.w, l.b, s)).collect()
+}
+
+#[test]
+#[ignore = "sonda: rodar com -- --ignored --nocapture"]
+fn s2_local_learning_readout() {
+    let t0 = Instant::now();
+    let cfg_base = ReservoirConfig::default();
+    let washout = 100usize;
+    let train_len = 1200usize;
+    let test_len = 500usize;
+    let seeds: Vec<u64> = (0..10u64).map(|i| SEED ^ ((i + 1) * 0x9E37_79B9)).collect();
+
+    let mg = mackey_pairs(train_len + test_len + washout + 1);
+    let (ni, nt) = narma10(train_len + test_len + washout + 1, 42);
+    let tasks: Vec<(&str, Vec<f32>, Vec<f32>)> =
+        vec![("mackey_glass", mg.0, mg.1), ("narma10", ni, nt)];
+
+    let mut table: Vec<(String, f64, f64, f64, f64, f64, f64)> = Vec::new();
+    for (name, inputs, targets) in &tasks {
+        let mut ridge_v = Vec::new();
+        let mut delta_v = Vec::new();
+        let mut rls_v = Vec::new();
+        let mut inter_v = Vec::new();
+        for &seed in &seeds {
+            let cfg = ReservoirConfig { seed, ..cfg_base };
+            let mut states = collect_states(inputs, cfg, washout);
+            states.truncate(train_len + test_len);
+            let y: Vec<f32> = targets[washout..washout + train_len + test_len].to_vec();
+            let (mut xtr, mut xte) = (states[..train_len].to_vec(), states[train_len..].to_vec());
+            standardize(&mut xtr, &mut xte);
+            let (ytr, yte) = (&y[..train_len], &y[train_len..]);
+            let yte_f: Vec<f64> = yte.iter().map(|&v| v as f64).collect();
+
+            let mut ridge = RidgeReadout::new(cfg.n).expect("ridge");
+            for (s, &t) in xtr.iter().zip(ytr) {
+                ridge.observe(s, t).expect("obs");
+            }
+            ridge.solve(1e-4).expect("solve");
+            let pr: Vec<f64> = xte
+                .iter()
+                .map(|s| ridge.predict(s).expect("pred") as f64)
+                .collect();
+            ridge_v.push(nmse(&pr, &yte_f));
+
+            let dl = delta_train(&xtr, ytr, cfg.n, 20);
+            delta_v.push(nmse(&learned_predict(&dl, &xte), &yte_f));
+
+            let mut rls = RlsReadout::new(cfg.n, 0.99, 1.0).expect("rls");
+            for (s, &t) in xtr.iter().zip(ytr) {
+                rls.observe(s, t).expect("obs");
+            }
+            let mut out = [0.0f32; 1];
+            let mut pr = Vec::new();
+            for s in &xte {
+                rls.predict_into(s, &mut out).expect("pred");
+                pr.push(out[0] as f64);
+            }
+            rls_v.push(nmse(&pr, &yte_f));
+
+            // Interferência: treina em A, mede A_test; treina em B, mede A_test de novo.
+            let q = train_len / 4;
+            let mut l = delta_train(&xtr[..q], &ytr[..q], cfg.n, 20);
+            let a_test = &xtr[q..2 * q];
+            let a_ref: Vec<f64> = ytr[q..2 * q].iter().map(|&v| v as f64).collect();
+            let a1 = nmse(&learned_predict(&l, a_test), &a_ref);
+            delta_continue(
+                &mut l,
+                &xtr[2 * q..4 * q],
+                &ytr[2 * q..4 * q],
+                cfg.n,
+                0.5 / cfg.n as f64,
+                20,
+            );
+            let a2 = nmse(&learned_predict(&l, a_test), &a_ref);
+            inter_v.push(a2 - a1);
+        }
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+        let (mr, md, ml) = (mean(&ridge_v), mean(&delta_v), mean(&rls_v));
+        table.push((
+            name.to_string(),
+            mr,
+            md,
+            ml,
+            md / mr,
+            ml / mr,
+            mean(&inter_v),
+        ));
+    }
+
+    // Controle: alvos embaralhados (reverso) no primeiro task/seed.
+    let cfg0 = ReservoirConfig {
+        seed: seeds[0],
+        ..cfg_base
+    };
+    let mut states = collect_states(&tasks[0].1, cfg0, washout);
+    states.truncate(train_len + test_len);
+    let y: Vec<f32> = tasks[0].2[washout..washout + train_len + test_len].to_vec();
+    let (mut xtr, mut xte) = (states[..train_len].to_vec(), states[train_len..].to_vec());
+    standardize(&mut xtr, &mut xte);
+    let mut ctrl_y = y[..train_len].to_vec();
+    ctrl_y.reverse();
+    let mut ridge = RidgeReadout::new(cfg0.n).expect("ridge");
+    for (s, &t) in xtr.iter().zip(&ctrl_y) {
+        ridge.observe(s, t).expect("obs");
+    }
+    ridge.solve(1e-4).expect("solve");
+    let yte_f: Vec<f64> = y[train_len..].iter().map(|&v| v as f64).collect();
+    let ctrl_ridge = nmse(
+        &xte.iter()
+            .map(|s| ridge.predict(s).expect("pred") as f64)
+            .collect::<Vec<_>>(),
+        &yte_f,
+    );
+    let dl = delta_train(&xtr, &ctrl_y, cfg0.n, 20);
+    let ctrl_delta = nmse(&learned_predict(&dl, &xte), &yte_f);
+
+    let elapsed = t0.elapsed().as_secs_f64();
+    eprintln!("S2 SONDA (nao gate) H1 pendente: EP/delta adere a 'sem backward global', nao a 'sem gradiente'");
+    eprintln!("task  ridge  delta  rls  delta/ridge  rls/ridge  interferencia");
+    for (n, r, d, l, rd, rl, it) in &table {
+        eprintln!("{n:>12}  {r:.4}  {d:.4}  {l:.4}  {rd:.3}  {rl:.3}  {it:+.4}");
+    }
+    eprintln!(
+        "5 numeros: qualidade delta/ridge={:.3}; amostras={}; cpu_wall={elapsed:.3}s; heap_readout={} B; interferencia={:+.4}",
+        table.iter().map(|r| r.4).sum::<f64>() / table.len() as f64,
+        train_len * seeds.len() * tasks.len(),
+        (cfg0.n + 1) * std::mem::size_of::<f64>() * 3,
+        table.iter().map(|r| r.6).sum::<f64>() / table.len() as f64
+    );
+    eprintln!(
+        "controle (alvos invertidos): ridge={ctrl_ridge:.3} delta={ctrl_delta:.3} (esperado ~1)"
+    );
+
+    let rows = table
+        .iter()
+        .map(|(n, r, d, l, rd, rl, it)| {
+            format!(
+                "    {{\"task\": \"{n}\", \"ridge_nmse\": {r:.6}, \"delta_nmse\": {d:.6}, \"rls_nmse\": {l:.6}, \"delta_over_ridge\": {rd:.4}, \"rls_over_ridge\": {rl:.4}, \"interference_delta\": {it:.4}}}"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",\n");
+    let verdict = if table.iter().all(|r| r.4 <= 1.2) {
+        "GO-local"
+    } else {
+        "NO-GO-local"
+    };
+    let json = format!(
+        "{{\n  \"probe\": \"S2\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"seeds\": {},\n  \"train_len\": {train_len},\n  \"test_len\": {test_len},\n  \"washout\": {washout},\n  \"h1_pending\": true,\n  \"tasks\": [\n{rows}\n  ],\n  \"five_numbers\": {{\n    \"qualidade_delta_over_ridge\": {:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_readout_bytes\": {},\n    \"interferencia_delta\": {:.4}\n  }},\n  \"control_ridge_inverted\": {ctrl_ridge:.4},\n  \"control_delta_inverted\": {ctrl_delta:.4},\n  \"verdict\": \"{verdict}\"\n}}\n",
+        seeds.len(),
+        table.iter().map(|r| r.4).sum::<f64>() / table.len() as f64,
+        train_len * seeds.len() * tasks.len(),
+        (cfg0.n + 1) * std::mem::size_of::<f64>() * 3,
+        table.iter().map(|r| r.6).sum::<f64>() / table.len() as f64
+    );
+    let dir = Path::new("target/notoken");
+    fs::create_dir_all(dir).expect("create target/notoken");
+    fs::write(dir.join("s2_local_learning.json"), json).expect("write s2 artifact");
+
+    assert!(
+        table.iter().all(|r| r.1.is_finite() && r.1 > 0.0),
+        "ridge invalido"
+    );
+    assert!(ctrl_ridge > 0.8, "controle ridge {ctrl_ridge} (vazamento?)");
+    assert!(ctrl_delta > 0.8, "controle delta {ctrl_delta} (vazamento?)");
+}
+
+#[test]
+#[ignore = "sonda: rodar com -- --ignored --nocapture"]
+fn s2b_local_learning_tuned() {
+    let t0 = Instant::now();
+    let cfg_base = ReservoirConfig::default();
+    let (washout, train_len, test_len) = (100usize, 1200usize, 500usize);
+    let seeds: Vec<u64> = (0..10u64).map(|i| SEED ^ ((i + 1) * 0x9E37_79B9)).collect();
+    let mg = mackey_pairs(train_len + test_len + washout + 1);
+    let (ni, nt) = narma10(train_len + test_len + washout + 1, 42);
+    let tasks: Vec<(&str, Vec<f32>, Vec<f32>)> =
+        vec![("mackey_glass", mg.0, mg.1), ("narma10", ni, nt)];
+    let etas = [0.001f64, 0.002, 0.005, 0.01, 0.02];
+    let epochs_grid = [5usize, 10, 20, 40];
+
+    let mut table: Vec<(String, f64, f64, f64, f64, f64, f64)> = Vec::new();
+    for (name, inputs, targets) in &tasks {
+        let mut ridge_v = Vec::new();
+        let mut delta_v = Vec::new();
+        let mut eta_v = Vec::new();
+        let mut ep_v = Vec::new();
+        let mut inter_v = Vec::new();
+        for &seed in &seeds {
+            let cfg = ReservoirConfig { seed, ..cfg_base };
+            let mut states = collect_states(inputs, cfg, washout);
+            states.truncate(train_len + test_len);
+            let y: Vec<f32> = targets[washout..washout + train_len + test_len].to_vec();
+            let (mut xtr, mut xte) = (states[..train_len].to_vec(), states[train_len..].to_vec());
+            standardize(&mut xtr, &mut xte);
+            let (ytr, yte) = (&y[..train_len], &y[train_len..]);
+            let yte_f: Vec<f64> = yte.iter().map(|&v| v as f64).collect();
+
+            let mut ridge = RidgeReadout::new(cfg.n).expect("ridge");
+            for (s, &t) in xtr.iter().zip(ytr) {
+                ridge.observe(s, t).expect("obs");
+            }
+            ridge.solve(1e-4).expect("solve");
+            ridge_v.push(nmse(
+                &xte.iter()
+                    .map(|s| ridge.predict(s).expect("pred") as f64)
+                    .collect::<Vec<_>>(),
+                &yte_f,
+            ));
+
+            // η e épocas escolhidos SÓ na validação interna do treino.
+            let inner = train_len - 200;
+            let (xi, xv) = (&xtr[..inner], &xtr[inner..]);
+            let (yi, yv) = (&ytr[..inner], &ytr[inner..]);
+            let yv_f: Vec<f64> = yv.iter().map(|&v| v as f64).collect();
+            let mut best = (f64::INFINITY, etas[0], epochs_grid[0]);
+            for &eta in &etas {
+                for &ep in &epochs_grid {
+                    let l = delta_train_cfg(xi, yi, cfg.n, eta, ep);
+                    let e = nmse(&learned_predict(&l, xv), &yv_f);
+                    if e < best.0 {
+                        best = (e, eta, ep);
+                    }
+                }
+            }
+            let l = delta_train_cfg(&xtr, ytr, cfg.n, best.1, best.2);
+            delta_v.push(nmse(&learned_predict(&l, &xte), &yte_f));
+            eta_v.push(best.1);
+            ep_v.push(best.2 as f64);
+
+            // Interferência com os mesmos η/épocas escolhidos.
+            let q = train_len / 4;
+            let mut la = delta_train_cfg(&xtr[..q], &ytr[..q], cfg.n, best.1, best.2);
+            let a_test = &xtr[q..2 * q];
+            let a_ref: Vec<f64> = ytr[q..2 * q].iter().map(|&v| v as f64).collect();
+            let a1 = nmse(&learned_predict(&la, a_test), &a_ref);
+            delta_continue(
+                &mut la,
+                &xtr[2 * q..4 * q],
+                &ytr[2 * q..4 * q],
+                cfg.n,
+                best.1,
+                best.2,
+            );
+            let a2 = nmse(&learned_predict(&la, a_test), &a_ref);
+            inter_v.push(a2 - a1);
+        }
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+        let (mr, md) = (mean(&ridge_v), mean(&delta_v));
+        table.push((
+            name.to_string(),
+            mr,
+            md,
+            md / mr,
+            mean(&eta_v),
+            mean(&ep_v),
+            mean(&inter_v),
+        ));
+    }
+
+    let elapsed = t0.elapsed().as_secs_f64();
+    eprintln!("S2b SONDA (nao gate) H1 pendente: eta/epocas por validacao interna");
+    eprintln!("task  ridge  delta  delta/ridge  eta  epochs  interferencia");
+    for (n, r, d, rd, eta, ep, it) in &table {
+        eprintln!("{n:>12}  {r:.4}  {d:.4}  {rd:.3}  {eta:.4}  {ep:.1}  {it:+.4}");
+    }
+    let ratio_mean = table.iter().map(|r| r.3).sum::<f64>() / table.len() as f64;
+    eprintln!(
+        "5 numeros: qualidade delta/ridge={ratio_mean:.3}; amostras={}; cpu_wall={elapsed:.3}s; heap_readout={} B; interferencia={:+.4}",
+        train_len * seeds.len() * tasks.len(),
+        (cfg_base.n + 1) * std::mem::size_of::<f64>() * 3,
+        table.iter().map(|r| r.6).sum::<f64>() / table.len() as f64
+    );
+
+    let rows = table
+        .iter()
+        .map(|(n, r, d, rd, eta, ep, it)| {
+            format!(
+                "    {{\"task\": \"{n}\", \"ridge_nmse\": {r:.6}, \"delta_tuned_nmse\": {d:.6}, \"delta_over_ridge\": {rd:.4}, \"eta\": {eta:.4}, \"epochs\": {ep:.1}, \"interference_delta\": {it:.4}}}"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",\n");
+    let verdict = if ratio_mean <= 1.2 {
+        "GO-local-tuned"
+    } else {
+        "NO-GO-local-tuned"
+    };
+    let json = format!(
+        "{{\n  \"probe\": \"S2b\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"seeds\": {},\n  \"train_len\": {train_len},\n  \"test_len\": {test_len},\n  \"washout\": {washout},\n  \"h1_pending\": true,\n  \"validation\": \"ultimos 200 do treino (nunca o teste)\",\n  \"grid\": {{\"eta\": [0.001, 0.002, 0.005, 0.01, 0.02], \"epochs\": [5, 10, 20, 40]}},\n  \"tasks\": [\n{rows}\n  ],\n  \"five_numbers\": {{\n    \"qualidade_delta_over_ridge\": {ratio_mean:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_readout_bytes\": {},\n    \"interferencia_delta\": {:.4}\n  }},\n  \"verdict\": \"{verdict}\"\n}}\n",
+        seeds.len(),
+        train_len * seeds.len() * tasks.len(),
+        (cfg_base.n + 1) * std::mem::size_of::<f64>() * 3,
+        table.iter().map(|r| r.6).sum::<f64>() / table.len() as f64
+    );
+    let dir = Path::new("target/notoken");
+    fs::create_dir_all(dir).expect("create target/notoken");
+    fs::write(dir.join("s2b_local_learning_tuned.json"), json).expect("write s2b artifact");
+
+    assert!(
+        table.iter().all(|r| r.1.is_finite() && r.1 > 0.0),
+        "ridge invalido"
+    );
+    assert!(table.iter().all(|r| r.2.is_finite()), "delta invalido");
+}
+
+// ---------------------------------------------------------------------------
+// S4 — solver guiado por proposta de fase (holdout de família)
+// ---------------------------------------------------------------------------
+
+fn ising_instance(n: usize, rng: &mut ChaCha8Rng, degree: usize) -> (Vec<f64>, Vec<f64>) {
+    let mut j = vec![0.0f64; n * n];
+    for i in 0..n {
+        for _ in 0..degree {
+            let k = rng.gen_range(0..n);
+            if k != i {
+                let w = rng.gen::<f64>() * 2.0 - 1.0;
+                j[i * n + k] += w;
+                j[k * n + i] += w;
+            }
+        }
+    }
+    // Viés latente compartilhado pelas famílias A e B + ruído por instância.
+    let h: Vec<f64> = (0..n)
+        .map(|i| {
+            let bias = if (i * 7 + 3) % 10 < 6 { 1.0 } else { -1.0 };
+            1.5 * bias + (rng.gen::<f64>() - 0.5)
+        })
+        .collect();
+    (j, h)
+}
+
+fn solve_states(
+    core: &mut BsbCore,
+    j: &[f64],
+    h: &[f64],
+    n: usize,
+    restarts: usize,
+    seed: u64,
+) -> Vec<Vec<i8>> {
+    let mut out = Vec::with_capacity(restarts);
+    let mut st = vec![1i8; n];
+    for r in 0..restarts {
+        core.relax_into(j, h, n, seed.wrapping_add(r as u64), &mut st);
+        out.push(st.clone());
+    }
+    out
+}
+
+fn best_energy(states: &[Vec<i8>], j: &[f64], h: &[f64], n: usize) -> (Vec<i8>, f64) {
+    let mut best = states[0].clone();
+    let mut best_e = f64::INFINITY;
+    for s in states {
+        let e = certificate::energy(j, h, n, s);
+        if e < best_e {
+            best_e = e;
+            best.copy_from_slice(s);
+        }
+    }
+    (best, best_e)
+}
+
+fn phase_overlap(s: &[i8], p: &[f64]) -> f64 {
+    s.iter().zip(p).map(|(&x, &y)| x as f64 * y).sum::<f64>() / s.len() as f64
+}
+
+#[test]
+#[ignore = "sonda: rodar com -- --ignored --nocapture"]
+fn s4_solver_guided_proposal() {
+    let t0 = Instant::now();
+    let n = 48usize;
+    let restarts = 5usize;
+    let families = 24usize;
+    let lambda = 1.0f64;
+    let mut rng = ChaCha8Rng::seed_from_u64(SEED);
+    let mut core = BsbCore::new(n, 200, 0.05);
+
+    // Família A: experiência do próprio solver.
+    let mut a_solutions: Vec<Vec<i8>> = Vec::new();
+    for _ in 0..families {
+        let (j, h) = ising_instance(n, &mut rng, 6);
+        let states = solve_states(&mut core, &j, &h, n, restarts, rng.gen());
+        let (best, _) = best_energy(&states, &j, &h, n);
+        a_solutions.push(best);
+    }
+    // Proposta = média de fase (sinal da média das soluções de A).
+    let mut p = vec![0.0f64; n];
+    for s in &a_solutions {
+        for i in 0..n {
+            p[i] += s[i] as f64;
+        }
+    }
+    for v in p.iter_mut() {
+        *v /= a_solutions.len() as f64;
+    }
+    // Controle: mesma distribuição, coordenadas embaralhadas (sem informação).
+    let mut p_ctrl = p.clone();
+    for i in (1..n).rev() {
+        let k = rng.gen_range(0..=i);
+        p_ctrl.swap(i, k);
+    }
+
+    let mut e_base = Vec::new();
+    let mut e_prior = Vec::new();
+    let mut e_ctrl = Vec::new();
+    let mut ov = Vec::new();
+    for _ in 0..families {
+        let (j, h) = ising_instance(n, &mut rng, 6);
+        let (sb, base) = best_energy(
+            &solve_states(&mut core, &j, &h, n, restarts, rng.gen()),
+            &j,
+            &h,
+            n,
+        );
+        let h_prior: Vec<f64> = (0..n).map(|i| h[i] + lambda * p[i]).collect();
+        let (_, ep) = best_energy(
+            &solve_states(&mut core, &j, &h_prior, n, restarts, rng.gen()),
+            &j,
+            &h,
+            n,
+        );
+        let h_ctrl: Vec<f64> = (0..n).map(|i| h[i] + lambda * p_ctrl[i]).collect();
+        let ec = best_energy(
+            &solve_states(&mut core, &j, &h_ctrl, n, restarts, rng.gen()),
+            &j,
+            &h,
+            n,
+        )
+        .1;
+        e_base.push(base);
+        e_prior.push(ep);
+        e_ctrl.push(ec);
+        ov.push(phase_overlap(&sb, &p));
+    }
+
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    let win_prior =
+        e_base.iter().zip(&e_prior).filter(|(b, p)| p < b).count() as f64 / families as f64;
+    let win_ctrl =
+        e_base.iter().zip(&e_ctrl).filter(|(b, p)| p < b).count() as f64 / families as f64;
+    let dh: Vec<f64> = e_prior.iter().zip(&e_base).map(|(p, b)| p - b).collect();
+    let dh_ctrl: Vec<f64> = e_ctrl.iter().zip(&e_base).map(|(p, b)| p - b).collect();
+
+    // Interferência: onde a proposta menos se sobrepõe, ela ajuda ou atrapalha?
+    let mut order: Vec<usize> = (0..families).collect();
+    order.sort_by(|&a, &b| ov[a].partial_cmp(&ov[b]).unwrap());
+    let q = families / 4;
+    let dh_low = mean(&order[..q].iter().map(|&i| dh[i]).collect::<Vec<_>>());
+    let dh_high = mean(
+        &order[families - q..]
+            .iter()
+            .map(|&i| dh[i])
+            .collect::<Vec<_>>(),
+    );
+
+    let elapsed = t0.elapsed().as_secs_f64();
+    eprintln!(
+        "S4 SONDA (nao gate): holdout de familia; proposta = media de fase de A; lambda={lambda}"
+    );
+    eprintln!(
+        "energia media: base {:.3}  proposta {:.3}  controle {:.3}",
+        mean(&e_base),
+        mean(&e_prior),
+        mean(&e_ctrl)
+    );
+    eprintln!(
+        "vitorias: proposta {win_prior:.2}  controle {win_ctrl:.2}  | delta H medio proposta {:+.4}  controle {:+.4}",
+        mean(&dh),
+        mean(&dh_ctrl)
+    );
+    eprintln!(
+        "interferencia por sobreposicao: quartil baixo {:+.4}  quartil alto {:+.4}",
+        dh_low, dh_high
+    );
+    eprintln!(
+        "5 numeros: qualidade win={win_prior:.2} dH={:+.4}; amostras={}; cpu_wall={elapsed:.3}s; heap={} B; interferencia(baixo-alto)={:+.4}",
+        mean(&dh),
+        families * restarts * 3,
+        n * n * std::mem::size_of::<f64>() + n * std::mem::size_of::<f64>() + restarts * n,
+        dh_low - dh_high
+    );
+
+    let verdict = if win_prior >= 0.6 && mean(&dh) < 0.0 && win_ctrl <= win_prior {
+        "GO-prior"
+    } else {
+        "NO-GO-prior"
+    };
+    let json = format!(
+        "{{\n  \"probe\": \"S4\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"n\": {n},\n  \"families_a\": {families},\n  \"families_b\": {families},\n  \"restarts\": {restarts},\n  \"lambda\": {lambda},\n  \"mean_energy\": {{\"baseline\": {:.6}, \"prior\": {:.6}, \"control\": {:.6}}},\n  \"win_rate\": {{\"prior\": {win_prior:.4}, \"control\": {win_ctrl:.4}}},\n  \"mean_delta_h\": {{\"prior\": {:.6}, \"control\": {:.6}}},\n  \"interference_by_overlap\": {{\"low\": {dh_low:.6}, \"high\": {dh_high:.6}}},\n  \"five_numbers\": {{\n    \"qualidade_win_prior\": {win_prior:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_bytes\": {},\n    \"interferencia_low_minus_high\": {:.4}\n  }},\n  \"verdict\": \"{verdict}\"\n}}\n",
+        mean(&e_base),
+        mean(&e_prior),
+        mean(&e_ctrl),
+        mean(&dh),
+        mean(&dh_ctrl),
+        families * restarts * 3,
+        n * n * std::mem::size_of::<f64>() + n * std::mem::size_of::<f64>() + restarts * n,
+        dh_low - dh_high
+    );
+    let dir = Path::new("target/notoken");
+    fs::create_dir_all(dir).expect("create target/notoken");
+    fs::write(dir.join("s4_solver_guided.json"), json).expect("write s4 artifact");
+
+    assert!(
+        e_base.iter().all(|e| e.is_finite()),
+        "energia base invalida"
+    );
+    assert!(
+        e_prior.iter().all(|e| e.is_finite()),
+        "energia proposta invalida"
+    );
+}
