@@ -490,3 +490,26 @@ Leituras:
 - `md/L3/mcp/1797904097134007` (S5)
 - `md/L3/mcp/1797904097139008` (S1b)
 - `md/L3/mcp/1797904097159009` (S3)
+
+## 18. Quatro hipóteses do ciclo 3 (2026-12-21)
+
+| Item | Ensaio/sonda | Resultado | Veredito |
+|---|---|---|---|
+| **1** G4-RLS | ensaio de gate (`docs/SPEC_G4_RLS_GATE.md`) | seeds novas: MG `0,036`; NARMA `1,020`; média `0,528`; interferência `−0,2432` | **PASS técnico; HITL pendente** |
+| **2** S4c | λ escolhido em A | λ `0,1` (`ΔH_A −0,025`); em B: vitórias `0,04`, `ΔH +0,094`, controle `+0,026`; gap A→B `+0,120` | **NO-GO-lambda-A** |
+| **3** S5b | `role` calibrado para abstenção | cobertura `1,000`; abst. OOD `1,000`; ambígua `1,000`; `false_act 0`; margem `0,793` | **GO-role** |
+| **4** T0-coexistência | soma de `memory_bytes` | PLH `92.160` + FHRR `666.112` + organismo `225.460` = `983.732` B | **cabe** (79% do envelope) |
+
+Leituras:
+- **G4:** PASS técnico não é gate. A promoção é HITL e `255` não foi concedido. RLS é
+  segunda ordem local; não cobre EP não-linear nem redes profundas.
+- **S4c:** escolher λ em A não salvou a proposta de fase — o ganho em A era `−0,025` e virou
+  `+0,094` em B. A linha “prior de fase no solver” fica fechada salvo mecanismo diferente.
+- **S5b:** o warrant separa perfeitamente (margem `0,79`), calibra para cobertura total e
+  abstém todo OOD/ambíguo; a margem de energia não. Abstenção deve usar warrant.
+- **T0:** com `terms = 20` por shard (~480 entidades) o PLH mede `92.160` B, não os `920 KB`
+  citados pela outra sessão; o total cabe com ~266 KB de folga. O número de `920 KB` exige a
+  configuração explícita. Isto é soma de `memory_bytes` declarados, **não** medição do
+  allocador no `step_into`.
+- Registros: `md/L3/mcp/1797904740018010` (G4), `md/L3/mcp/1797904740043011` (S4c),
+  `md/L3/mcp/1797904740059012` (S5b), `md/L3/mcp/1797904740064013` (T0-coexistência).

@@ -977,7 +977,15 @@ fn s2c_rls_tuned() {
     let t0 = Instant::now();
     let cfg_base = ReservoirConfig::default();
     let (washout, train_len, test_len) = (100usize, 1200usize, 500usize);
-    let seeds: Vec<u64> = (0..10u64).map(|i| SEED ^ ((i + 1) * 0x9E37_79B9)).collect();
+    // Ensaio G4: família NOVA de seeds (nunca as da S2c original).
+    let rehearsal = std::env::var("AETHER_G4_REHEARSAL").is_ok();
+    let seeds: Vec<u64> = if rehearsal {
+        (0..10u64)
+            .map(|i| SEED ^ 0xC0FFEE ^ ((i + 1) * 0x9E37_79B9))
+            .collect()
+    } else {
+        (0..10u64).map(|i| SEED ^ ((i + 1) * 0x9E37_79B9)).collect()
+    };
     let mg = mackey_pairs(train_len + test_len + washout + 1);
     let (ni, nt) = narma10(train_len + test_len + washout + 1, 42);
     let tasks: Vec<(&str, Vec<f32>, Vec<f32>)> =
@@ -1096,13 +1104,45 @@ fn s2c_rls_tuned() {
     );
     let dir = Path::new("target/notoken");
     fs::create_dir_all(dir).expect("create target/notoken");
-    fs::write(dir.join("s2c_rls_tuned.json"), json).expect("write s2c artifact");
+    if !rehearsal {
+        fs::write(dir.join("s2c_rls_tuned.json"), json).expect("write s2c artifact");
+    }
 
     assert!(
         table.iter().all(|r| r.1.is_finite() && r.1 > 0.0),
         "ridge invalido"
     );
     assert!(table.iter().all(|r| r.2.is_finite()), "rls invalido");
+
+    if rehearsal {
+        // Critério congelado em docs/SPEC_G4_RLS_GATE.md ANTES desta corrida:
+        // (1) rls/ridge <= 1,2 em TODA tarefa; (2) <= 1,0 em ao menos uma;
+        // (3) interferência média <= 0. PASS técnico NÃO é gate: HITL decide.
+        let per_task = table.iter().all(|r| r.3 <= 1.2);
+        let one_wins = table.iter().any(|r| r.3 <= 1.0);
+        let inter = table.iter().map(|r| r.6).sum::<f64>() / table.len() as f64;
+        let pass = per_task && one_wins && inter <= 0.0;
+        let json = format!(
+            "{{\n  \"gate\": \"G4-RLS\",\n  \"kind\": \"ensaio de gate (nao promovido)\",\n  \"spec\": \"docs/SPEC_G4_RLS_GATE.md\",\n  \"seed\": {SEED},\n  \"seeds\": {},\n  \"criterion\": {{\"per_task_ratio_max\": 1.2, \"at_least_one_task_max\": 1.0, \"mean_interference_max\": 0.0}},\n  \"measured\": {{\"per_task\": {}, \"one_wins\": {}, \"mean_interference\": {inter:.4}}},\n  \"technical_pass\": {pass},\n  \"status\": \"{}\",\n  \"note\": \"255/HITL nao concedido por este ensaio\"\n}}\n",
+            seeds.len(),
+            per_task,
+            one_wins,
+            if pass {
+                "PASS tecnico; HITL pendente"
+            } else {
+                "FAIL tecnico"
+            }
+        );
+        fs::write(dir.join("g4_rls_gate.json"), json).expect("write g4 artifact");
+        eprintln!(
+            "G4-RLS ensaio: per_task={per_task} one_wins={one_wins} inter={inter:.4} -> {}",
+            if pass {
+                "PASS tecnico (HITL pendente)"
+            } else {
+                "FAIL tecnico"
+            }
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1769,4 +1809,327 @@ fn s3_phase_reservoir() {
 
     assert!(table.iter().all(|r| r.1.is_finite() && r.2.is_finite()));
     assert!(p50_max <= 10_000.0, "p50 {p50_max} us acima de 10 ms");
+}
+
+// ---------------------------------------------------------------------------
+// T0-coexistência: PLH + FHRR cabem juntos no envelope de 1,25 MB?
+// ---------------------------------------------------------------------------
+
+#[test]
+fn t0_coexistence_plh_fhrr() {
+    use aether_engine::core::phase_language::PlhMemory;
+
+    // 20 termos por shard × 24 shards ≈ 480 entidades totais. A configuração
+    // exata do número de 920 KB da outra sessão precisa ser fornecida; esta é
+    // uma configuração plausível e declarada.
+    let plh = PlhMemory::new(6, 20, SEED);
+    let plh_bytes = plh.memory_bytes();
+
+    let mut rng = ChaCha8Rng::seed_from_u64(SEED);
+    let relation: Vec<f32> = (0..DIM).map(|_| rng.gen::<f32>() * TAU).collect();
+    let mut store = FhrrStore::with_traces(DIM, TRACES).expect("store");
+    for _ in 0..128 {
+        let e: Vec<f32> = (0..DIM).map(|_| rng.gen::<f32>() * TAU).collect();
+        let v: Vec<f32> = (0..DIM).map(|_| rng.gen::<f32>() * TAU).collect();
+        store.add_fact(&e, &relation, &v).expect("add");
+    }
+    let store_bytes = store.memory_bytes();
+    let organism_baseline = 225_460usize; // docs/T0_ENVELOPE.md (medido)
+    let total = plh_bytes + store_bytes + organism_baseline;
+    let envelope = 1_250_000usize;
+
+    eprintln!(
+        "T0-coexistencia: PLH {plh_bytes} B + FHRR(m=128) {store_bytes} B + organismo {organism_baseline} B = {total} B (envelope {envelope}) -> cabe={}",
+        total <= envelope
+    );
+    let json = format!(
+        "{{\n  \"probe\": \"T0-coexistencia\",\n  \"kind\": \"diagnostico\",\n  \"plh_config\": \"traces=6, terms=20 por shard (~480 entidades)\",\n  \"plh_bytes\": {plh_bytes},\n  \"fhrr_m128_bytes\": {store_bytes},\n  \"organism_baseline_bytes\": {organism_baseline},\n  \"total_bytes\": {total},\n  \"envelope_bytes\": {envelope},\n  \"fits\": {},\n  \"note\": \"soma de memory_bytes declarados; nao e medicao do allocador no step_into\"\n}}\n",
+        total <= envelope
+    );
+    let dir = Path::new("target/notoken");
+    fs::create_dir_all(dir).expect("create target/notoken");
+    fs::write(dir.join("t0_coexistence.json"), json).expect("write t0 artifact");
+
+    assert!(plh_bytes > 0 && store_bytes > 0);
+}
+
+// ---------------------------------------------------------------------------
+// S5b — calibração do score de papel (role/warrant) para abstenção
+// ---------------------------------------------------------------------------
+
+#[test]
+#[ignore = "sonda: rodar com -- --ignored --nocapture"]
+fn s5b_role_calibration() {
+    let t0 = Instant::now();
+    let dim = 160usize;
+    let m = 64usize;
+    let mut rng = ChaCha8Rng::seed_from_u64(SEED ^ 0xB0);
+    let relation: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * TAU).collect();
+    let relation_other: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * TAU).collect();
+    let mut store = FhrrStore::with_traces(dim, TRACES).expect("store");
+    let mut entities: Vec<Vec<f32>> = Vec::new();
+    for _ in 0..m {
+        let e: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * TAU).collect();
+        let v: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * TAU).collect();
+        store.add_fact(&e, &relation, &v).expect("add");
+        entities.push(e);
+    }
+    let mask = vec![true; dim];
+
+    let mut id: Vec<(f64, bool)> = Vec::new();
+    let mut ood: Vec<f64> = Vec::new();
+    let mut amb: Vec<f64> = Vec::new();
+    for i in 0..m {
+        let h = store
+            .query_match(&entities[i], &relation, &mask)
+            .expect("q");
+        id.push((h.role_similarity as f64, h.value_index == i));
+    }
+    for _ in 0..m {
+        let e: Vec<f32> = (0..dim).map(|_| rng.gen::<f32>() * TAU).collect();
+        let h = store.query_match(&e, &relation, &mask).expect("q");
+        ood.push(h.role_similarity as f64);
+    }
+    for i in 0..m {
+        let h = store
+            .query_match(&entities[i], &relation_other, &mask)
+            .expect("q");
+        amb.push(h.role_similarity as f64);
+    }
+
+    // Limiar na metade de calibração (pares) para cobertura >= 0,70; testa nos ímpares.
+    let mut id_cal: Vec<f64> = id
+        .iter()
+        .enumerate()
+        .filter(|(k, _)| k % 2 == 0)
+        .map(|(_, v)| v.0)
+        .collect();
+    id_cal.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let thr = percentile(&id_cal, 0.30);
+    let id_t: Vec<&(f64, bool)> = id
+        .iter()
+        .enumerate()
+        .filter(|(k, _)| k % 2 == 1)
+        .map(|(_, v)| v)
+        .collect();
+    let ood_t: Vec<f64> = ood
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(k, _)| k % 2 == 1)
+        .map(|(_, v)| v)
+        .collect();
+    let amb_t: Vec<f64> = amb
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(k, _)| k % 2 == 1)
+        .map(|(_, v)| v)
+        .collect();
+    let coverage = id_t.iter().filter(|v| v.0 >= thr).count() as f64 / id_t.len() as f64;
+    let false_act = id_t.iter().filter(|v| v.0 >= thr && !v.1).count() as f64 / id_t.len() as f64;
+    let abst_ood = ood_t.iter().filter(|&&s| s < thr).count() as f64 / ood_t.len() as f64;
+    let abst_amb = amb_t.iter().filter(|&&s| s < thr).count() as f64 / amb_t.len() as f64;
+    let min_id = id.iter().map(|v| v.0).fold(f64::INFINITY, f64::min);
+    let max_neg = ood
+        .iter()
+        .chain(amb.iter())
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max);
+    let margin = min_id - max_neg;
+    let elapsed = t0.elapsed().as_secs_f64();
+
+    eprintln!("S5b SONDA (nao gate): calibracao do role/warrant; m={m} D={dim}");
+    eprintln!("limiar={thr:.4}  cobertura={coverage:.3}  abst_OOD={abst_ood:.3}  abst_amb={abst_amb:.3}  false_act={false_act:.3}");
+    eprintln!("separacao: min(ID)={min_id:.4}  max(neg)={max_neg:.4}  margem={margin:.4}");
+    eprintln!("5 numeros: qualidade margem={margin:.4}; amostras={}; cpu_wall={elapsed:.3}s; heap={} B; interferencia=0 (sem escrita)", m * 3, store.memory_bytes());
+
+    let verdict = if coverage >= 0.7 && abst_ood >= 0.95 && abst_amb >= 0.95 && false_act == 0.0 {
+        "GO-role"
+    } else {
+        "NO-GO-role"
+    };
+    let json = format!(
+        "{{\n  \"probe\": \"S5b\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"dim\": {dim},\n  \"facts\": {m},\n  \"threshold\": {thr:.6},\n  \"coverage\": {coverage:.4},\n  \"abstention_ood\": {abst_ood:.4},\n  \"abstention_ambiguous\": {abst_amb:.4},\n  \"false_act\": {false_act:.4},\n  \"min_id_role\": {min_id:.6},\n  \"max_negative_role\": {max_neg:.6},\n  \"separation_margin\": {margin:.6},\n  \"five_numbers\": {{\n    \"qualidade_margem\": {margin:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_bytes\": {},\n    \"interferencia\": 0.0\n  }},\n  \"verdict\": \"{verdict}\"\n}}\n",
+        m * 3,
+        store.memory_bytes()
+    );
+    let dir = Path::new("target/notoken");
+    fs::create_dir_all(dir).expect("create target/notoken");
+    fs::write(dir.join("s5b_role_calibration.json"), json).expect("write s5b artifact");
+
+    assert!(thr.is_finite() && margin.is_finite());
+}
+
+// ---------------------------------------------------------------------------
+// S4c — λ escolhido na família A (validação aninhada), aplicado no holdout B
+// ---------------------------------------------------------------------------
+
+#[test]
+#[ignore = "sonda: rodar com -- --ignored --nocapture"]
+fn s4c_lambda_on_a() {
+    let t0 = Instant::now();
+    let n = 48usize;
+    let restarts = 5usize;
+    let families = 24usize;
+    let a_fit = 12usize;
+    let mut rng = ChaCha8Rng::seed_from_u64(SEED ^ 0x5EED);
+    let mut core = BsbCore::new(n, 200, 0.05);
+
+    // Família A: metade para a proposta, metade para escolher λ.
+    let a_instances: Vec<(Vec<f64>, Vec<f64>)> = (0..families)
+        .map(|_| ising_instance(n, &mut rng, 6))
+        .collect();
+    let mut a_solutions: Vec<Vec<i8>> = Vec::new();
+    for (j, h) in &a_instances[..a_fit] {
+        let states = solve_states(&mut core, j, h, n, restarts, rng.gen());
+        a_solutions.push(best_energy(&states, j, h, n).0);
+    }
+    let mut p = vec![0.0f64; n];
+    for s in &a_solutions {
+        for i in 0..n {
+            p[i] += s[i] as f64;
+        }
+    }
+    for v in p.iter_mut() {
+        *v /= a_solutions.len() as f64;
+    }
+
+    let lambdas = [0.1f64, 0.25, 0.5, 1.0];
+    let mut lam_scores: Vec<(f64, f64)> = Vec::new();
+    for &lam in &lambdas {
+        let mut dh = Vec::new();
+        for (j, h) in &a_instances[a_fit..] {
+            let base = best_energy(
+                &solve_states(&mut core, j, h, n, restarts, rng.gen()),
+                j,
+                h,
+                n,
+            )
+            .1;
+            let h2: Vec<f64> = (0..n).map(|i| h[i] + lam * p[i]).collect();
+            let ep = best_energy(
+                &solve_states(&mut core, j, &h2, n, restarts, rng.gen()),
+                j,
+                h,
+                n,
+            )
+            .1;
+            dh.push(ep - base);
+        }
+        lam_scores.push((lam, dh.iter().sum::<f64>() / dh.len() as f64));
+    }
+    let (best_lam, best_score) =
+        lam_scores
+            .iter()
+            .cloned()
+            .fold((lambdas[0], f64::INFINITY), |acc, x| {
+                if x.1 < acc.1 {
+                    x
+                } else {
+                    acc
+                }
+            });
+
+    // Holdout B com o λ escolhido em A.
+    let mut e_base = Vec::new();
+    let mut e_prop = Vec::new();
+    let mut e_ctrl = Vec::new();
+    for _ in 0..families {
+        let (j, h) = ising_instance(n, &mut rng, 6);
+        let base = best_energy(
+            &solve_states(&mut core, &j, &h, n, restarts, rng.gen()),
+            &j,
+            &h,
+            n,
+        )
+        .1;
+        let h2: Vec<f64> = (0..n).map(|i| h[i] + best_lam * p[i]).collect();
+        let ep = best_energy(
+            &solve_states(&mut core, &j, &h2, n, restarts, rng.gen()),
+            &j,
+            &h,
+            n,
+        )
+        .1;
+        let mut pc = p.clone();
+        for i in (1..n).rev() {
+            let k = rng.gen_range(0..=i);
+            pc.swap(i, k);
+        }
+        let h3: Vec<f64> = (0..n).map(|i| h[i] + best_lam * pc[i]).collect();
+        let ec = best_energy(
+            &solve_states(&mut core, &j, &h3, n, restarts, rng.gen()),
+            &j,
+            &h,
+            n,
+        )
+        .1;
+        e_base.push(base);
+        e_prop.push(ep);
+        e_ctrl.push(ec);
+    }
+
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    let win_prop =
+        e_base.iter().zip(&e_prop).filter(|(b, p)| p < b).count() as f64 / families as f64;
+    let win_ctrl =
+        e_base.iter().zip(&e_ctrl).filter(|(b, p)| p < b).count() as f64 / families as f64;
+    let dh: Vec<f64> = e_prop.iter().zip(&e_base).map(|(p, b)| p - b).collect();
+    let dh_ctrl: Vec<f64> = e_ctrl.iter().zip(&e_base).map(|(p, b)| p - b).collect();
+    let transfer_gap = mean(&dh) - best_score;
+
+    let elapsed = t0.elapsed().as_secs_f64();
+    eprintln!(
+        "S4c SONDA (nao gate): λ escolhido em A = {best_lam} (dH_A {best_score:+.4}); holdout B"
+    );
+    eprintln!(
+        "energia media B: base {:.3}  proposta {:.3}  controle {:.3}",
+        mean(&e_base),
+        mean(&e_prop),
+        mean(&e_ctrl)
+    );
+    eprintln!(
+        "vitorias: proposta {win_prop:.2}  controle {win_ctrl:.2}  | dH_B {:+.4}  controle {:+.4}  gap(A->B) {:+.4}",
+        mean(&dh),
+        mean(&dh_ctrl),
+        transfer_gap
+    );
+    eprintln!(
+        "5 numeros: qualidade win={win_prop:.2} dH_B={:+.4}; amostras={}; cpu_wall={elapsed:.3}s; heap={} B; gap_A_para_B={transfer_gap:+.4}",
+        mean(&dh),
+        660 * restarts,
+        n * n * std::mem::size_of::<f64>() + n * std::mem::size_of::<f64>() + restarts * n
+    );
+
+    let verdict = if win_prop >= 0.6 && mean(&dh) < 0.0 && win_ctrl <= win_prop {
+        "GO-lambda-A"
+    } else {
+        "NO-GO-lambda-A"
+    };
+    let lam_json = lam_scores
+        .iter()
+        .map(|(l, d)| format!("    {{\"lambda\": {l}, \"mean_delta_h_a\": {d:.6}}}"))
+        .collect::<Vec<_>>()
+        .join(",\n");
+    let json = format!(
+        "{{\n  \"probe\": \"S4c\",\n  \"kind\": \"sonda\",\n  \"doc\": \"docs/PROGRAMA_NOTOKEN_UNIFICADO.md\",\n  \"seed\": {SEED},\n  \"n\": {n},\n  \"a_fit\": {a_fit},\n  \"a_val\": {},\n  \"families_b\": {families},\n  \"restarts\": {restarts},\n  \"lambda_selection_a\": [\n{lam_json}\n  ],\n  \"chosen_lambda\": {best_lam},\n  \"mean_energy_b\": {{\"baseline\": {:.6}, \"proposal\": {:.6}, \"control\": {:.6}}},\n  \"win_rate_b\": {{\"proposal\": {win_prop:.4}, \"control\": {win_ctrl:.4}}},\n  \"mean_delta_h_b\": {{\"proposal\": {:.6}, \"control\": {:.6}}},\n  \"transfer_gap_a_to_b\": {transfer_gap:.6},\n  \"five_numbers\": {{\n    \"qualidade_win_proposal\": {win_prop:.4},\n    \"amostras\": {},\n    \"cpu_wall_s\": {elapsed:.3},\n    \"heap_bytes\": {},\n    \"gap_a_para_b\": {transfer_gap:.4}\n  }},\n  \"verdict\": \"{verdict}\"\n}}\n",
+        families - a_fit,
+        mean(&e_base),
+        mean(&e_prop),
+        mean(&e_ctrl),
+        mean(&dh),
+        mean(&dh_ctrl),
+        660 * restarts,
+        n * n * std::mem::size_of::<f64>() + n * std::mem::size_of::<f64>() + restarts * n
+    );
+    let dir = Path::new("target/notoken");
+    fs::create_dir_all(dir).expect("create target/notoken");
+    fs::write(dir.join("s4c_lambda_on_a.json"), json).expect("write s4c artifact");
+
+    assert!(
+        e_base.iter().all(|e| e.is_finite()),
+        "energia base invalida"
+    );
+    assert!(best_lam > 0.0 && best_lam <= 1.0);
 }
