@@ -25,6 +25,11 @@ p50 pareado.
 - 200 quadros repetidos: **0 B** de crescimento de memória viva;
 - pico do processo no gate: **0,22 MB**.
 
+> **Nota 2026-12-21:** o gate passou a medir **227.380 B** de pegada (com e sem a feature
+> `rls_edge_readout`; o parser não está no `step_into`). É um drift de **+1.920 B** frente ao
+> valor acima, ainda muito abaixo do teto de 1,25 MB. O envelope não muda; a medição foi
+> reconciliada com o gate.
+
 `tests/alloc_invariants.rs` continua válido como banco de provas de `T1/T2`
 (solver, onda, ponte, codec, multi-batch) — não é mais o contrato do `T0`.
 

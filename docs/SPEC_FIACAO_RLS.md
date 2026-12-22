@@ -117,7 +117,9 @@ borda.
 - `tests/rls_edge_readout_gate.rs` (feature ligada): **4/4 PASS** — G-NEG, G-AQ,
   determinismo e competição com duas relações.
 - Regressão do caminho default (feature desligada): `language_port_gate` **9/9 PASS**.
-- `G-T0`: pendente; só é exigido no dia em que o default for ligado.
+- `G-T0`: **PASS em 2026-12-21 com a feature ligada** (`footprint = 227.380 B`,
+  `hot_allocs = 0`, pico `0,22 MB`). A feature RLS não adiciona heap ao `T0`; o número é o
+  mesmo da medição sem ela.
 
 Veredito: plumbing válido e sem dano; **vantagem de qualidade não demonstrada** (o teste
 prova o mínimo, não que o RLS bata a memória por contagem).
