@@ -1,7 +1,8 @@
 # Especificação do gate G4-RLS (candidato)
 
 Data: **2026-12-21** · Status: **PASS técnico + AUTORIZADO pelo dono em 2026-12-21** (chat).
-A marca `255`/HITL server-side não é concedida por texto; o registro da decisão fica em autoridade `120`.
+A marca `255`/HITL server-side não é concedida por texto; o registro da decisão está em
+autoridade `200` (promovido pelo dono em 2026-12-21).
 Base: sonda S2c em `docs/PROGRAMA_NOTOKEN_UNIFICADO.md` §16.
 
 ## Claim
@@ -29,7 +30,7 @@ Fica **autorizado o uso de RLS como regra de aprendizado local de readout**. Nen
 dependência ou escopo muda por esta decisão. A fiação de RLS em qualquer caminho do núcleo
 exige spec própria e medição no gate correspondente.
 
-Registro da decisão: `md/L3/mcp/1797904955886014` (autoridade `120`).
+Registro da decisão: `md/L3/mcp/1797904955886014` (autoridade `200`).
 
 ## O que o PASS não é
 
