@@ -534,3 +534,28 @@ Leituras:
   `+1.920` B é anterior à feature RLS e continua dentro do teto, mas o doc precisa ser
   reconciliado.
 - Registros: `md/L3/mcp/1797906446727016` (G-T0), `md/L3/mcp/1797906446735017` (S-LAÇO).
+
+## 20. S-LAÇO-2: `role` na decisão (2026-12-21)
+
+Critério congelado antes da corrida: `false_act = 0` · `abst_OOD >= 0,95` ·
+`cobertura >= 0,70` · acerto entre respondidos `>= 0,90`.
+
+| Métrica | S-LAÇO-2 | Baseline | Critério |
+|---|---|---|---|
+| Cobertura | `1,00` | `1,00` | `>= 0,70` — ok |
+| Acerto entre respondidos | `0,92` | — | `>= 0,90` — ok |
+| `false_act` | `0,12` | `0,25` | `= 0` — **FALHOU** |
+| Abstenção OOD | `0,75` | `0,00` | `>= 0,95` — **FALHOU** |
+| One-hot do solver | `1,00` | — | validade |
+
+**Veredito: `GO=false`.** Ganho real sobre a v1: `false_act 0,25 → 0,12` e
+`abst_OOD 0,00 → 0,75`.
+
+Diagnóstico por consulta (`target/notoken/notoken_loop_v2.json`):
+- **q0:** respondível com valor errado, mas `role = 1,0` e `gap = 0,0001` → aceito. A decisão ignora a lacuna quando o papel é alto.
+- **q12:** OOD com `role = 0,14` aceito pelo EFE (`G_act 0,10 < G_abstain 0,17`); o RLS só corrigiu depois do erro (q13–15 abstêm).
+
+Conclusão: `role` é necessário, mas não suficiente. O próximo probe deve combinar **piso de
+role** com **lacuna** na decisão, sob critério novo congelado.
+
+Registro: `md/L3/mcp/1797906773712018`.
