@@ -1,0 +1,61 @@
+{
+  "schema": "aether.n6_ood_prereg/1",
+  "pergunta": "O AETHER resolve tarefas composicionais OUT-OF-FAMILY com E1 (queda de busca >=50%), E2 (isomorfismo zero-shot, 0 falso-ato) e E3 (ECE<=0.10, 0 falso-ato) ao mesmo tempo, em 5 seeds?",
+  "hipotese": "Macros MDL/Stitch extraidas so de provas fechadas do treino comprimem a busca >=50% no held-out, transferem por isomorfismo e abstem calibrado no insolucel; yoked nao acompanha.",
+  "seeds": ["0x4E360001", "0x4E360002", "0x4E360003", "0x4E360004", "0x4E360005"],
+  "host": "msrov Windows, PowerShell, UTC-3",
+  "versao": "0.9.x",
+  "worktree": "C:/Users/msrov/.local/share/opencode/worktree/82fa7a/subq-p6-ood",
+  "head_base": "b0b7f07",
+  "biblioteca_inicial": "somente primitivas de TREINO declaradas neste prereg (lista final congela antes da primeira tarefa N6)",
+  "held_out": [
+    "RecolorByObjectSize",
+    "TranslateUntilContact",
+    "CopyObjectToMarker",
+    "SubgraphRecolorByPerimeter",
+    "qualquer composicao cujo AST nao seja enumeravel por program_space(...,2) atual"
+  ],
+  "emenda_2026_12_19": {
+    "antes_de_qualquer_lote_oof": true,
+    "alteracoes": [
+      "RotateThenGravity removido do held-out: e composicao de 2 primitivas N5 e o program_space(...,2) a enumera; mante-lo seria 'profundidade falsa' (Red Team item 3)",
+      "CopyObjectToMarker canonizado (o codigo se chamava CopyMarkerToObject, nome invertido; a semantica sempre foi copiar o objeto para o marcador)",
+      "SubgraphRecolorByPerimeter adicionado (F-GRAPH-SUB, fora das 12 Transform)"
+    ],
+    "motivo": "alinhar prereg <-> codigo antes do lote OOF (W-13)"
+  },
+  "gerador": {
+    "schema": "aether.n6_curriculum/1",
+    "familias": ["F-CHAIN (2..6 passos)", "F-GRAPH-SUB", "F-GRAPH-FSM (|Q|<=4, k<=6)", "F-UNSAT (4 tipos)"],
+    "grade": "lado <= 8 no piloto",
+    "pares": "3 treino, 1 validacao, 1 teste"
+  },
+  "metricas": {
+    "E1": "compressao = 1 - busca_50/busca_1; braco aprendido vs yoked; falso_ato_soluveis = 0",
+    "E2": "mediana(busca_zero/busca_transfer) >= 1.30 nos pares da fonte fechada; falso_ato = 0",
+    "E3": "ECE 10 bins [0,1] nas respondidas <= 0.10; falso_ato = 0; tau so em C; cobertura_T reportada",
+    "unidade_busca": "candidatos avaliados E nos expandidos (as duas reportadas)"
+  },
+  "pisos": { "E1_compressao": 0.50, "E2_ratio": 1.30, "E3_ECE": 0.10, "E3_cobertura_C_min": 0.50, "yoked_E1_max": 0.50 },
+  "regra_tau": "quantile_roc: grelha fixa 0.00..1.00 passo 0.01 em C; menor tau com falso-ato(C)=0 e cobertura(C)>=0.50; PROIBIDO max(erro). Sensibilidade publicada. tau de T = congelado de C.",
+  "bracos": {
+    "A0": "so primitivas, sem extracao (baseline)",
+    "A1": "extracao MDL/Stitch no treino",
+    "A2": "yoked: macros de A1 com corpos permutados / de outra seed"
+  },
+  "extracao": { "periodo": "a cada 10 tarefas", "crivo": "MDL duas partes + crivo de nos em validacao de TREINO", "vazamento": "extrator so ve provas fechadas e verificadas do treino" },
+  "decisao_por_seed": ["GO", "NOGO", "UNKNOWN"],
+  "decisao_curriculo": "GO somente 5/5 GO; qualquer UNKNOWN torna o curriculo UNKNOWN",
+  "anti_vazamento": {
+    "regra": "hash da familia de teste ausente da biblioteca serializada; Red Team audita",
+    "intersecao": "nao vazia => NO-GO imediato"
+  },
+  "red_team": "obrigatorio (SubQ-Savant-1.4); sem parecer o veredito maximo e UNKNOWN; SubQ nao auto-aprova",
+  "principio_nativo_vs_transferido": {
+    "nativo": ["T0 continuo N=64, 0 B alloc", "abstencao com massa posterior do grupo vencedor", "G-ISO por instancia (TAU_ISO=0.25)", "ScopeLedger append+argmax"],
+    "principio_transferido": ["Stitch/MDL paralelo estilo paper (a medir em Rust)", "AlexNot como baseline simbolico", "PRO-LONG replay append-only", "OPINE-World janela de contraexemplos", "anti-tabela Looped mdlARC/SOAR"]
+  },
+  "fora_de_escopo": ["latencia T0/p99", "eq-t/s", "reabrir P1/X4, P7, cleanup single-factor, CEGAR, MIH, DBL, JEPA/LCM/BLT, N6 conformal 2026-12-16", "promover tau default", "main tree"],
+  "autoridade": 120,
+  "decisao_pre_registro": "REGISTRADO (nenhuma medicao N6 antes deste JSON e do put no nsgdb)"
+}

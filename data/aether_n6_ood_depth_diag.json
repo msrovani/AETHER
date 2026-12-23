@@ -1,0 +1,57 @@
+{
+  "schema": "aether.n6_ood_depth_diag/1",
+  "pergunta": "Por que mean_groups cresce de depth1 para depth2 na arena N5?",
+  "evidencia": {
+    "artefato_n5": "data/aether_arc_arena.json (worktree subq-p6-ood)",
+    "depth_curve": [
+      { "depth": 1, "answered": 96, "pass1": 94, "mean_groups": 1.020833 },
+      { "depth": 2, "answered": 96, "pass1": 94, "mean_groups": 1.125000 }
+    ],
+    "grupos_totais": { "depth1": 98, "depth2": 108, "delta": 10 },
+    "codigo": [
+      "src/quasi_qi/arena.rs:716 program_space = depth1 (12) + composicoes depth2 (12*11=132)",
+      "src/quasi_qi/arena.rs:750 ranked_groups filtra train, depois validation",
+      "src/quasi_qi/arena.rs:765 agrupamento e pela SAIDA no input de teste: p.apply(&task.test.0)",
+      "src/quasi_qi/arena.rs:766 peso MDL = 2^-custo",
+      "src/quasi_qi/arena.rs:918-944 mean_groups = grupos_validados / tarefas_respondidas"
+    ]
+  },
+  "mecanismo": "O numero de grupos conta SAIDAS DISTINTAS dos programas que validam treino+validacao, avaliadas no input de teste. Depth 2 quadruplica o espaco de hipoteses (12 -> 144) sem aumentar o conjunto de treino/validacao (grade 5x5, poucos pares). Com mais programas concorrentes, aumenta a chance de uma composicao coincidir no treino+validacao e divergir no teste, criando um grupo novo. Portanto depth2 aumenta AMBIGUIDADE, nao comprime busca: e o oposto do E1.",
+  "hipoteses": [
+    {
+      "id": "H1",
+      "texto": "Composicoes distintas validam treino+validacao e divergem no teste (cria grupo novo).",
+      "status": "MAIS PROVAVEL",
+      "porque": "O delta de 10 grupos so existe se as saidas no teste diferirem; repartir massa entre saidas iguais nao mudaria a contagem."
+    },
+    {
+      "id": "H2",
+      "texto": "O prior MDL reparte massa sem reduzir o conjunto de hipoteses.",
+      "status": "COMPATIVEL, MAS NAO EXPLICA O CRESCIMENTO",
+      "porque": "Repartir massa muda a confianca (massa do vencedor), nao o numero de grupos."
+    }
+  ],
+  "procedimento_de_contagem": "Proximo turno, no worktree e com target livre: para cada uma das 96 tarefas, enumerar program_space(task,2), separar validados em depth1 e depth2, agrupar por p.apply(task.test.0), e classificar cada grupo extra de depth2: (a) saida igual ao vencedor depth1 (so massa), (b) saida diferente e ERRADA vs gabarito (ambiguidade pura), (c) saida diferente e CORRETA (o depth1 estava errado). Reportar contagem por classe e massa MDL de cada uma.",
+  "contagem_2026_12_19": {
+    "fonte": "examples/n6_depth_diag.rs (sonda, worktree)",
+    "tasks": 96,
+    "depth1_groups": 104,
+    "depth2_groups": 114,
+    "depth1_mean": 1.083333,
+    "depth2_mean": 1.1875,
+    "tasks_with_extra_group": 12,
+    "class_b_wrong_new": 16,
+    "class_c_correct_new": 2,
+    "mass_b_wrong": 0.000092,
+    "mass_c_correct": 0.000031,
+    "depth1_winner_wrong": 2,
+    "leitura": "H1 CONFIRMADA: o depth 2 adiciona composicoes que validam treino+validacao e divergem no teste (18 grupos novos: 16 errados, 2 corretos). A massa MDL dos errados e ~3x a dos corretos, entao depth 2 aumenta ambiguidade em vez de comprimir busca. depth1_winner_wrong=2 coincide com os 2 falso-act do N5.",
+    "nota_metrica": "A depth_curve do arc_arena_probe conta 1+(first!=second) (cap 2) e por isso da 1.020833/1.125; esta sonda conta TODOS os grupos distintos e da 1.083333/1.1875 (o 1.1875 bate exatamente o mean_groups do artefato N5, que usa depth 2)."
+  },
+  "decisao": "DIAGNOSTICADO (H1 confirmada com numero)",
+  "justificativa": "Contagem por programa executada na suite N5 reproduzida (96 tarefas). O crescimento de grupos vem de composicoes divergentes no teste, com mais massa nos errados; nao ha compressao de busca. N5 continua NAO promovido.",
+  "autoridade": 120,
+  "host": "msrov Windows, PowerShell, UTC-3",
+  "seed": "0xA5A5 (artefato N5)",
+  "versao": "0.9.x"
+}

@@ -1,0 +1,18 @@
+{
+  "schema": "aether.n6_curriculum/1",
+  "probe": "c02j_norm_from_diag",
+  "fonte": "data/n6_seed_fail_diag_2026-12-19_oc2.json",
+  "prereg": "docs/W31c02h_PREREG_COMPRESSAO_NORM_2026-12-19.md",
+  "formula_espaco": "espaco(m) = (12+m) + (12+m)^2 + (12+m)^3 (depth 3, atoms = 12 + macros)",
+  "metrica": "norm_i = evaluated_i / espaco(macros_i), so Certified; M = mediana; compressao_norm = 1 - M",
+  "seeds": [
+    { "seed": "0x4E360001", "certified": 49, "M": 1.0, "compressao_norm": 0.0, "yoked": "UNKNOWN" },
+    { "seed": "0x4E360002", "certified": 50, "M": 1.0, "compressao_norm": 0.0, "yoked": "UNKNOWN" },
+    { "seed": "0x4E360003", "certified": 48, "M": 1.0, "compressao_norm": 0.0, "yoked": "UNKNOWN" },
+    { "seed": "0x4E360004", "certified": 50, "M": 1.0, "compressao_norm": 0.0, "yoked": "UNKNOWN" },
+    { "seed": "0x4E360005", "certified": 48, "M": 1.0, "compressao_norm": 0.0, "yoked": "UNKNOWN" }
+  ],
+  "decisao": "NOGO",
+  "justificativa": "M = 1 em 5/5 seeds: evaluated == espaco em toda tarefa Certified por construcao (o certificado so existe apos varrer tudo; a busca so para cedo em ambiguidade). compressao_norm = 0 < 0.50. Braco yoked ausente no JSON de origem.",
+  "autoridade": 120
+}

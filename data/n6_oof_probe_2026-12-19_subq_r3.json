@@ -1,0 +1,32 @@
+{
+  "schema":"aether.n6_curriculum/1",
+  "probe":"n6_oof_2026-12-19_subq",
+  "pergunta":"E1 comprime busca no N6 OOF em 5 seeds?",
+  "hipotese":"Macros MDL/Stitch extraidas de provas fechadas comprimem >=50% e yoked nao acompanha",
+  "medida":"candidatos avaliados ate certificado unico; 50 tarefas; extracao a cada 10",
+  "artefato":"data/n6_oof_probe_2026-12-19_subq_r3.json",
+  "host":"msrov Windows UTC-3",
+  "versao":"0.9.x",
+  "depth":3,
+  "ramp":true,
+  "train_pairs":8,
+  "val_pairs":3,
+  "seed":"0x4E360001..0x4E360005",
+  "decisao":"NOGO",
+  "justificativa":"E1 nao fechou 5/5",
+  "autoridade":120,
+  "library_hash":16278037961380868154,
+  "heldout_hash":8721550769566291347,
+  "leak":false,
+  "e2_false_act":null,
+  "e3_ece":null,
+  "tau":null,
+  "tau_rule":"quantile_roc",
+  "seeds":[
+    {"seed":"0x4E360001","a0_compression":-3.883562,"a1_compression":-10.808000,"a2_yoked_compression":-10.808000,"a1_solved":0,"a1_macros":0,"a1_false_act":0,"e1_verdict":"NoGo"},
+    {"seed":"0x4E360002","a0_compression":0.960722,"a1_compression":-7.828358,"a2_yoked_compression":-7.828358,"a1_solved":0,"a1_macros":0,"a1_false_act":0,"e1_verdict":"NoGo"},
+    {"seed":"0x4E360003","a0_compression":-98.157895,"a1_compression":0.886640,"a2_yoked_compression":-7.174089,"a1_solved":9,"a1_macros":3,"a1_false_act":0,"e1_verdict":"Go"},
+    {"seed":"0x4E360004","a0_compression":-17.066667,"a1_compression":0.009050,"a2_yoked_compression":0.009050,"a1_solved":0,"a1_macros":0,"a1_false_act":0,"e1_verdict":"NoGo"},
+    {"seed":"0x4E360005","a0_compression":0.000000,"a1_compression":-6.566265,"a2_yoked_compression":-6.566265,"a1_solved":0,"a1_macros":0,"a1_false_act":0,"e1_verdict":"NoGo"}
+  ]
+}
