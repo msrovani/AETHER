@@ -814,6 +814,37 @@ pub fn induce_pass2(task: &Task) -> Pass2Outcome {
     induce_pass2_over(task, &space)
 }
 
+/// pass@2 **seletivo**: como [`induce_pass2`], mas abstém quando a confiança
+/// posterior do vencedor é menor que `tau` (abstenção calibrada, opt-in).
+///
+/// A abstenção é `Ambiguous(k)` com `k` = grupos de saída validados (contagem
+/// real, não inventada). Default do seletor não muda: só quem chamar esta
+/// função vê a diferença.
+///
+/// Medido (artefato `data/aether_arc_arena_selective_big.json`): em suíte de
+/// 2.400 tarefas, τ=0,75 escolhido numa metade converteu todos os erros do 1º
+/// palpite em abstenção (falso-act 0, cobertura 0,984) na outra metade. A
+/// adoção como default é decisão do gestor, não desta função.
+pub fn induce_pass2_selective(task: &Task, tau: f64) -> Pass2Outcome {
+    let space = program_space(task, 2);
+    match ranked_groups(task, &space) {
+        Err(reason) => Pass2Outcome::Abstain(reason),
+        Ok(groups) => {
+            let total: f64 = groups.iter().map(|g| g.1).sum();
+            let confidence = if total > 0.0 {
+                (groups[0].1 / total).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            if confidence < tau {
+                Pass2Outcome::Abstain(AbstainReason::Ambiguous(groups.len()))
+            } else {
+                attempts_from_groups(&groups)
+            }
+        }
+    }
+}
+
 /// Placar do pass@2.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pass2Report {
@@ -1499,6 +1530,66 @@ mod tests {
     fn pass2_e_deterministico() {
         let task = generate_task(7, Transform::Rot180, 4, 4);
         assert_eq!(induce_pass2(&task), induce_pass2(&task));
+    }
+
+    #[test]
+    fn pass2_seletivo_tau_zero_igual_ao_pass2() {
+        let transforms = [
+            Transform::Identity,
+            Transform::HFlip,
+            Transform::Rot90,
+            Transform::FillEnclosed(1),
+        ];
+        for i in 0..12u64 {
+            let task = generate_task(0x5E1 + i, transforms[(i as usize) % transforms.len()], 5, 5);
+            assert_eq!(induce_pass2_selective(&task, 0.0), induce_pass2(&task));
+        }
+    }
+
+    #[test]
+    fn pass2_seletivo_so_abstem_nunca_muda_a_resposta() {
+        for i in 0..16u64 {
+            let task = generate_task(0x5E2 + i, Transform::Rot90, 4, 4);
+            let full = induce_pass2(&task);
+            let sel = induce_pass2_selective(&task, 0.9);
+            match (full, sel) {
+                (
+                    Pass2Outcome::Attempts { first, second },
+                    Pass2Outcome::Attempts {
+                        first: f2,
+                        second: s2,
+                    },
+                ) => assert_eq!((first, second), (f2, s2)),
+                (Pass2Outcome::Attempts { .. }, Pass2Outcome::Abstain(_)) => {}
+                (Pass2Outcome::Abstain(a), Pass2Outcome::Abstain(b)) => assert_eq!(a, b),
+                (Pass2Outcome::Abstain(_), Pass2Outcome::Attempts { .. }) => {
+                    panic!("seletivo não pode responder quando o pass@2 abstém")
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pass2_seletivo_tau_alto_abstem_com_contagem_real() {
+        // Tarefa ambígua por construção: num treino sem região fechada,
+        // Identity e FillEnclosed(c) coincidem; no teste com buraco fechado,
+        // elas divergem. O seletivo com τ=1,0 tem de abster e contar os grupos.
+        let plain = g(&[&[1, 0, 2], &[0, 0, 0], &[3, 0, 4]]);
+        let hole = g(&[&[1, 1, 1], &[1, 0, 1], &[1, 1, 1]]);
+        let task = Task {
+            train: vec![(plain.clone(), plain.clone())],
+            validation: vec![(plain.clone(), plain.clone())],
+            test: (hole.clone(), hole.fill_enclosed(1)),
+        };
+        match induce_pass2_selective(&task, 1.0) {
+            Pass2Outcome::Abstain(AbstainReason::Ambiguous(k)) => assert!(k >= 2),
+            other => panic!("esperava abstenção ambígua, veio {other:?}"),
+        }
+        // τ=0 devolve o comportamento cheio (a resposta existe).
+        assert!(matches!(
+            induce_pass2_selective(&task, 0.0),
+            Pass2Outcome::Attempts { .. }
+        ));
     }
 
     #[test]
