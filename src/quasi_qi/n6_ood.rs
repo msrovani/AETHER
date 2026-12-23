@@ -875,6 +875,16 @@ pub fn e1_curriculum_ramp_bound_with(
     )
 }
 
+/// Tarefa determinística por seed a partir de uma cadeia dada (C-07).
+pub fn task_from_chain(chain: &[N6Op], train_pairs: usize, val_pairs: usize, seed: u64) -> Task {
+    let mut st = seed;
+    Task {
+        train: pairs_for(chain, train_pairs, &mut st),
+        validation: pairs_for(chain, val_pairs, &mut st),
+        test: pairs_for(chain, 1, &mut st)[0].clone(),
+    }
+}
+
 /// Tarefas da rampa: mesma cadeia-base truncada, comprimento 2→6 a cada 10.
 pub fn ramp_tasks(
     n: usize,
