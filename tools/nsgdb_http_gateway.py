@@ -34,6 +34,7 @@ MCP_PATH = "/mcp"
 MAX_BODY = 1 << 20
 SESSION_ID = "aether-nsgdb-knowledge"
 LOG_PATH = AETHER_ROOT / "target" / "nsgdb_http_gateway.log"
+RESTART_COOLDOWN_S = 2.0
 
 
 def nsgdb_root() -> Path:
@@ -80,6 +81,7 @@ class StdioBackend:
         self._lock = threading.Lock()
         self._proc: subprocess.Popen[str] | None = None
         self._stderr_thread: threading.Thread | None = None
+        self._last_restart_ts: float = 0.0
 
     def start(self) -> None:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -119,8 +121,27 @@ class StdioBackend:
     def pid(self) -> int | None:
         return None if self._proc is None else self._proc.pid
 
+    def ensure_alive(self) -> bool:
+        if self.alive():
+            return True
+        with self._lock:
+            if self.alive():
+                return True
+            now = time.monotonic()
+            if now - self._last_restart_ts < RESTART_COOLDOWN_S:
+                return False
+            self._last_restart_ts = now
+            log_line("backend offline; reiniciando mcp_server")
+            self.stop()
+            try:
+                self.start()
+            except Exception as exc:  # noqa: BLE001 — falha no boot não derruba o HTTP
+                log_line(f"restart backend falhou: {exc}")
+                return False
+            return self.alive()
+
     def roundtrip(self, payload: dict[str, Any]) -> dict[str, Any] | None:
-        if not self.alive() or self._proc is None:
+        if not self.ensure_alive() or self._proc is None:
             raise RuntimeError("mcp_server offline")
         stdin = self._proc.stdin
         stdout = self._proc.stdout
@@ -178,8 +199,9 @@ class McpHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         if self.path.split("?", 1)[0] == HEALTH_PATH:
             backend = BACKEND
+            ok = bool(backend and backend.ensure_alive())
             payload = {
-                "ok": bool(backend and backend.alive()),
+                "ok": ok,
                 "db": str(backend.db_path) if backend else None,
                 "backend_pid": backend.pid() if backend else None,
                 "mcp": MCP_PATH,
