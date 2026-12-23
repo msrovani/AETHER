@@ -1147,6 +1147,65 @@ pub fn extract_macros(proofs: &[Vec<N6Op>]) -> Vec<Macro> {
     out
 }
 
+/// 16 grades-sonda fixas e determinísticas para equivalência de macros (C-08).
+///
+/// Independente de qualquer tarefa de treino ou teste (zero vazamento).
+pub fn default_macro_probes() -> Vec<Grid> {
+    let mut st = 0x0C08_50DAu64;
+    (0..16).map(|_| random_grid(&mut st, 3)).collect()
+}
+
+/// Extrai macros agrupando subcadeias observacionalmente equivalentes (C-08, default-off).
+///
+/// Avalia cada janela de 2..=3 operadores nas `probes`; janelas com saída
+/// idêntica em todas as sondas somam usos na mesma classe de equivalência.
+/// O representante canônico é o mais curto (desempate lexicográfico).
+pub fn extract_macros_equiv(proofs: &[Vec<N6Op>], probes: &[Grid]) -> Vec<Macro> {
+    use std::collections::BTreeMap;
+    let mut classes: BTreeMap<Vec<u8>, (Vec<N6Op>, usize)> = BTreeMap::new();
+    for proof in proofs {
+        for len in 2..=3usize {
+            for window in proof.windows(len) {
+                let state: Vec<Grid> = probes.iter().map(|g| apply_chain(window, g)).collect();
+                let sig = obs_signature(&state);
+                let cand = window.to_vec();
+                match classes.get_mut(&sig) {
+                    Some((rep, uses)) => {
+                        *uses += 1;
+                        let shorter = cand.len() < rep.len();
+                        let tie_lex =
+                            cand.len() == rep.len() && format!("{cand:?}") < format!("{rep:?}");
+                        if shorter || tie_lex {
+                            *rep = cand;
+                        }
+                    }
+                    None => {
+                        classes.insert(sig, (cand, 1));
+                    }
+                }
+            }
+        }
+    }
+    let mut out: Vec<Macro> = classes
+        .into_values()
+        .filter_map(|(body, uses)| {
+            if uses < 2 {
+                return None;
+            }
+            let benefit = (body.len() - 1) * uses * MACRO_OP_BITS;
+            let cost = body.len() * MACRO_OP_BITS + uses * MACRO_USE_BITS;
+            (benefit > cost).then_some(Macro { body, uses })
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        let ba = (a.body.len() - 1) * a.uses;
+        let bb = (b.body.len() - 1) * b.uses;
+        bb.cmp(&ba)
+            .then_with(|| format!("{:?}", a.body).cmp(&format!("{:?}", b.body)))
+    });
+    out
+}
+
 /// Gera uma tarefa F-CHAIN com 3 pares de treino, 1 de validação e 1 de teste.
 ///
 /// A cadeia tem 3..=6 passos de primitivas de **treino**: profunda demais para o
@@ -1606,6 +1665,20 @@ mod tests {
             let capped = search_n6_obs_equiv_capped(&task, &atoms, 4, 1);
             assert_eq!((capped.winner, capped.stop), (None, None));
         }
+    }
+
+    #[test]
+    fn extrator_equiv_agrupa_programas_equivalentes_que_literal_separa() {
+        // [HFlip, VFlip] e [VFlip, HFlip] são observacionalmente equivalentes (Rot180).
+        // 2 usos de cada = 4 usos na classe (não passa com 2 literais separados para len=2,
+        // mas 3 de cada = 6 na classe passa o MDL; 3 literais cada NÃO passam: 1*3*16=48 <= 32+24=56).
+        let a = vec![N6Op::N5(Transform::HFlip), N6Op::N5(Transform::VFlip)];
+        let b = vec![N6Op::N5(Transform::VFlip), N6Op::N5(Transform::HFlip)];
+        let proofs = vec![a.clone(), a.clone(), a, b.clone(), b.clone(), b];
+        assert!(extract_macros(&proofs).is_empty(), "literal separa 3+3");
+        let eq = extract_macros_equiv(&proofs, &default_macro_probes());
+        assert_eq!(eq.len(), 1, "equiv agrupa os 6 usos na mesma classe");
+        assert_eq!(eq[0].uses, 6);
     }
 
     #[test]
