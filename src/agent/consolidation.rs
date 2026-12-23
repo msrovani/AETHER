@@ -182,6 +182,8 @@ pub struct ConsolidationWorker {
     families: BTreeMap<u16, FamilyLaw>,
     registry: SpecialistRegistry,
     rounds: u64,
+    /// Consumo do ganho Fast-J do registry (opt-in default-off; GI-03).
+    fast_j_enabled: bool,
 }
 
 fn hex(digest: &[u8; 32]) -> String {
@@ -195,6 +197,24 @@ fn specialist_pattern(signature: &MacroSignature) -> [f32; SPECIALIST_DIM] {
         let w = u32::from(words[i % 4]).wrapping_mul((i as u32).wrapping_add(1) | 1);
         (w % 65_536) as f32 / 65_536.0 * std::f32::consts::TAU
     })
+}
+
+/// Aplica o ganho Fast-J do registry à fase da lei (GI-03, opt-in).
+///
+/// `enabled=false` ou sem especialista ativo ⇒ identidade (a fase fica intacta).
+fn apply_fast_j_gain(
+    registry: &SpecialistRegistry,
+    phase: &mut [f32; SPECIALIST_DIM],
+    enabled: bool,
+) {
+    if !enabled {
+        return;
+    }
+    let mut gain = [1.0f32; SPECIALIST_DIM];
+    registry.fast_j_gain_into(&mut gain);
+    for (p, g) in phase.iter_mut().zip(gain.iter()) {
+        *p *= *g;
+    }
 }
 
 impl ConsolidationWorker {
@@ -228,6 +248,16 @@ impl ConsolidationWorker {
         &self.registry
     }
 
+    /// Habilita o consumo do ganho Fast-J do registry (default-off; GI-03).
+    pub fn set_fast_j_enabled(&mut self, enabled: bool) {
+        self.fast_j_enabled = enabled;
+    }
+
+    /// Ganho Fast-J do registry está habilitado?
+    pub fn fast_j_enabled(&self) -> bool {
+        self.fast_j_enabled
+    }
+
     /// Executa uma passada: drena, destila, aceita, transfere e cristaliza.
     pub fn run_once(&mut self, source: &mut dyn EpisodeSource, max: usize) -> ConsolidationReport {
         let mut episodes = Vec::with_capacity(max);
@@ -256,7 +286,9 @@ impl ConsolidationWorker {
             };
             let estimate = -(*coef) as f32;
             let window = (estimate * 0.9, estimate * 1.1);
-            let signature = match ascend_guarded(&law_phase_vector(&law.terms), 0.5) {
+            let mut phase = law_phase_vector(&law.terms);
+            apply_fast_j_gain(&self.registry, &mut phase, self.fast_j_enabled);
+            let signature = match ascend_guarded(&phase, 0.5) {
                 Ok(Ascent::Reached { signature }) => Some(signature),
                 _ => None,
             };
@@ -329,6 +361,83 @@ impl ConsolidationWorker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn trajectory(omega2: f32, damping: f32, n: usize) -> Vec<[f32; 2]> {
+        let dt = CONSOLIDATION_DT;
+        let (mut x, mut v) = (0.7f32, 0.0f32);
+        let mut out = Vec::with_capacity(n);
+        for _ in 0..n {
+            out.push([x, v]);
+            let nx = x + v * dt;
+            let nv = v - omega2 * x * dt - damping * v * dt;
+            x = nx;
+            v = nv;
+        }
+        out
+    }
+
+    fn episode(family: u16, omega2: f32) -> Episode {
+        Episode {
+            family,
+            series: trajectory(omega2, 0.0, 220),
+            surprise: 0.9,
+            origin_key: None,
+        }
+    }
+
+    #[test]
+    fn fast_j_gain_identidade_quando_off_ou_sem_ativo() {
+        let phase = [1.0f32; SPECIALIST_DIM];
+        // Sem especialista ativo: identidade mesmo habilitado.
+        let mut reg = SpecialistRegistry::new();
+        let mut out = phase;
+        apply_fast_j_gain(&reg, &mut out, true);
+        assert_eq!(out, phase);
+        // Ativo 0 mas desabilitado: identidade.
+        let pat = [0.3f32; SPECIALIST_DIM];
+        assert_eq!(reg.register(&pat), Some(0));
+        assert!(reg.activate(0));
+        let mut out = phase;
+        apply_fast_j_gain(&reg, &mut out, false);
+        assert_eq!(out, phase);
+        // Habilitado com ativo 0: bloco 0..4 = 1,5; demais = 0,5.
+        let mut out = phase;
+        apply_fast_j_gain(&reg, &mut out, true);
+        assert_eq!(&out[0..4], &[1.5, 1.5, 1.5, 1.5]);
+        assert!(out[4..].iter().all(|v| *v == 0.5));
+    }
+
+    #[test]
+    fn fast_j_on_off_mesma_stream_guardrail_e_efeito() {
+        let run_stream = |enabled: bool| {
+            let mut worker = ConsolidationWorker::new();
+            worker.set_fast_j_enabled(enabled);
+            let (mut accepted, mut contradicts) = (0usize, 0usize);
+            for _ in 0..3 {
+                let mut source = FixtureEpisodeSource::new(vec![episode(0, 0.20)]);
+                let report = worker.run_once(&mut source, 1);
+                accepted += report.accepted;
+                contradicts += report.contradictions;
+            }
+            (worker, accepted, contradicts)
+        };
+        let (off, acc_off, con_off) = run_stream(false);
+        let (on, acc_on, con_on) = run_stream(true);
+        assert_eq!(acc_off, 3, "fixture: 3 episodios aceitos");
+        assert_eq!(acc_on, acc_off, "guardrail F2: accepted inalterado");
+        assert_eq!(con_on, con_off, "guardrail F2: contradicts inalterado");
+        assert!(off.specialists() >= 1, "fixture: especialista cristalizado");
+        let sig_off = off.law(0).and_then(|l| l.signature);
+        let sig_on = on.law(0).and_then(|l| l.signature);
+        let pat_off = off.registry().pattern(0).map(|p| p.to_vec());
+        let pat_on = on.registry().pattern(0).map(|p| p.to_vec());
+        // F1: efeito observavel = assinatura, padrao cristalizado ou contagem de
+        // especialistas difere (o guardrail F2 cobre apenas accepted/contradicts).
+        assert!(
+            sig_on != sig_off || pat_on != pat_off || on.specialists() != off.specialists(),
+            "F1: ganho ON sem efeito observavel"
+        );
+    }
 
     #[test]
     fn parse_episode_le_o_contrato_json() {
