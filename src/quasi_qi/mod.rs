@@ -24,6 +24,7 @@ pub mod instrument;
 pub mod latent_reasoner;
 pub mod m5_dense;
 pub mod macro_lib;
+pub mod n6_ood;
 pub mod objects;
 pub mod pid;
 pub mod rg_shadow;
