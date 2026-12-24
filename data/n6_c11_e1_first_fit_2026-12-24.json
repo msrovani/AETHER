@@ -1,0 +1,22 @@
+{
+  "schema":"aether.n6_curriculum/1",
+  "probe":"n6_c11_e1_first_fit",
+  "pergunta":"first_fit test-free + selecao de macro por custo de busca fecha GO_E1 forma >=0.50 yoked em 5/5?",
+  "hipotese":"C-11 pre-registrado md/L3/mcp/1798118268626072: unidade busca:=first_fit; macros MDL filtradas por mediana first_fit no holdout; curriculo 50 tarefas 4 motivos; seeds 0x4E360061..65",
+  "medida":"compressao=1-busca_50/busca_1 com busca=first_fit; e1_verdict(A1,A2); false_act",
+  "artefato":"data/n6_c11_e1_first_fit_2026-12-24.json",
+  "host":"msrov Windows UTC-3",
+  "seed":"0x4E360061..0x4E360065",
+  "versao":"0.9.x",
+  "decisao":"NOGO",
+  "justificativa":"GO_C11 falhou: go_seeds=0/5 false_act_total=0",
+  "autoridade":120,
+  "config":{"tasks":50,"period":10,"depth":3,"motifs":4,"train_pairs":8,"val_pairs":3,"go_seeds":0,"false_act_total":0},
+  "seeds":[
+    {"seed":"0x4E360061","a0_compression":-0.750000,"a1_compression":0.562500,"a2_yoked_compression":0.531250,"a0_solved":50,"a1_solved":50,"a2_solved":50,"a1_macros":2,"a1_false_act":0,"a2_false_act":0,"busca_1":32,"busca_50":14,"e1_verdict":"NoGo","seed_go":false,"a1_curve":[32,56,1,707,32,56,1,707,32,56,1,707,32,56,1,707,32,56,1,707,36,14,1,13,36,14,1,13,36,14,1,13,36,14,1,13,36,14,1,13,36,14,1,13,36,14,1,13,36,14]},
+    {"seed":"0x4E360062","a0_compression":0.329114,"a1_compression":0.177215,"a2_yoked_compression":0.177215,"a0_solved":49,"a1_solved":49,"a2_solved":49,"a1_macros":3,"a1_false_act":0,"a2_false_act":0,"busca_1":79,"busca_50":65,"e1_verdict":"NoGo","seed_go":false,"a1_curve":[79,53,996,107,79,53,996,107,79,53,996,107,79,53,996,107,79,53,996,107,97,65,13,14,97,65,13,14,97,65,1156,115,13,57,1156,115,13,57,1156,115,97,65,13,14,97,65,13,14,97,65]},
+    {"seed":"0x4E360063","a0_compression":-7.930556,"a1_compression":0.097222,"a2_yoked_compression":0.041667,"a0_solved":50,"a1_solved":50,"a2_solved":50,"a1_macros":1,"a1_false_act":0,"a2_false_act":0,"busca_1":72,"busca_50":65,"e1_verdict":"NoGo","seed_go":false,"a1_curve":[72,643,572,814,72,643,572,814,72,643,750,206,82,13,750,206,82,13,750,206,77,65,658,179,77,65,50,179,77,65,1062,15,97,13,1062,15,97,13,1062,15,77,65,658,179,77,65,658,179,77,65]},
+    {"seed":"0x4E360064","a0_compression":0.974299,"a1_compression":0.974299,"a2_yoked_compression":0.974299,"a0_solved":49,"a1_solved":49,"a2_solved":49,"a1_macros":6,"a1_false_act":0,"a2_false_act":0,"busca_1":428,"busca_50":11,"e1_verdict":"NoGo","seed_go":false,"a1_curve":[428,11,872,56,428,11,872,681,428,11,1009,789,13,11,961,789,13,11,1009,789,623,11,13,14,623,11,13,14,623,11,1313,1029,13,11,1313,68,13,11,1313,1029,854,11,13,14,854,11,13,14,854,11]},
+    {"seed":"0x4E360065","a0_compression":0.000000,"a1_compression":0.638889,"a2_yoked_compression":0.638889,"a0_solved":49,"a1_solved":49,"a2_solved":49,"a1_macros":2,"a1_false_act":0,"a2_false_act":0,"busca_1":36,"busca_50":13,"e1_verdict":"NoGo","seed_go":false,"a1_curve":[36,36,48,11,36,36,48,11,36,36,51,11,13,13,51,11,13,13,51,11,13,13,14,11,13,13,14,11,13,13,51,11,13,13,51,11,13,13,51,11,13,13,14,11,13,13,14,11,13,13]}
+  ]
+}

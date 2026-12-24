@@ -106,6 +106,10 @@ clip = ["dep:arboard"]
 ocr = []
 speech = []
 vision = []
+# HITL-E1-3: stub opt-in para futura crate MDL MIT/Apache (após C-13).
+# Sem dependência nova enquanto a feature estiver vazia; NUNCA no default.
+# Proibido puxar E-Stitch GPL neste grafo.
+n6_mdl_ext = []
 # T-GRAPH (A6): tomada de eventos estruturados → átomo BAM → RG 64→16→4. Off por default.
 graph = []
 # Classe D (hardware/mundo físico) — adaptador + backend virtual; off por default; nunca atua sem HITL.

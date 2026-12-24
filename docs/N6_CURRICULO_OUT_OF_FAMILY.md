@@ -285,37 +285,54 @@ de treino.
 
 Para cada tarefa `i`:
 
-- `busca_i` = candidatos avaliados **ou** nós expandidos até certificado
-  ou abstenção (a unidade congela no pré-registro; as duas se reportam).
+- Unidade canônica de busca (**HITL-E1-1**, 2026-12-24):  
+  `first_fit_i` = posição 1-based do 1º programa que explica treino+validação
+  (**test-free**; não lê `task.test`);  
+  `norm_i = first_fit_i / |espaço_i|`.  
+  Reportar também candidatos avaliados até certificado/abstenção (diag).
 - Se a prova fecha e o verificador independente aceita, o testemunho entra
   no corpus de extração.
 - Extração periódica (declarar o período; sugestão: a cada 10 tarefas)
-  propõe macros; o crivo MDL **e** o crivo de nós em validação de **treino**
-  aceitam ou recusam. Macro recusada não entra.
+  propõe macros; o crivo MDL **e** o crivo de nós/custo de busca em
+  validação de **treino** aceitam ou recusam. Macro recusada não entra.
 
-Métrica da seed:
+Métrica da seed (**HITL-E1-1**, canônica; K=10):
 
 ```text
-compressao = 1 - busca_50 / busca_1
-GO_E1 ⇔ compressao ≥ 0,50
+compressao = 1 - med(norm_últimos K) / med(norm_primeiros K)
+GO_seed  ⇔ compressao_A1 ≥ 0,50
          ∧ falso_ato_soluveis = 0
-         ∧ compressao_yoked < compressao_aprendida
-         ∧ compressao_yoked < 0,50
+         ∧ compressao_A2 < compressao_A1
+         ∧ compressao_A2 < 0,50
+         ∧ compressao_A0 < 0,50
 ```
 
-Reportar também a curva `busca_i` completa, o tamanho da biblioteca, bits
-MDL e a fração de tarefas em que a macro foi usada. Queda de bits sem
-queda de busca = **NO-GO E1** (repetiria I3.2).
+Quórum (**HITL-E1-2**, 2026-12-24):
+
+- **Sonda curricular E1:** `GO_sonda ⇔ ≥ 4/5` seeds `GO_seed`, e toda seed
+  que falha traz classificação no artefato (`macros=0` | `yoked` | `A0` |
+  outra).
+- **Gate de produto / borda / CI:** permanece **5/5** até HITL explícito
+  em contrário.
+
+Reportar a curva `norm_i` (e `first_fit` / `|espaço|`), o tamanho da
+biblioteca, bits MDL e a fração de tarefas em que a macro foi usada.
+Queda de bits sem queda de busca = **NO-GO E1** (repetiria I3.2).
 
 Braços obrigatórios:
 
 | Braço | Biblioteca | Papel |
 |---|---|---|
-| A0 | só primitivas, sem extração | baseline |
-| A1 | extração MDL/Stitch no treino | braço sob teste |
-| A2 yoked | macros de A1 com corpos permutados / de outra seed | controlo |
+| A0 | só primitivas, sem extração | baseline (deve ficar &lt; 0,50) |
+| A1 | extração MDL (+ seleção por custo) no treino | braço sob teste |
+| A2 yoked | macros da **seed vizinha** (corpos intactos; alt. documentada: permutação) | controlo |
 
 Sem A2, E1 não fecha.
+
+> **ERRATA histórica:** a forma `1 − busca_50/busca_1` com `busca` =
+> candidatos até certificado-varredura fica **deprecated** (C-02j / C-11).
+> Artefatos anteriores não são reescritos; classificação retrospectiva de
+> sonda usa esta seção.
 
 ### 5.3 Fora de escopo E1
 

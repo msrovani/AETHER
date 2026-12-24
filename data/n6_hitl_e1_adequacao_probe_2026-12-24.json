@@ -1,0 +1,23 @@
+{
+  "schema":"aether.n6_curriculum/1",
+  "probe":"n6_hitl_e1_adequacao",
+  "pergunta":"APIs HITL E1-1/2 (verdict_seed, sonda 4/5, produto 5/5) fecham na suíte C-12?",
+  "hipotese":"HITL E1-1..4 md/L3/mcp/1798119304872078; metrica C-12; quorum sonda>=4/5",
+  "medida":"e1_verdict_seed + classify_e1_seed_fail + e1_sonda_verdict + e1_product_verdict",
+  "artefato":"data/n6_hitl_e1_adequacao_probe_2026-12-24.json",
+  "host":"msrov Windows UTC-3",
+  "seed":"0x4E360071..0x4E360075",
+  "versao":"0.9.x",
+  "decisao_sonda":"GO",
+  "decisao_produto":"NOGO",
+  "justificativa":"HITL-E1-1/2: go_seeds=4/5 sonda=GO produto=NOGO false_act=0; nao promove N6 pleno",
+  "autoridade":120,
+  "config":{"block_k":10,"go_seeds":4,"false_act_total":0,"n6_mdl_ext":false},
+  "seeds":[
+    {"seed":"0x4E360071","a0_compression":0.000000,"a1_compression":0.995128,"a2_yoked_compression":0.000000,"a1_macros":8,"false_act":0,"seed_go":true,"fail_class":"none"},
+    {"seed":"0x4E360072","a0_compression":0.000000,"a1_compression":0.000000,"a2_yoked_compression":0.000000,"a1_macros":0,"false_act":0,"seed_go":false,"fail_class":"macros=0"},
+    {"seed":"0x4E360073","a0_compression":0.000000,"a1_compression":0.540881,"a2_yoked_compression":0.000000,"a1_macros":3,"false_act":0,"seed_go":true,"fail_class":"none"},
+    {"seed":"0x4E360074","a0_compression":0.000000,"a1_compression":0.932442,"a2_yoked_compression":0.000000,"a1_macros":3,"false_act":0,"seed_go":true,"fail_class":"none"},
+    {"seed":"0x4E360075","a0_compression":0.000000,"a1_compression":0.987688,"a2_yoked_compression":0.000000,"a1_macros":6,"false_act":0,"seed_go":true,"fail_class":"none"}
+  ]
+}

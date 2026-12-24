@@ -1,0 +1,22 @@
+{
+  "schema":"aether.n6_curriculum/1",
+  "probe":"n6_c12_norm_block_yoked_cross",
+  "pergunta":"norm=first_fit/space + mediana bloco K=10 + yoked cross-seed fecha GO_E1 forma com A0<0.50 em 5/5?",
+  "hipotese":"C-12 pre-registrado md/L3/mcp/1798118756867075",
+  "medida":"comp=1-med(norm_lastK)/med(norm_firstK); A2=macros seed vizinha sem inverter",
+  "artefato":"data/n6_c12_norm_block_yoked_cross_2026-12-24.json",
+  "host":"msrov Windows UTC-3",
+  "seed":"0x4E360071..0x4E360075",
+  "versao":"0.9.x",
+  "decisao":"NOGO",
+  "justificativa":"GO_C12 falhou: go_seeds=4/5 false_act=0 a0_high=0 a1_eq_a2=0",
+  "autoridade":120,
+  "config":{"tasks":50,"period":10,"depth":3,"motifs":4,"train_pairs":8,"val_pairs":3,"block_k":10,"go_seeds":4,"false_act_total":0,"a0_high":0,"a1_eq_a2":0},
+  "seeds":[
+    {"seed":"0x4E360071","a0_compression":0.000000,"a1_compression":0.995128,"a2_yoked_compression":0.000000,"a0_solved":50,"a1_solved":49,"a2_solved":50,"a1_macros":8,"a2_macros":0,"a0_false_act":0,"a1_false_act":0,"a2_false_act":0,"seed_go":true},
+    {"seed":"0x4E360072","a0_compression":0.000000,"a1_compression":0.000000,"a2_yoked_compression":0.000000,"a0_solved":49,"a1_solved":49,"a2_solved":49,"a1_macros":0,"a2_macros":3,"a0_false_act":0,"a1_false_act":0,"a2_false_act":0,"seed_go":false},
+    {"seed":"0x4E360073","a0_compression":0.000000,"a1_compression":0.540881,"a2_yoked_compression":0.000000,"a0_solved":50,"a1_solved":50,"a2_solved":50,"a1_macros":3,"a2_macros":3,"a0_false_act":0,"a1_false_act":0,"a2_false_act":0,"seed_go":true},
+    {"seed":"0x4E360074","a0_compression":0.000000,"a1_compression":0.932442,"a2_yoked_compression":0.000000,"a0_solved":50,"a1_solved":50,"a2_solved":50,"a1_macros":3,"a2_macros":6,"a0_false_act":0,"a1_false_act":0,"a2_false_act":0,"seed_go":true},
+    {"seed":"0x4E360075","a0_compression":0.000000,"a1_compression":0.987688,"a2_yoked_compression":0.000000,"a0_solved":49,"a1_solved":49,"a2_solved":49,"a1_macros":6,"a2_macros":8,"a0_false_act":0,"a1_false_act":0,"a2_false_act":0,"seed_go":true}
+  ]
+}

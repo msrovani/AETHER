@@ -1076,7 +1076,113 @@ pub enum E1Verdict {
     NoGo,
 }
 
-/// Avalia `GO_E1 ⇔ compressão ≥ 0,50 ∧ yoked < aprendida ∧ yoked < 0,50`.
+/// Classificação da falha de uma seed (HITL-E1-2 — obrigatória na sonda).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum E1SeedFailClass {
+    /// Seed `GO_seed`.
+    None,
+    /// Biblioteca A1 vazia após extração/seleção.
+    MacrosZero,
+    /// Yoked não discrimina ou ≥ 0,50.
+    Yoked,
+    /// Baseline A0 ≥ 0,50 (artefato de currículo/métrica).
+    A0,
+    /// Falso-ato &gt; 0.
+    FalseAct,
+    /// A1 &lt; 0,50 sem encaixar nas classes acima.
+    CompressionLow,
+}
+
+/// HITL-E1-1: `GO_seed` canônico (A0/A1/A2 + false_act).
+///
+/// `GO ⇔ A1≥0,50 ∧ A2&lt;A1 ∧ A2&lt;0,50 ∧ A0&lt;0,50 ∧ false_act=0`.
+pub fn e1_verdict_seed(
+    a0_compression: f64,
+    a1_compression: f64,
+    a2_compression: f64,
+    false_act: usize,
+) -> E1Verdict {
+    if false_act > 0 {
+        return E1Verdict::NoGo;
+    }
+    if a1_compression >= 0.50
+        && a2_compression < a1_compression
+        && a2_compression < 0.50
+        && a0_compression < 0.50
+    {
+        E1Verdict::Go
+    } else {
+        E1Verdict::NoGo
+    }
+}
+
+/// Classifica por que a seed não é `GO_seed` (HITL-E1-2).
+pub fn classify_e1_seed_fail(
+    a0_compression: f64,
+    a1_compression: f64,
+    a2_compression: f64,
+    false_act: usize,
+    macros_a1: usize,
+) -> E1SeedFailClass {
+    if e1_verdict_seed(a0_compression, a1_compression, a2_compression, false_act) == E1Verdict::Go
+    {
+        return E1SeedFailClass::None;
+    }
+    if false_act > 0 {
+        return E1SeedFailClass::FalseAct;
+    }
+    if a0_compression >= 0.50 {
+        return E1SeedFailClass::A0;
+    }
+    if macros_a1 == 0 {
+        return E1SeedFailClass::MacrosZero;
+    }
+    if a2_compression >= 0.50 || a2_compression >= a1_compression {
+        return E1SeedFailClass::Yoked;
+    }
+    E1SeedFailClass::CompressionLow
+}
+
+/// HITL-E1-2: quórum de **sonda** — `go_seeds * 5 >= 4 * n_seeds` (ex.: ≥4/5)
+/// e toda seed que falha traz classe ≠ [`E1SeedFailClass::None`].
+pub fn e1_sonda_verdict(seed_go: &[bool], fail_class: &[E1SeedFailClass]) -> E1Verdict {
+    let n = seed_go.len();
+    if n < 5 || fail_class.len() != n {
+        return E1Verdict::Unknown;
+    }
+    let mut go_n = 0usize;
+    for i in 0..n {
+        if seed_go[i] {
+            go_n += 1;
+            continue;
+        }
+        if fail_class[i] == E1SeedFailClass::None {
+            return E1Verdict::NoGo;
+        }
+    }
+    if go_n * 5 >= 4 * n {
+        E1Verdict::Go
+    } else {
+        E1Verdict::NoGo
+    }
+}
+
+/// HITL-E1-2: gate de **produto/CI** — exige 5/5 (todas as seeds GO).
+pub fn e1_product_verdict(seed_go: &[bool]) -> E1Verdict {
+    let n = seed_go.len();
+    if n < 5 {
+        return E1Verdict::Unknown;
+    }
+    if seed_go.iter().all(|&g| g) {
+        E1Verdict::Go
+    } else {
+        E1Verdict::NoGo
+    }
+}
+
+/// Legado (pré HITL-E1-1): só A1/A2, sem A0.
+///
+/// Preferir [`e1_verdict_seed`] em sondas novas.
 pub fn e1_verdict(learned: &E1Report, yoked: &E1Report) -> E1Verdict {
     if learned.search_curve.len() < 2 {
         return E1Verdict::Unknown;
@@ -1089,6 +1195,29 @@ pub fn e1_verdict(learned: &E1Report, yoked: &E1Report) -> E1Verdict {
     } else {
         E1Verdict::NoGo
     }
+}
+
+/// HITL-E1-3: stub — extensão MDL externa só com feature `n6_mdl_ext` (off no default).
+#[must_use]
+pub fn n6_mdl_ext_enabled() -> bool {
+    cfg!(feature = "n6_mdl_ext")
+}
+
+/// HITL-E1-4 (default-off): 1º programa consistente treino+val — **não** lê `task.test`.
+///
+/// Não substitui [`search_n6_with_stop`] (produção). Devolve `(posição 1-based, programa)`.
+pub fn search_n6_first_consistent(
+    task: &Task,
+    space: &[Vec<N6Op>],
+) -> (usize, Option<Vec<N6Op>>) {
+    for (k, p) in space.iter().enumerate() {
+        let fits = task.train.iter().all(|(i, o)| apply_chain(p, i) == *o)
+            && task.validation.iter().all(|(i, o)| apply_chain(p, i) == *o);
+        if fits {
+            return (k + 1, Some(p.clone()));
+        }
+    }
+    (space.len(), None)
 }
 
 /// Macro candidata: subcadeia recorrente aceita pelo MDL de duas partes.
@@ -1198,6 +1327,301 @@ pub fn extract_macros_soft(proofs: &[Vec<N6Op>]) -> Vec<Macro> {
             .then_with(|| format!("{:?}", a.body).cmp(&format!("{:?}", b.body)))
     });
     out
+}
+
+/// Mediana de `first_fit` (elemento central superior) sobre um holdout — C-11.
+fn median_first_fit(tasks: &[Task], atoms: &[Vec<N6Op>], depth: usize) -> usize {
+    if tasks.is_empty() {
+        return 0;
+    }
+    let space = n6_space(atoms, depth);
+    let mut fits: Vec<usize> = tasks
+        .iter()
+        .map(|t| test_free_positions(t, &space).first_fit)
+        .collect();
+    fits.sort_unstable();
+    fits[fits.len() / 2]
+}
+
+/// C-11 (default-off): entre candidatas MDL, fica com as que reduzem a mediana
+/// de `first_fit` no holdout vs. só primitivas (princípio search-cost).
+///
+/// Não lê `task.test`. Não altera o extrator de produção.
+pub fn select_macros_by_search_cost(
+    candidates: &[Macro],
+    holdout: &[Task],
+    prims: &[N6Op],
+    depth: usize,
+) -> Vec<Macro> {
+    if holdout.is_empty() || candidates.is_empty() {
+        return Vec::new();
+    }
+    let prim_atoms: Vec<Vec<N6Op>> = prims.iter().map(|op| vec![*op]).collect();
+    let baseline = median_first_fit(holdout, &prim_atoms, depth);
+    candidates
+        .iter()
+        .filter(|m| {
+            let mut atoms = prim_atoms.clone();
+            if !atoms.contains(&m.body) {
+                atoms.push(m.body.clone());
+            }
+            median_first_fit(holdout, &atoms, depth) < baseline
+        })
+        .cloned()
+        .collect()
+}
+
+/// C-11: tarefas de famílias recorrentes (motivos de 3 ops plantados).
+///
+/// Cada tarefa instancia `motifs[i % n_motifs]` com pares frescos. Evita a
+/// rampa fácil→difícil, onde `busca_1` é estruturalmente baixo.
+pub fn motif_family_tasks(
+    n: usize,
+    seed: u64,
+    train_lib: &[Transform],
+    n_motifs: usize,
+    train_pairs: usize,
+    val_pairs: usize,
+) -> Vec<Task> {
+    assert!(n >= 2, "E1 exige ao menos 2 tarefas");
+    assert!(n_motifs >= 1, "precisa de motivos");
+    assert!(train_lib.len() >= 2, "biblioteca de treino curta");
+    let mut st = seed;
+    let mut motifs: Vec<Vec<N6Op>> = Vec::with_capacity(n_motifs);
+    let mut guard = 0usize;
+    while motifs.len() < n_motifs {
+        guard += 1;
+        assert!(guard < 10_000, "falha ao amostrar motivos distintos");
+        let m: Vec<N6Op> = (0..3)
+            .map(|_| {
+                // Evita Identity (índice 0) como C-10 — operações não-triviais.
+                let idx = 1 + (splitmix64(&mut st) as usize) % (train_lib.len() - 1);
+                N6Op::N5(train_lib[idx])
+            })
+            .collect();
+        if !motifs.iter().any(|x| x == &m) {
+            motifs.push(m);
+        }
+    }
+    (0..n)
+        .map(|i| {
+            let chain = &motifs[i % motifs.len()];
+            let mut sti = seed.wrapping_add((i as u64).wrapping_mul(0x9E37_79B9));
+            Task {
+                train: pairs_for(chain, train_pairs, &mut sti),
+                validation: pairs_for(chain, val_pairs, &mut sti),
+                test: pairs_for(chain, 1, &mut sti)[0].clone(),
+            }
+        })
+        .collect()
+}
+
+/// Currículo E1 C-11: curva em `first_fit` + seleção de macro por custo de busca.
+///
+/// `extract=false` ⇒ A0. `yoked=true` inverte corpos após a seleção (A2).
+#[allow(clippy::too_many_arguments)]
+pub fn e1_curriculum_first_fit_motifs(
+    n: usize,
+    seed: u64,
+    train_lib: &[Transform],
+    extract: bool,
+    yoked: bool,
+    period: usize,
+    depth: usize,
+    n_motifs: usize,
+    train_pairs: usize,
+    val_pairs: usize,
+) -> E1Report {
+    assert!(period >= 1, "periodo invalido");
+    assert!(depth >= 1, "profundidade invalida");
+    let tasks = motif_family_tasks(n, seed, train_lib, n_motifs, train_pairs, val_pairs);
+    run_e1_first_fit(&tasks, train_lib, extract, yoked, period, depth)
+}
+
+/// Relatório C-12: curvas `first_fit` + `|espaço|` e compressão por bloco normado.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct E1FitSpaceReport {
+    /// `first_fit` por tarefa (test-free).
+    pub first_fits: Vec<usize>,
+    /// Tamanho do espaço por tarefa.
+    pub space_sizes: Vec<usize>,
+    /// Tarefas com certificado.
+    pub solved: usize,
+    /// Falsos-atos (medição; não alimenta métrica).
+    pub false_act: usize,
+    /// Macros finais (após última extração ou lib fixa).
+    pub macros_final: Vec<Macro>,
+    /// Compressão `block_median_norm_compression` com K do currículo.
+    pub compression: f64,
+}
+
+/// C-12: `1 − med(norm_últimos K) / med(norm_primeiros K)`,
+/// `norm_i = first_fit_i / space_size_i`.
+pub fn block_median_norm_compression(
+    first_fits: &[usize],
+    space_sizes: &[usize],
+    k: usize,
+) -> f64 {
+    let n = first_fits.len();
+    if n != space_sizes.len() || n < 2 || k == 0 || k > n {
+        return 0.0;
+    }
+    let norm = |i: usize| -> f64 {
+        let s = space_sizes[i];
+        if s == 0 {
+            0.0
+        } else {
+            first_fits[i] as f64 / s as f64
+        }
+    };
+    let mut first: Vec<f64> = (0..k).map(norm).collect();
+    let mut last: Vec<f64> = (n - k..n).map(norm).collect();
+    first.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    last.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let med_first = first[first.len() / 2];
+    let med_last = last[last.len() / 2];
+    if med_first <= 0.0 {
+        0.0
+    } else {
+        1.0 - med_last / med_first
+    }
+}
+
+/// Currículo C-12: motivos + `first_fit`/`|espaço|` + compressão de bloco.
+///
+/// * `fixed_macros = None` e `extract = true` → A1 (aprende).
+/// * `fixed_macros = None` e `extract = false` → A0.
+/// * `fixed_macros = Some(lib)` → A2 cross-seed (sem extrair, sem inverter).
+#[allow(clippy::too_many_arguments)]
+pub fn e1_curriculum_c12(
+    n: usize,
+    seed: u64,
+    train_lib: &[Transform],
+    extract: bool,
+    fixed_macros: Option<&[Macro]>,
+    period: usize,
+    depth: usize,
+    n_motifs: usize,
+    train_pairs: usize,
+    val_pairs: usize,
+    block_k: usize,
+) -> E1FitSpaceReport {
+    assert!(period >= 1, "periodo invalido");
+    assert!(depth >= 1, "profundidade invalida");
+    assert!(block_k >= 1, "bloco K invalido");
+    let tasks = motif_family_tasks(n, seed, train_lib, n_motifs, train_pairs, val_pairs);
+    run_e1_fit_space(
+        &tasks,
+        train_lib,
+        extract,
+        fixed_macros,
+        period,
+        depth,
+        block_k,
+    )
+}
+
+/// Runner C-12: curva `(first_fit, space_size)`; macros fixas ou aprendidas.
+fn run_e1_fit_space(
+    tasks: &[Task],
+    train_lib: &[Transform],
+    extract: bool,
+    fixed_macros: Option<&[Macro]>,
+    period: usize,
+    depth: usize,
+    block_k: usize,
+) -> E1FitSpaceReport {
+    let prims: Vec<N6Op> = train_lib.iter().map(|t| N6Op::N5(*t)).collect();
+    let mut proofs: Vec<Vec<N6Op>> = Vec::new();
+    let mut macros: Vec<Macro> = fixed_macros.map(|m| m.to_vec()).unwrap_or_default();
+    let learn = extract && fixed_macros.is_none();
+    let mut report = E1FitSpaceReport::default();
+    for (i, task) in tasks.iter().enumerate() {
+        if learn && i > 0 && i % period == 0 {
+            let candidates = extract_macros(&proofs);
+            let holdout = &tasks[i.saturating_sub(period)..i];
+            macros = select_macros_by_search_cost(&candidates, holdout, &prims, depth);
+        }
+        let mut atoms: Vec<Vec<N6Op>> = prims.iter().map(|op| vec![*op]).collect();
+        for m in &macros {
+            // C-12 A2: corpos intactos (sem inverter).
+            if !atoms.contains(&m.body) {
+                atoms.push(m.body.clone());
+            }
+        }
+        let space = n6_space(&atoms, depth);
+        let first_fit = test_free_positions(task, &space).first_fit;
+        report.first_fits.push(first_fit);
+        report.space_sizes.push(space.len());
+        let (_evaluated, winner, _stop) = search_n6_with_stop(task, &space);
+        if let Some(proof) = winner {
+            report.solved += 1;
+            if apply_chain(&proof, &task.test.0) != task.test.1 {
+                report.false_act += 1;
+            }
+            if learn {
+                proofs.push(proof);
+            }
+        }
+    }
+    report.macros_final = macros;
+    report.compression =
+        block_median_norm_compression(&report.first_fits, &report.space_sizes, block_k);
+    report
+}
+
+/// Como [`run_e1`], mas `search_curve` = `first_fit` test-free e macros passam
+/// por [`select_macros_by_search_cost`] no holdout da janela anterior.
+fn run_e1_first_fit(
+    tasks: &[Task],
+    train_lib: &[Transform],
+    extract: bool,
+    yoked: bool,
+    period: usize,
+    depth: usize,
+) -> E1Report {
+    let prims: Vec<N6Op> = train_lib.iter().map(|t| N6Op::N5(*t)).collect();
+    let mut proofs: Vec<Vec<N6Op>> = Vec::new();
+    let mut macros: Vec<Macro> = Vec::new();
+    let mut report = E1Report::default();
+    for (i, task) in tasks.iter().enumerate() {
+        if extract && i > 0 && i % period == 0 {
+            let candidates = extract_macros(&proofs);
+            let holdout = &tasks[i.saturating_sub(period)..i];
+            macros = select_macros_by_search_cost(&candidates, holdout, &prims, depth);
+        }
+        let mut atoms: Vec<Vec<N6Op>> = prims.iter().map(|op| vec![*op]).collect();
+        for m in &macros {
+            let body = if yoked {
+                m.body.iter().rev().copied().collect::<Vec<_>>()
+            } else {
+                m.body.clone()
+            };
+            if !atoms.contains(&body) {
+                atoms.push(body);
+            }
+        }
+        let space = n6_space(&atoms, depth);
+        let first_fit = test_free_positions(task, &space).first_fit;
+        report.search_curve.push(first_fit);
+        let (_evaluated, winner, _stop) = search_n6_with_stop(task, &space);
+        if let Some(proof) = winner {
+            report.solved += 1;
+            if apply_chain(&proof, &task.test.0) != task.test.1 {
+                report.false_act += 1;
+            }
+            proofs.push(proof);
+        }
+    }
+    report.macros = macros.len();
+    let first = report.search_curve.first().copied().unwrap_or(0);
+    let last = report.search_curve.last().copied().unwrap_or(0);
+    report.compression = if first > 0 {
+        1.0 - last as f64 / first as f64
+    } else {
+        0.0
+    };
+    report
 }
 
 /// 16 grades-sonda fixas e determinísticas para equivalência de macros (C-08).
@@ -2153,6 +2577,108 @@ mod tests {
     }
 
     #[test]
+    fn e1_verdict_seed_hitl_e1_1_exige_a0() {
+        assert_eq!(e1_verdict_seed(0.0, 0.6, 0.2, 0), E1Verdict::Go);
+        assert_eq!(
+            e1_verdict_seed(0.55, 0.6, 0.2, 0),
+            E1Verdict::NoGo,
+            "A0>=0.50 deve barrar"
+        );
+        assert_eq!(e1_verdict_seed(0.0, 0.6, 0.2, 1), E1Verdict::NoGo);
+        assert_eq!(e1_verdict_seed(0.0, 0.6, 0.55, 0), E1Verdict::NoGo);
+        assert_eq!(e1_verdict_seed(0.0, 0.4, 0.1, 0), E1Verdict::NoGo);
+    }
+
+    #[test]
+    fn classify_e1_seed_fail_hitl_e1_2() {
+        assert_eq!(
+            classify_e1_seed_fail(0.0, 0.9, 0.0, 0, 3),
+            E1SeedFailClass::None
+        );
+        assert_eq!(
+            classify_e1_seed_fail(0.0, 0.0, 0.0, 0, 0),
+            E1SeedFailClass::MacrosZero
+        );
+        assert_eq!(
+            classify_e1_seed_fail(0.6, 0.9, 0.0, 0, 2),
+            E1SeedFailClass::A0
+        );
+        assert_eq!(
+            classify_e1_seed_fail(0.0, 0.9, 0.9, 0, 2),
+            E1SeedFailClass::Yoked
+        );
+        assert_eq!(
+            classify_e1_seed_fail(0.0, 0.9, 0.0, 2, 2),
+            E1SeedFailClass::FalseAct
+        );
+        assert_eq!(
+            classify_e1_seed_fail(0.0, 0.3, 0.1, 0, 2),
+            E1SeedFailClass::CompressionLow
+        );
+    }
+
+    #[test]
+    fn e1_sonda_vs_product_quorum_hitl_e1_2() {
+        let go = [true, true, true, true, false];
+        let cls = [
+            E1SeedFailClass::None,
+            E1SeedFailClass::None,
+            E1SeedFailClass::None,
+            E1SeedFailClass::None,
+            E1SeedFailClass::MacrosZero,
+        ];
+        assert_eq!(e1_sonda_verdict(&go, &cls), E1Verdict::Go);
+        assert_eq!(e1_product_verdict(&go), E1Verdict::NoGo);
+        let all = [true; 5];
+        assert_eq!(e1_product_verdict(&all), E1Verdict::Go);
+        let bad_cls = [
+            E1SeedFailClass::None,
+            E1SeedFailClass::None,
+            E1SeedFailClass::None,
+            E1SeedFailClass::None,
+            E1SeedFailClass::None, // falha sem classe
+        ];
+        assert_eq!(e1_sonda_verdict(&go, &bad_cls), E1Verdict::NoGo);
+        assert_eq!(e1_sonda_verdict(&go[..2], &cls[..2]), E1Verdict::Unknown);
+    }
+
+    #[test]
+    fn n6_mdl_ext_default_off_hitl_e1_3() {
+        assert!(
+            !n6_mdl_ext_enabled(),
+            "feature n6_mdl_ext deve ficar fora do default"
+        );
+    }
+
+    #[test]
+    fn search_n6_first_consistent_hitl_e1_4_nao_le_teste() {
+        let lib = [
+            Transform::Identity,
+            Transform::HFlip,
+            Transform::VFlip,
+            Transform::Rot90,
+        ];
+        let chain = vec![
+            N6Op::N5(Transform::HFlip),
+            N6Op::N5(Transform::VFlip),
+        ];
+        let mut task = task_from_chain(&chain, 3, 1, 0x0E14_0001);
+        let prims: Vec<N6Op> = lib.iter().map(|t| N6Op::N5(*t)).collect();
+        let atoms: Vec<Vec<N6Op>> = prims.iter().map(|op| vec![*op]).collect();
+        let space = n6_space(&atoms, 2);
+        let (pos_a, win_a) = search_n6_first_consistent(&task, &space);
+        // Embaralha gabarito de teste — métrica não pode mudar.
+        task.test.1 = Grid::from_rows(&[&[9, 9], &[9, 9]]);
+        let (pos_b, win_b) = search_n6_first_consistent(&task, &space);
+        assert_eq!(pos_a, pos_b);
+        assert_eq!(win_a, win_b);
+        assert!(pos_a >= 1);
+        // Produção intacta: still callable.
+        let (_e, _w, stop) = search_n6_with_stop(&task, &space);
+        let _ = stop;
+    }
+
+    #[test]
     fn unsat_contradicao_tem_mesmo_input_com_saidas_diferentes() {
         let t = n6_generate_unsat(9, UnsatKind::Contradiction);
         assert_eq!(t.family, N6Family::FUnsat);
@@ -2273,6 +2799,84 @@ mod tests {
         assert!(
             soft.iter().any(|m| m.body == body && m.uses == 2),
             "soft deve aceitar len=3 com uses=2"
+        );
+    }
+
+    #[test]
+    fn select_macros_by_search_cost_descarta_macro_inutil() {
+        // depth=2: motivo de 3 ops fora do espaço só-primitivas; macro o coloca
+        // como átomo e derruba first_fit. Macro alheia não.
+        let lib = [
+            Transform::Identity,
+            Transform::HFlip,
+            Transform::VFlip,
+            Transform::Rot90,
+        ];
+        let motif = vec![
+            N6Op::N5(Transform::HFlip),
+            N6Op::N5(Transform::VFlip),
+            N6Op::N5(Transform::Rot90),
+        ];
+        let holdout: Vec<Task> = (0..4)
+            .map(|i| task_from_chain(&motif, 3, 1, 0x0C11_0001u64.wrapping_add(i as u64)))
+            .collect();
+        let prims: Vec<N6Op> = lib.iter().map(|t| N6Op::N5(*t)).collect();
+        let useful = Macro {
+            body: motif.clone(),
+            uses: 4,
+        };
+        let junk = Macro {
+            body: vec![N6Op::N5(Transform::HFlip), N6Op::N5(Transform::HFlip)],
+            uses: 4,
+        };
+        let kept = select_macros_by_search_cost(&[useful, junk.clone()], &holdout, &prims, 2);
+        assert!(
+            kept.iter().any(|m| m.body == motif),
+            "motivo util deve reduzir first_fit"
+        );
+        assert!(
+            kept.iter().all(|m| m.body != junk.body),
+            "macro alheia nao deve passar o crivo"
+        );
+    }
+
+    #[test]
+    fn block_median_norm_compression_basico() {
+        // primeiros K norms altos, ultimos baixos → compressão positiva
+        let fits = vec![80usize, 90, 70, 85, 10, 12, 8, 11];
+        let spaces = vec![100usize; 8];
+        let c = block_median_norm_compression(&fits, &spaces, 4);
+        assert!(c > 0.5, "esperava compressao alta, got {c}");
+        // A0-like: norms estaveis → ~0
+        let flat_fits = vec![50usize; 8];
+        let c0 = block_median_norm_compression(&flat_fits, &spaces, 4);
+        assert!(c0.abs() < 1e-9, "curva plana deve dar ~0, got {c0}");
+    }
+
+    #[test]
+    fn c12_fixed_macros_nao_inverte_corpos() {
+        let lib = [
+            Transform::Identity,
+            Transform::HFlip,
+            Transform::VFlip,
+            Transform::Rot90,
+        ];
+        let body = vec![
+            N6Op::N5(Transform::HFlip),
+            N6Op::N5(Transform::VFlip),
+            N6Op::N5(Transform::Rot90),
+        ];
+        let fixed = [Macro {
+            body: body.clone(),
+            uses: 3,
+        }];
+        let rep = e1_curriculum_c12(
+            4, 0x0C12_0001, &lib, false, Some(&fixed), 2, 2, 1, 3, 1, 2,
+        );
+        assert_eq!(rep.macros_final.len(), 1);
+        assert_eq!(
+            rep.macros_final[0].body, body,
+            "A2 cross-seed nao deve inverter o corpo"
         );
     }
 }

@@ -3,6 +3,10 @@
 //! Saída: `data/n6_oof_probe_2026-12-19_subq.json` (`aether.n6_curriculum/1`).
 //! GO de currículo só com 5/5 **e** parecer W-30; E2/E3 ficam `UNKNOWN` neste
 //! slice (não medidos ≠ GO).
+//!
+//! **Nota HITL-E1-1 (2026-12-24):** este probe ainda usa `e1_verdict` legado
+//! (ponta-a-ponta / sem A0). Sondas novas devem usar `e1_verdict_seed` +
+//! `e1_sonda_verdict` / `e1_product_verdict` (ver `examples/n6_c12_probe.rs`).
 
 use aether_engine::quasi_qi::arena::Transform;
 use aether_engine::quasi_qi::n6_ood::{
