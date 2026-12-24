@@ -523,6 +523,10 @@ fn agent_from_cfg(
         agent_cfg.sgdb = Some(spec.clone());
     }
     agent_cfg.policy = policy;
+    // W5.2: política EXP3 persistida, auth ≤ 120, sem LWW.
+    agent_cfg.policy_path = Some(std::path::PathBuf::from(
+        "target/aether_api_moe_policy.json",
+    ));
     AetherAgent::new(agent_cfg)
 }
 
@@ -536,6 +540,8 @@ fn agent_from_cfg(
 pub struct SgdbEdge {
     client: Option<SgdbClient<Box<dyn Transport>>>,
     had_error: std::sync::atomic::AtomicBool,
+    /// Spec canônica do servidor (W4.4: chat reusa, não reabre outro URL).
+    spec: Option<String>,
 }
 
 impl SgdbEdge {
@@ -556,6 +562,7 @@ impl SgdbEdge {
             Ok(client) => Self {
                 client: Some(client),
                 had_error: std::sync::atomic::AtomicBool::new(false),
+                spec: Some(spec.clone()),
             },
             Err(e) => {
                 eprintln!(
@@ -564,6 +571,7 @@ impl SgdbEdge {
                 Self {
                     client: None,
                     had_error: std::sync::atomic::AtomicBool::new(true),
+                    spec: Some(spec.clone()),
                 }
             }
         }
@@ -578,6 +586,11 @@ impl SgdbEdge {
             Some(_) => "on",
             None => "off",
         }
+    }
+
+    /// Spec do writer único deste processo (W4.4).
+    pub fn spec(&self) -> Option<&str> {
+        self.spec.as_deref()
     }
 }
 
@@ -777,6 +790,12 @@ pub fn handle(
         return Ok(());
     };
     let started = std::time::Instant::now();
+    if api_poisoned() {
+        return write_reply(
+            stream,
+            Reply::Json(503, error_json("poisoned", "mutex envenenado: fail-closed")),
+        );
+    }
     // Contador de requests é atomicamente consistente com a fila de conexões.
     {
         let mut st = lock_state(state);
@@ -1038,29 +1057,48 @@ fn write_response_raw(stream: &mut TcpStream, status: u16, body: &[u8]) -> std::
     stream.flush()
 }
 
-/// Lock com recuperação de poison (o guard nunca vira pânico no worker).
+static API_POISONED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn mark_poisoned() {
+    API_POISONED.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+fn api_poisoned() -> bool {
+    API_POISONED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Lock fail-closed: poison marca o processo e o próximo request recusa 503.
 fn lock_state(state: &Mutex<ApiState>) -> std::sync::MutexGuard<'_, ApiState> {
     match state.lock() {
         Ok(guard) => guard,
-        Err(poison) => poison.into_inner(),
+        Err(poison) => {
+            mark_poisoned();
+            poison.into_inner()
+        }
     }
 }
 
-/// Lock do shard do agente (T5) com recuperação de poison.
+/// Lock do shard do agente (T5). Poison = fail-closed.
 fn lock_state_agent(
     agent: &Mutex<Option<AetherAgent>>,
 ) -> std::sync::MutexGuard<'_, Option<AetherAgent>> {
     match agent.lock() {
         Ok(guard) => guard,
-        Err(poison) => poison.into_inner(),
+        Err(poison) => {
+            mark_poisoned();
+            poison.into_inner()
+        }
     }
 }
 
-/// Lock do shard SGDB com recuperação de poison.
+/// Lock do shard SGDB. Poison = fail-closed.
 fn lock_edge(sgdb: &Mutex<SgdbEdge>) -> std::sync::MutexGuard<'_, SgdbEdge> {
     match sgdb.lock() {
         Ok(guard) => guard,
-        Err(poison) => poison.into_inner(),
+        Err(poison) => {
+            mark_poisoned();
+            poison.into_inner()
+        }
     }
 }
 
@@ -1714,7 +1752,7 @@ fn publish_telemetry(state: &Mutex<ApiState>, metrics: crate::agent::AgentMetric
     snap.push_tomada(dec); // T-DEC (Classe C)
     snap.push_tomada(crate::agent::graph::tomada_status().lite()); // T-GRAPH (Classe B)
     let mut moe = TomadaStatusLite::new("T-MOE", "exp3").with_reason("moe_router");
-    moe.enabled = true;
+    moe.enabled = cfg!(feature = "agent");
     moe.degraded = false;
     snap.push_tomada(moe); // T-MOE (Classe B)
     let mut xp = TomadaStatusLite::new("T-XP", "ising").with_reason("solver_t1");
@@ -1882,6 +1920,8 @@ fn remember(
         }
         persisted = p;
         st.ledger.append(record.clone());
+        // W4.5: remember pode alimentar JSONL — invalida cache de fatos.
+        crate::agent::experts::invalidate_facts_cache();
 
         // Compactação: reescreve só os vivos quando o arquivo passa do teto.
         if st.store.as_ref().map(LedgerStore::should_compact) == Some(true) {
@@ -2221,7 +2261,7 @@ fn prefetch_probe_claim(sgdb: &Mutex<SgdbEdge>, task: &Task, bound: Option<u64>)
     };
     let mut edge = lock_edge(sgdb);
     let client = edge.client.as_mut()?;
-    let hits = match client.recall_text(scope, &query, 1) {
+    let hits = match client.recall_text(scope, &query, 8) {
         Ok(hits) => hits,
         Err(_) => {
             edge.had_error
@@ -2229,7 +2269,9 @@ fn prefetch_probe_claim(sgdb: &Mutex<SgdbEdge>, task: &Task, bound: Option<u64>)
             return None;
         }
     };
-    let hit = hits.first()?;
+    let hit = hits
+        .iter()
+        .find(|h| probe_hit_matches_fact(&h.text, &subject, &relation))?;
     // Hit escopado é evidência mínima (piso 0,5 do certificado de sonda); a
     // autoridade continua 96 e `probe_action` nunca deixa virar Act.
     Some(observed_claim(
@@ -2238,6 +2280,17 @@ fn prefetch_probe_claim(sgdb: &Mutex<SgdbEdge>, task: &Task, bound: Option<u64>)
         hit.text.chars().take(160).collect::<String>(),
         hit.score.clamp(0.5, 0.99),
     ))
+}
+
+/// W2.3: hit da sonda só vale com sujeito **e** relação do pedido.
+fn probe_hit_matches_fact(text: &str, subject: &str, relation: &str) -> bool {
+    if subject == "memory" && relation == "recall" {
+        return true;
+    }
+    let hay = crate::agent::experts::fold_label(text);
+    let sub = crate::agent::experts::fold_label(subject);
+    let rel = crate::agent::experts::fold_label(relation);
+    !sub.is_empty() && !rel.is_empty() && hay.contains(&sub) && hay.contains(&rel)
 }
 
 /// Rota do agente: fato, SAT, QUBO, memória **ou** pipeline `steps[]`.
@@ -2413,6 +2466,31 @@ fn agent_route(
             }
         }
     }
+    // W5.1: learn só com feedback observado no corpo. Sem recompensa inventada.
+    if let Some(correct) = doc.get("feedback").and_then(Json::as_bool) {
+        let mut agent_shard = lock_state_agent(agent_mux);
+        if let Some(agent) = agent_shard.as_mut() {
+            agent.learn(
+                &outcome,
+                &crate::agent::Feedback {
+                    correct: Some(correct),
+                    expected: None,
+                },
+            );
+        }
+    }
+    // W6.2: latch degradado publica o bit no arquivo lido pelos produtores S0.
+    {
+        let st = lock_state(state);
+        let degraded = st
+            .degradation
+            .lock()
+            .map(|g| matches!(g.mode(), crate::agent::degradation::Mode::Degraded))
+            .unwrap_or(true);
+        if degraded {
+            let _ = std::fs::write("target/aether_degraded.lock", b"1");
+        }
+    }
     // Onda 3A (Fio 1): publica telemetria real na borda `T2` — supervisão
     // derivada dos contadores do agente + S0 do arquivo + tomadas.
     publish_telemetry(state, agent_metrics);
@@ -2483,6 +2561,50 @@ fn agent_route(
         (
             "rationale".into(),
             Json::str(outcome.coherence.rationale.clone()),
+        ),
+        (
+            "detail".into(),
+            Json::str(
+                outcome
+                    .outputs
+                    .first()
+                    .map(|o| o.detail.clone())
+                    .unwrap_or_default(),
+            ),
+        ),
+        (
+            "cost_us".into(),
+            Json::num(outcome.outputs.iter().map(|o| o.cost_us).sum::<u64>() as f64),
+        ),
+        (
+            "contradiction_details".into(),
+            Json::Arr(
+                outcome
+                    .coherence
+                    .contradiction_details
+                    .iter()
+                    .map(|d| {
+                        Json::obj([
+                            ("subject", Json::str(d.subject.clone())),
+                            ("relation", Json::str(d.relation.clone())),
+                            (
+                                "values",
+                                Json::Arr(d.values.iter().cloned().map(Json::str).collect()),
+                            ),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "working_hit".into(),
+            match outcome.working_hit {
+                Some((idx, score)) => Json::Obj(vec![
+                    ("index".into(), Json::num(idx as f64)),
+                    ("score".into(), Json::num(f64::from(score))),
+                ]),
+                None => Json::Null,
+            },
         ),
     ];
     if let Some(cert) = certificate {
@@ -3748,10 +3870,8 @@ fn chat(state: &Mutex<ApiState>, sgdb: &Mutex<SgdbEdge>, body: &[u8], bound: Opt
     // R9: o trio (T-NL-IN/T-HITL/T-NL-OUT) abre o próprio cliente SGDB a
     // partir do env — o I/O dele NÃO pode acontecer sob o lock do estado.
     let id = {
-        let mut st = lock_state(state);
-        let id = format!("chatcmpl-aether-{}", st.requests);
-        st.requests += 1;
-        id
+        let st = lock_state(state);
+        format!("chatcmpl-aether-{}", st.requests)
     };
     let ctx = chat_context(&doc);
     let mut evidence = evidence_for(state, sgdb, scope, &text, &ctx);
@@ -4072,24 +4192,14 @@ fn evidence_for(
 ) -> Json {
     use crate::agent::{run_trio_turn, TrioOpts};
 
-    // R9/T5: o trio roda SEM o lock do estado (ele pode abrir transporte SGDB
-    // e falar rede). Só consultamos se há SGDB configurado, via try_lock do
-    // shard (ocupado = em uso = configurado).
-    let has_sgdb = sgdb
+    // R9/T5/W4.4: o trio roda SEM o lock do estado. Spec preferida = a do
+    // SgdbEdge do servidor (mesmo writer); env só como fallback.
+    let raw = sgdb
         .try_lock()
-        .map(|edge| edge.status() != "off")
-        .unwrap_or(true);
-    let raw = if has_sgdb {
-        Some(
-            std::env::var("AETHER_SGDB_STDIO")
-                .or_else(|_| std::env::var("AETHER_SGDB_URL"))
-                .unwrap_or_else(|_| "mock".into()),
-        )
-    } else {
-        std::env::var("AETHER_SGDB_STDIO")
-            .ok()
-            .or_else(|| std::env::var("AETHER_SGDB_URL").ok())
-    };
+        .ok()
+        .and_then(|edge| edge.spec().map(str::to_string))
+        .or_else(|| std::env::var("AETHER_SGDB_STDIO").ok())
+        .or_else(|| std::env::var("AETHER_SGDB_URL").ok());
     let sgdb = raw
         .filter(|s| !s.trim().is_empty())
         .map(|s| normalize_sgdb_spec(&s));
@@ -4129,7 +4239,23 @@ fn evidence_for(
 /// (o trio abstém como antes). Autoridade da citação caps em quarentena — o
 /// corpo do cliente nunca promove.
 fn ledger_cite(state: &Mutex<ApiState>, scope: ScopeId, text: &str) -> Option<Json> {
-    let query = text_to_phases(text);
+    // W2.6: hash do intent canônico (sujeito+relação), não do texto cru.
+    let canonical = {
+        let mut parser = crate::agent::language::ParserPort::new();
+        let report = parser.analyze(text, &crate::agent::language::GoalSchema::agent_default());
+        match report.goal {
+            Some(g) => match (g.subject, g.relation) {
+                (Some(s), Some(r)) => format!(
+                    "{}|{}",
+                    crate::agent::experts::fold_label(&s),
+                    crate::agent::experts::fold_label(&r)
+                ),
+                _ => text.to_string(),
+            },
+            None => text.to_string(),
+        }
+    };
+    let query = text_to_phases(&canonical);
     let mut out = vec![0.0f32; query.len()];
     let mut st = lock_state(state);
     let (hit, score) = st.ledger.cue_scored(scope, &query, &mut out).ok()?;

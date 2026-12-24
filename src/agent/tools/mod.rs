@@ -85,6 +85,7 @@ impl Tool for FactTool {
             && goal.subject.is_some()
             && goal.relation.is_some()
             && goal.clauses.is_empty()
+            && goal.relation.as_deref() != Some("resultado")
         {
             1.0
         } else {
@@ -107,6 +108,69 @@ impl Tool for FactTool {
             .ok_or_else(|| ToolError::InvalidArgs("relation ausente".into()))?;
         let output = self.expert.infer(&Task::Fact { subject, relation });
         Ok(outcome_from_expert(ExpertId::Transplant, output))
+    }
+}
+
+/// Tool de conta fechada (`2+2` → `4`). Sem LLM.
+#[derive(Debug, Default)]
+pub struct ArithTool;
+
+impl Tool for ArithTool {
+    fn name(&self) -> &'static str {
+        "arith.eval"
+    }
+
+    fn schema(&self) -> ToolSchema {
+        ToolSchema {
+            name: "arith.eval",
+            description: "avalia expressão aritmética determinística",
+            args: &["subject", "relation"],
+            kinds: &[GoalKind::Answer],
+        }
+    }
+
+    fn cost(&self) -> Cost {
+        Cost::local(0.2)
+    }
+
+    fn risk(&self) -> Risk {
+        Risk::Low
+    }
+
+    fn affordance(&self, goal: &Goal, _state: &WorldState) -> f32 {
+        if goal.kind == GoalKind::Answer && goal.relation.as_deref() == Some("resultado") {
+            1.0
+        } else {
+            0.0
+        }
+    }
+
+    fn preconditions(&self, goal: &Goal, state: &WorldState) -> bool {
+        self.affordance(goal, state) > 0.0
+    }
+
+    fn call(&mut self, goal: &Goal, _ctx: &mut ToolContext) -> Result<ToolOutcome, ToolError> {
+        let expr = goal
+            .subject
+            .as_deref()
+            .ok_or_else(|| ToolError::InvalidArgs("expressão ausente".into()))?;
+        let Some(value) = crate::agent::arith::eval_expr(expr) else {
+            return Ok(ToolOutcome::empty("expressão indefinida"));
+        };
+        Ok(ToolOutcome {
+            claims: vec![Claim::new(
+                expr,
+                "resultado",
+                value.text,
+                1.0,
+                crate::agent::LEARN_AUTH_CAP,
+                ExpertId::Logic,
+                Provenance::Inferred,
+            )],
+            confidence: 1.0,
+            detail: "arith.eval ok".into(),
+            ..ToolOutcome::default()
+        })
     }
 }
 
@@ -515,6 +579,7 @@ pub fn default_tools(cfg: &AgentConfig) -> Vec<Box<dyn Tool>> {
     if let Some(tool) = FactTool::new(cfg) {
         tools.push(Box::new(tool));
     }
+    tools.push(Box::new(ArithTool));
     tools.push(Box::new(SatTool::new()));
     tools.push(Box::new(QuboTool::new()));
     if let Some(spec) = &cfg.sgdb {

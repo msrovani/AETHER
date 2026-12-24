@@ -14,7 +14,9 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::SystemTime;
 
 use ndarray::{Array2, Array3};
 
@@ -81,11 +83,28 @@ pub fn default_experts(cfg: &AgentConfig) -> Vec<Box<dyn Expert>> {
     experts
 }
 
-/// Lê `subject|relation|object` de um JSONL (formato do transplante).
-pub fn load_facts(path: &Path) -> Vec<(String, String, String)> {
-    let Ok(text) = fs::read_to_string(path) else {
-        return builtin_facts();
-    };
+/// Casefold + sem acento, alinhado ao parser (`language::fold_text`).
+pub fn fold_label(label: &str) -> String {
+    let mut out = String::with_capacity(label.len());
+    for c in label.chars() {
+        let lower = c.to_lowercase().next().unwrap_or(c);
+        out.push(match lower {
+            'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' | 'ā' => 'a',
+            'é' | 'è' | 'ê' | 'ë' | 'ē' => 'e',
+            'í' | 'ì' | 'î' | 'ï' | 'ī' => 'i',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' | 'ū' => 'u',
+            'ç' | 'ć' | 'č' => 'c',
+            'ñ' | 'ń' => 'n',
+            'ý' | 'ÿ' => 'y',
+            'ß' => 's',
+            _ => lower,
+        });
+    }
+    out
+}
+
+fn parse_facts_jsonl(text: &str) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
     for line in text.lines() {
         let Ok(json) = Json::parse(line) else {
@@ -110,10 +129,85 @@ pub fn load_facts(path: &Path) -> Vec<(String, String, String)> {
             object.to_string(),
         ));
     }
-    if out.is_empty() {
-        builtin_facts()
-    } else {
-        out
+    out
+}
+
+/// Lê `subject|relation|object` de um JSONL (formato do transplante).
+/// Também mescla `data/p36_capitals_cc0.jsonl` (W2.2) sem misturar ConceptNet.
+/// Cache de fatos (W4.5): mtime do JSONL + CC0. Invalidado quando o arquivo muda
+/// (ex.: `/remember` / `teach` que reescrevem o path). Sem crate nova.
+static FACTS_CACHE: Mutex<Option<FactsCacheEntry>> = Mutex::new(None);
+
+struct FactsCacheEntry {
+    path: PathBuf,
+    stamp: u128,
+    facts: Vec<(String, String, String)>,
+}
+
+fn facts_stamp(path: &Path) -> u128 {
+    let mut stamp = 0u128;
+    for p in [
+        path,
+        Path::new("data/p36_capitals_cc0.jsonl"),
+        Path::new("data/country_facts_cc0.jsonl"),
+    ] {
+        if let Ok(meta) = fs::metadata(p) {
+            if let Ok(m) = meta.modified() {
+                if let Ok(d) = m.duration_since(SystemTime::UNIX_EPOCH) {
+                    stamp = stamp
+                        .wrapping_mul(31)
+                        .wrapping_add(d.as_nanos())
+                        .wrapping_add(meta.len() as u128);
+                }
+            }
+        }
+    }
+    stamp
+}
+
+/// Invalida o cache de fatos (chamado após teach / remember que muta JSONL).
+pub fn invalidate_facts_cache() {
+    if let Ok(mut guard) = FACTS_CACHE.lock() {
+        *guard = None;
+    }
+}
+
+pub fn load_facts(path: &Path) -> Vec<(String, String, String)> {
+    let stamp = facts_stamp(path);
+    if let Ok(guard) = FACTS_CACHE.lock() {
+        if let Some(entry) = guard.as_ref() {
+            if entry.path == path && entry.stamp == stamp {
+                return entry.facts.clone();
+            }
+        }
+    }
+    let mut out = match fs::read_to_string(path) {
+        Ok(text) => parse_facts_jsonl(&text),
+        Err(_) => Vec::new(),
+    };
+    merge_cc0_jsonl(&mut out, "data/p36_capitals_cc0.jsonl");
+    merge_cc0_jsonl(&mut out, "data/country_facts_cc0.jsonl");
+    let facts = if out.is_empty() { builtin_facts() } else { out };
+    if let Ok(mut guard) = FACTS_CACHE.lock() {
+        *guard = Some(FactsCacheEntry {
+            path: path.to_path_buf(),
+            stamp,
+            facts: facts.clone(),
+        });
+    }
+    facts
+}
+
+fn merge_cc0_jsonl(out: &mut Vec<(String, String, String)>, path: &str) {
+    if let Ok(extra) = fs::read_to_string(path) {
+        for fact in parse_facts_jsonl(&extra) {
+            let dup = out.iter().any(|(s, r, _)| {
+                fold_label(s) == fold_label(&fact.0) && fold_label(r) == fold_label(&fact.1)
+            });
+            if !dup {
+                out.push(fact);
+            }
+        }
     }
 }
 
@@ -168,6 +262,8 @@ struct TransplantExpert {
     store: FhrrStore,
     symbols: HashMap<String, Vec<f32>>,
     values_by_index: Vec<String>,
+    /// Tabela léxica (sujeito,relação)→valor: o FHRR pode cruzar cópulas.
+    lexicon: HashMap<(String, String), String>,
     facts: usize,
     /// Máscara all-true reusada (antes: `vec![true; dim]` por consulta).
     mask: Vec<bool>,
@@ -182,7 +278,9 @@ impl TransplantExpert {
         let mut store = FhrrStore::with_traces(dim, traces).map_err(|e| e.to_string())?;
         let mut symbols: HashMap<String, Vec<f32>> = HashMap::new();
         let mut values_by_index = Vec::new();
+        let mut lexicon = HashMap::new();
         for (subject, relation, value) in facts {
+            lexicon.insert((fold_label(subject), fold_label(relation)), value.clone());
             let entity = symbol(&mut symbols, subject, dim);
             let rel = symbol(&mut symbols, relation, dim);
             let val = symbol(&mut symbols, value, dim);
@@ -199,15 +297,53 @@ impl TransplantExpert {
             store,
             symbols,
             values_by_index,
+            lexicon,
             facts: facts.len(),
             mask,
             scratch,
         })
     }
 
+    fn lexicon_hit(&self, subject: &str, relation: &str) -> Option<(String, f32, f32, usize)> {
+        let key = (fold_label(subject), fold_label(relation));
+        self.lexicon
+            .get(&key)
+            .map(|value| (value.clone(), 1.0, 1.0, 0))
+    }
+
     fn query(&mut self, subject: &str, relation: &str) -> Option<(String, f32, f32, usize)> {
-        let entity = self.symbols.get(subject)?;
-        let rel = self.symbols.get(relation)?;
+        if let Some(hit) = self.lexicon_hit(subject, relation) {
+            return Some(hit);
+        }
+        if is_copula(relation) {
+            for alt in ["é", "é_um", "é_uma", "e", "e_um", "e_uma"] {
+                if fold_label(alt) == fold_label(relation) {
+                    continue;
+                }
+                if let Some(hit) = self.lexicon_hit(subject, alt) {
+                    return Some(hit);
+                }
+            }
+        }
+        if let Some(hit) = self.query_exact(subject, relation) {
+            return Some(hit);
+        }
+        if is_copula(relation) {
+            for alt in ["é", "é_um", "é_uma", "e", "e_um", "e_uma"] {
+                if fold_label(alt) == fold_label(relation) {
+                    continue;
+                }
+                if let Some(hit) = self.query_exact(subject, alt) {
+                    return Some(hit);
+                }
+            }
+        }
+        None
+    }
+
+    fn query_exact(&mut self, subject: &str, relation: &str) -> Option<(String, f32, f32, usize)> {
+        let entity = lookup_symbol(&self.symbols, subject)?;
+        let rel = lookup_symbol(&self.symbols, relation)?;
         // Zero-alloc: máscara e workspace são reusados; a evidência mínima
         // (0,05) reproduz o disjuntor do `query_selective`. `ensure` só cresce
         // o scratch se o aprendizado adicionou valores desde a última consulta.
@@ -232,10 +368,26 @@ impl TransplantExpert {
 }
 
 fn symbol(cache: &mut HashMap<String, Vec<f32>>, label: &str, dim: usize) -> Vec<f32> {
-    cache
+    let folded = fold_label(label);
+    let phases = cache
         .entry(label.to_string())
-        .or_insert_with(|| symbol_phases(label, dim))
-        .clone()
+        .or_insert_with(|| symbol_phases(&folded, dim))
+        .clone();
+    cache.entry(folded).or_insert_with(|| phases.clone());
+    phases
+}
+
+fn lookup_symbol<'a>(symbols: &'a HashMap<String, Vec<f32>>, label: &str) -> Option<&'a Vec<f32>> {
+    symbols
+        .get(label)
+        .or_else(|| symbols.get(&fold_label(label)))
+}
+
+fn is_copula(relation: &str) -> bool {
+    matches!(
+        fold_label(relation).as_str(),
+        "e" | "e_um" | "e_uma" | "eh" | "is"
+    )
 }
 
 impl Expert for TransplantExpert {
@@ -1037,6 +1189,8 @@ mod tests {
         let out = expert.infer(&fact_task("Brasil", "capital"));
         assert_eq!(out.claims.len(), 1);
         assert_eq!(out.claims[0].value, "Brasília");
+        let folded = expert.infer(&fact_task("brasil", "capital"));
+        assert_eq!(folded.claims[0].value, "Brasília");
         assert!(out.confidence > 0.5);
         // Aprende um fato novo com feedback verificado.
         let task = fact_task("Itália", "capital");

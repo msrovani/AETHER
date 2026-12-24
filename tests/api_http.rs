@@ -146,6 +146,9 @@ fn solve_atinge_otimo_conhecido() {
 
 #[test]
 fn openai_chat_abstem_oov_e_nao_inventa_com_ledger_de_fase() {
+    // Gate OOV: doador off neste harness (produto liga fora de cargo test).
+    let _env = aether_engine::test_env::env_test_lock();
+    std::env::set_var("AETHER_LLM", "0");
     let addr = start();
     let chat = r#"{"model":"aether-phase-160","messages":[{"role":"user","content":"ola"}]}"#;
     let (st, resp) = request(addr, "POST", "/v1/chat/completions", chat);

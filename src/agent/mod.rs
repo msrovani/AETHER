@@ -71,6 +71,7 @@ pub mod identity;
 #[cfg(feature = "jepa_donor")]
 pub mod jepa;
 pub mod junction;
+pub mod arith;
 pub mod language;
 pub mod latent_reason;
 pub mod latent_world;
@@ -892,6 +893,27 @@ impl AetherAgent {
     }
 
     fn run_owned_with_cancel(&mut self, task: Task, cancel: &CancelToken) -> Outcome {
+        // W3.13: teto SAT/QUBO n≤64 mesmo se a API falhar.
+        match &task {
+            Task::Satisfy { n, .. } | Task::Optimize { n, .. } if *n == 0 || *n > 64 => {
+                self.metrics.runs += 1;
+                self.metrics.abstentions += 1;
+                let mut last = self.coherence.merge_step(&[]);
+                last.action = Action::Abstain;
+                last.rationale = format!("n={n} fora de 1..=64");
+                return Outcome {
+                    task,
+                    outputs: Vec::new(),
+                    coherence: last,
+                    experts_used: Vec::new(),
+                    steps: 0,
+                    action: Action::Abstain,
+                    answer: None,
+                    working_hit: None,
+                };
+            }
+            _ => {}
+        }
         let features = TaskFeatures::from_task(&task);
         self.abd.reset_turn();
         self.coherence.begin_turn();
@@ -949,6 +971,16 @@ impl AetherAgent {
         }
         self.metrics.runs += 1;
         self.metrics.steps += steps as u64;
+        // W6.1: gap de certificado incoerente observa LowCertificateGap.
+        if outputs.iter().any(|o| {
+            o.certificate
+                .as_ref()
+                .is_some_and(|c| !c.is_coherent())
+        }) {
+            let _ = self
+                .degradation
+                .observe(crate::agent::degradation::DegradationSignal::LowCertificateGap);
+        }
         // Supervisor: degradado falha fechado — `Act`/`Propose` viram `Cite`.
         let enforced = self.degradation.gate(last.action);
         if enforced != last.action {

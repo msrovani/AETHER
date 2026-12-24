@@ -109,7 +109,7 @@ pub(crate) fn proposal_from_live(raw: &str) -> Result<(PatchProposal, u8, String
         prog: "python",
         args: &args,
         stdin_data: Some(raw),
-        timeout_ms: 10_000,
+        timeout_ms: 120_000,
         max_stdout: crate::agent::backend::BACKEND_MAX_STDOUT,
         current_dir: None,
         env_allow: Some(crate::agent::backend::BACKEND_ENV_ALLOW),

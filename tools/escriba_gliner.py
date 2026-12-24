@@ -18,7 +18,10 @@ from pathlib import Path
 
 AUTH_MIN = 60
 AUTH_MAX = 120
+# W0: default atual documentado (card language=en). Troca para multi só em W7,
+# depois de pré-registro e F1 pt-BR. Não reabre F4.
 DEFAULT_MODEL = "fastino/gliner2.5-base-v1"
+CANDIDATE_MULTI = "fastino/gliner2.5-multi-v1"
 
 
 def write_meta(out: Path, **kw) -> None:

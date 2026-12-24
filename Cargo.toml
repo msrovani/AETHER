@@ -129,8 +129,11 @@ decision-pyo3 = ["aether_decision/pyo3"]
 # Allowlist de dependencias (docs/DEPENDENCY_POLICY.md). Vazias ate a primeira
 # crate aprovada: ligar uma crate exige revisao de cadeia de suprimentos + HITL.
 crypto = ["dep:ed25519-dalek"]
+# W3.6: alias de allowlist. EmbedPort continua opt-in por AETHER_EMBED.
 embed = []
+# W3.6/W9.9: s0_mmap compila sempre (S0 do governador). Feature = marcador.
 mmap = []
+# W3.6: sandbox de tools já existe no agente; feature = marcador de produto.
 sandbox = []
 # Hooks de ablação por env var (GI-03/W-27); default off para zero syscall em produção.
 ablation-hooks = []

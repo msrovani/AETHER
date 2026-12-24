@@ -61,6 +61,12 @@ COMANDOS
   eval [--suite <jsonl>]  D0: tiers T0–T3; com --suite = placar T-EVAL (run_id/hash)
   tab <arquivo.csv|tsv>   A1/T-TAB: planilha → claims (auth 96) + facts.jsonl
   teach                   ensina um fato novo com feedback verificado
+  sleep                   ciclo de consolidação em ócio (sem backprop)
+  ocr <doc.id>            T-OCR (AETHER_OCR=1 + feature ocr; senão off honesto)
+  stt <audio_ref>         T-STT (AETHER_SPEECH=1 + feature speech)
+  tts <texto>             T-TTS (AETHER_SPEECH=1 + feature speech)
+  vision <image_ref>      T-VIS (AETHER_VISION=1 + feature vision)
+  duckling <texto>        número/data via tools/duckling_sidecar.py
   demo                    roda o conjunto de demonstração/gates
   stats                   mostra pesos do MoE e métricas
   help                    esta ajuda
@@ -265,6 +271,12 @@ pub fn run(argv: &[String], out: &mut dyn Write) -> i32 {
         "eval" => eval_cmd(&args, out),
         "tab" => tab_cmd(&args, out),
         "teach" | "learn" => teach(&args, out),
+        "sleep" => sleep_cmd(&args, out),
+        "ocr" => modality_ocr(&args, out),
+        "stt" => modality_stt(&args, out),
+        "tts" => modality_tts(&args, out),
+        "vision" => modality_vision(&args, out),
+        "duckling" => duckling_cmd(&args, out),
         "stats" => stats(&args, out),
         "demo" => demo(&args, out),
         other => {
@@ -819,11 +831,8 @@ fn chat_turn(
                 out,
                 "memória: assunto interno — web fechada (citação acima)"
             );
-            return EXIT_OK;
-        }
-        if cited_memory && intent == "deny" {
-            // Já citou o que havia; não gasta rede em lixo/controle.
-            return EXIT_OK;
+        } else if cited_memory && intent == "deny" {
+            // Citação fraca não encerra o turno: o doador ainda pode propor.
         }
         // F2: unknown do port OU rede=1 em fato/desconhecimento.
         if port_reason_opens_research(&port_line) || network_research_opt_in() {
@@ -836,6 +845,15 @@ fn chat_turn(
                 );
             } else {
                 let _ = writeln!(out, "{notice}");
+            }
+        }
+        if !crate::agent::language::utterance_blocks_donor(text) {
+            if let Some(prose) = donor_chat_propose(text) {
+                let _ = writeln!(
+                    out,
+                    "ação: propose | auth≤{} | borda doadora\n{prose}",
+                    crate::agent::llm::LLM_AUTH_CAP
+                );
             }
         }
         return EXIT_OK;
@@ -870,7 +888,24 @@ fn chat_turn(
     {
         let _ = writeln!(out, "{}", f2_research_notice(text));
     }
+    if outcome.action == Action::Abstain {
+        if let Some(prose) = donor_chat_propose(text) {
+            let _ = writeln!(
+                out,
+                "ação: propose | auth≤{} | borda doadora\n{prose}",
+                crate::agent::llm::LLM_AUTH_CAP
+            );
+        }
+    }
     EXIT_OK
+}
+
+fn donor_chat_propose(text: &str) -> Option<String> {
+    let mut llm = crate::agent::llm::LlmPort::from_env().with_context(None, &[], text);
+    if !llm.enabled() {
+        return None;
+    }
+    llm.converse().ok().filter(|s| !s.trim().is_empty())
 }
 
 fn sat(args: &Args, out: &mut dyn Write) -> i32 {
@@ -1300,6 +1335,155 @@ fn clauses_from_json(value: &Json) -> Option<Vec<Clause3>> {
     Some(out)
 }
 
+fn sleep_cmd(args: &Args, out: &mut dyn Write) -> i32 {
+    let mut agent = AetherAgent::new(args.config());
+    let report = agent.run_sleep_cycle(0.2);
+    let _ = writeln!(
+        out,
+        "sleep: triggered={} drained={} laws={} working={} auth={}",
+        report.triggered,
+        report.episodes_drained,
+        report.laws_accepted,
+        report.working_seeded,
+        report.max_authority
+    );
+    EXIT_OK
+}
+
+fn modality_ocr(args: &Args, out: &mut dyn Write) -> i32 {
+    let Some(id) = args.positional.first() else {
+        let _ = writeln!(out, "erro de uso: ocr <doc.id>");
+        return EXIT_USAGE;
+    };
+    let port = crate::agent::OcrPort::from_env();
+    if !port.enabled {
+        let _ = writeln!(out, "ocr: off (AETHER_OCR=1 + feature ocr)");
+        return EXIT_OK;
+    }
+    match port.extract(&crate::agent::DocRef {
+        id: id.clone(),
+        mime: "text/plain".into(),
+    }) {
+        Ok(r) if r.pii => {
+            let _ = writeln!(out, "ocr: deny PII");
+            EXIT_OK
+        }
+        Ok(r) => {
+            let _ = writeln!(out, "ocr: conf={:.2} text={}", r.conf, r.text);
+            EXIT_OK
+        }
+        Err(e) => {
+            let _ = writeln!(out, "ocr: {e}");
+            EXIT_FAIL
+        }
+    }
+}
+
+fn modality_stt(args: &Args, out: &mut dyn Write) -> i32 {
+    let Some(r) = args.positional.first() else {
+        let _ = writeln!(out, "erro de uso: stt <audio_ref>");
+        return EXIT_USAGE;
+    };
+    let port = crate::agent::SttPort::from_env();
+    if !port.enabled {
+        let _ = writeln!(out, "stt: off (AETHER_STT=1 + feature speech)");
+        return EXIT_OK;
+    }
+    match port.transcribe(r) {
+        Ok(t) => {
+            let _ = writeln!(out, "stt: conf={:.2} text={}", t.conf, t.text);
+            EXIT_OK
+        }
+        Err(e) => {
+            let _ = writeln!(out, "stt: {e}");
+            EXIT_FAIL
+        }
+    }
+}
+
+fn modality_tts(args: &Args, out: &mut dyn Write) -> i32 {
+    let text = args.positional.join(" ");
+    if text.trim().is_empty() {
+        let _ = writeln!(out, "erro de uso: tts <texto>");
+        return EXIT_USAGE;
+    }
+    let port = crate::agent::TtsPort::from_env();
+    if !port.enabled {
+        let _ = writeln!(out, "tts: off (AETHER_TTS=1 + feature speech)");
+        return EXIT_OK;
+    }
+    // TTS só fala CertifiedUtterance — proposta de borda, auth ≤ 96.
+    let utt = crate::agent::CertifiedUtterance {
+        text: text.clone(),
+        action: Action::Propose,
+        auth: crate::agent::llm::LLM_AUTH_CAP,
+        sources: vec!["tts_cli".into()],
+        judge_conf: 0.5,
+    };
+    let t = port.speak(&utt);
+    let _ = writeln!(out, "tts: kind={} spoken={}", t.kind, t.spoken);
+    EXIT_OK
+}
+
+fn modality_vision(args: &Args, out: &mut dyn Write) -> i32 {
+    let Some(r) = args.positional.first() else {
+        let _ = writeln!(out, "erro de uso: vision <image_ref>");
+        return EXIT_USAGE;
+    };
+    let port = crate::agent::VisionPort::from_env();
+    if !port.enabled {
+        let _ = writeln!(out, "vision: off (AETHER_VISION=1 + feature vision)");
+        return EXIT_OK;
+    }
+    match port.observe(r, None) {
+        Ok(o) => {
+            let best = o.labels.iter().map(|(_, c)| *c).fold(0.0f32, f32::max);
+            let labels: Vec<String> = o
+                .labels
+                .iter()
+                .map(|(n, c)| format!("{n}:{c:.2}"))
+                .collect();
+            let _ = writeln!(
+                out,
+                "vision: conf={best:.2} labels={} auth≤{}",
+                labels.join(","),
+                crate::agent::VISION_AUTH_CAP
+            );
+            EXIT_OK
+        }
+        Err(e) => {
+            let _ = writeln!(out, "vision: {e}");
+            EXIT_FAIL
+        }
+    }
+}
+
+fn duckling_cmd(args: &Args, out: &mut dyn Write) -> i32 {
+    let text = args.positional.join(" ");
+    if text.trim().is_empty() {
+        let _ = writeln!(out, "erro de uso: duckling <texto>");
+        return EXIT_USAGE;
+    }
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/duckling_sidecar.py");
+    let payload = Json::obj([("text", Json::str(text.as_str()))]).to_text();
+    match crate::agent::backend::run_backend(
+        "python",
+        &[script.display().to_string()],
+        Some(&payload),
+        5_000,
+        crate::agent::backend::BACKEND_MAX_STDOUT,
+    ) {
+        Ok(bytes) => {
+            let _ = writeln!(out, "{}", String::from_utf8_lossy(&bytes).trim());
+            EXIT_OK
+        }
+        Err(e) => {
+            let _ = writeln!(out, "duckling: {e}");
+            EXIT_FAIL
+        }
+    }
+}
+
 fn teach(args: &Args, out: &mut dyn Write) -> i32 {
     let Some(task) = args.fact() else {
         let _ = writeln!(out, "erro de uso: teach exige --subject e --relation");
@@ -1309,6 +1493,7 @@ fn teach(args: &Args, out: &mut dyn Write) -> i32 {
         let _ = writeln!(out, "erro de uso: teach exige --value");
         return EXIT_USAGE;
     };
+    crate::agent::experts::invalidate_facts_cache();
     let mut agent = AetherAgent::new(args.config());
     let before = agent.run(&task);
     let Task::Fact { subject, relation } = &task else {
@@ -1740,6 +1925,11 @@ fn print_outcome(out: &mut dyn Write, outcome: &Outcome, json: bool) {
                 "contradictions",
                 Json::num(outcome.coherence.contradictions as f64),
             ),
+            (
+                "contested_groups",
+                Json::num(outcome.coherence.contested_groups as f64),
+            ),
+            ("probe", Json::str("none")),
             ("steps", Json::num(outcome.steps as f64)),
             (
                 "experts",
@@ -1756,6 +1946,31 @@ fn print_outcome(out: &mut dyn Write, outcome: &Outcome, json: bool) {
         if let Some(cert) = certificate {
             object.push(("certificate", cert));
         }
+        let certificates: Vec<Json> = outcome
+            .outputs
+            .iter()
+            .filter_map(|o| o.certificate.as_ref())
+            .map(|cert| {
+                Json::obj([
+                    ("energy", Json::num(cert.energy)),
+                    ("gap", Json::num(cert.gap)),
+                    ("violations", Json::num(f64::from(cert.violations))),
+                    ("consensus", Json::num(cert.consensus)),
+                ])
+            })
+            .collect();
+        object.push(("certificates", Json::Arr(certificates)));
+        let canonical = Json::Obj(
+            object
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), v.clone()))
+                .collect(),
+        )
+        .to_text();
+        object.push((
+            "digest",
+            Json::str(crate::core::sha256::sha256_hex(canonical.as_bytes())),
+        ));
         let pairs: Vec<(String, Json)> = object
             .into_iter()
             .map(|(key, value)| (key.to_string(), value))

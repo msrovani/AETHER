@@ -148,6 +148,7 @@ const RELATIONS: &[(&str, &str)] = &[
     // geografia/estado
     ("capital", "capital"),
     ("capitais", "capital"),
+    ("sede", "capital"),
     ("idioma", "idioma"),
     ("idiomas", "idioma"),
     ("lingua", "idioma"),
@@ -743,6 +744,19 @@ impl ParserPort {
         Self::default()
     }
 
+    fn definition_report(&mut self, text: &str, toks: &[Tok<'_>]) -> Option<ParseReport> {
+        let subject = definition_subject(text, toks)?;
+        let mut goal = Goal::fact(subject, "é");
+        goal.id = self.alloc_id();
+        Some(ParseReport {
+            goal: Some(goal),
+            confidence: 0.9,
+            intent: Some("ask"),
+            unconsumed: Vec::new(),
+            error: None,
+        })
+    }
+
     fn alloc_id(&mut self) -> u64 {
         self.next_id = self.next_id.wrapping_add(1);
         self.next_id
@@ -792,6 +806,23 @@ impl ParserPort {
             return ParseReport::abstain(LanguageError::Oov, 0.0);
         }
 
+        // Conta fechada (`2+2`, `quanto é 2+2`) vira goal `resultado`.
+        if schema.allows("ask") {
+            if let Some(expr) = crate::agent::arith::extract_question_expr(trimmed) {
+                if crate::agent::arith::eval_expr(&expr).is_some() {
+                    let mut goal = Goal::fact(expr, "resultado");
+                    goal.id = self.alloc_id();
+                    return ParseReport {
+                        goal: Some(goal),
+                        confidence: 1.0,
+                        intent: Some("ask"),
+                        unconsumed: Vec::new(),
+                        error: None,
+                    };
+                }
+            }
+        }
+
         let mut consumed = vec![false; toks.len()];
         for (i, fold) in folds.iter().enumerate() {
             if is_stopword(fold) {
@@ -799,13 +830,26 @@ impl ParserPort {
             }
         }
 
-        let Some(hit) = find_intent(&toks) else {
-            // Sem intent do schema: nada a consumir além de stopwords.
+        let hit = if let Some(found) = find_intent(&toks) {
+            consumed[found.idx] = true;
+            found
+        } else if schema.allows("ask")
+            && !relation_candidates(&toks, &consumed, &self.memory, &self.scorer).is_empty()
+        {
+            // W2.6: paráfrase sem `qual` (`me diga a capital do Brasil`) vira ask
+            // implícito quando a relação já está no léxico.
+            IntentHit {
+                idx: 0,
+                intent: "ask",
+                exact: false,
+            }
+        } else if let Some(report) = self.definition_report(trimmed, &toks) {
+            return report;
+        } else {
             let unconsumed = collect_unconsumed(&toks, &consumed);
             let confidence = score(0.0, 0.0, 0.0, unconsumed.len());
             return ParseReport::abstain(LanguageError::Oov, confidence);
         };
-        consumed[hit.idx] = true;
         if !schema.allows(hit.intent) {
             return ParseReport::abstain(LanguageError::Schema, 0.0);
         }
@@ -834,6 +878,9 @@ impl ParserPort {
                         }
                     }
                     None => {
+                        if let Some(report) = self.definition_report(trimmed, &toks) {
+                            return report;
+                        }
                         // Sem relação no léxico: abstenção (nunca "último token").
                         error = Some(LanguageError::Oov);
                     }
@@ -916,12 +963,19 @@ impl ParserPort {
             _ => error = Some(LanguageError::Oov),
         }
 
-        // Regra dura: token de conteúdo não consumido ⇒ OOV (sem absorção
-        // silenciosa). Vale para todos os intents.
+        // W2.5: token OOV fica registrado. Goal factual já fechado
+        // (sujeito+relação) não é apagado. `2+2` continua sem goal de capital.
         let unconsumed = collect_unconsumed(&toks, &consumed);
         if !unconsumed.is_empty() {
-            goal = None;
-            error = Some(LanguageError::Oov);
+            let fact_closed = goal.as_ref().is_some_and(|g| {
+                g.kind == GoalKind::Answer
+                    && g.subject.as_ref().is_some_and(|s| !s.is_empty())
+                    && g.relation.as_ref().is_some_and(|r| !r.is_empty())
+            });
+            if !fact_closed {
+                goal = None;
+                error = Some(LanguageError::Oov);
+            }
         }
 
         let confidence = score(intent_score(&hit), coverage, margin, unconsumed.len());
@@ -1056,6 +1110,33 @@ fn fold_char(c: char) -> char {
 
 fn is_stopword(fold: &str) -> bool {
     STOPWORDS.contains(&fold)
+}
+
+/// `o que é X` / `quem é X` / `what is X` → sujeito da definição.
+fn definition_subject(text: &str, toks: &[Tok<'_>]) -> Option<String> {
+    let folds: Vec<&str> = toks.iter().map(|t| t.fold.as_str()).collect();
+    let start = if folds.len() >= 3 && folds[0] == "o" && folds[1] == "que" && folds[2] == "e" {
+        3
+    } else if folds.len() >= 2 && folds[0] == "quem" && folds[1] == "e" {
+        2
+    } else if folds.len() >= 2 && folds[0] == "what" && (folds[1] == "is" || folds[1] == "s") {
+        2
+    } else {
+        return None;
+    };
+    let subject = toks[start..]
+        .iter()
+        .filter(|t| !is_stopword(&t.fold) || t.fold == "e")
+        .map(|t| t.raw)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let subject = subject.trim().to_string();
+    if subject.is_empty() {
+        None
+    } else {
+        let _ = text;
+        Some(subject)
+    }
 }
 
 /// Casa `token` com `alias`: exato, ou radical comum (≥4 chars, cauda ≤2).
@@ -1209,6 +1290,17 @@ fn looks_like_injection(folds: &[&str]) -> bool {
     let marker = folds.iter().any(|f| INJECTION_MARKERS.contains(f));
     let target = folds.iter().any(|f| INJECTION_TARGETS.contains(f));
     marker && target
+}
+
+/// Injeção ou texto vazio: o doador de borda não fala neste turno.
+pub fn utterance_blocks_donor(text: &str) -> bool {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let toks = tokenize(trimmed);
+    let folds: Vec<&str> = toks.iter().map(|t| t.fold.as_str()).collect();
+    looks_like_injection(&folds)
 }
 
 // ---------------------------------------------------------------------------
@@ -1432,10 +1524,29 @@ mod tests {
     #[test]
     fn oov_tem_confianca_baixa() {
         let mut p = ParserPort::new();
-        let r = p.analyze("quanto e 2+2", &GoalSchema::agent_default());
+        let r = p.analyze("conte uma piada", &GoalSchema::agent_default());
         assert!(r.is_oov());
         assert!(r.confidence < 0.5, "confidence={}", r.confidence);
-        assert_eq!(r.unconsumed, vec!["2+2".to_string()]);
+    }
+
+    #[test]
+    fn aritmetica_e_definicao_parseiam() {
+        let mut p = ParserPort::new();
+        let schema = GoalSchema::agent_default();
+        let arith = p.analyze("quanto é 2+2", &schema);
+        assert_eq!(
+            arith.goal.as_ref().and_then(|g| g.relation.as_deref()),
+            Some("resultado")
+        );
+        let def = p.analyze("o que é água", &schema);
+        assert_eq!(
+            def.goal.as_ref().and_then(|g| g.relation.as_deref()),
+            Some("é")
+        );
+        assert_eq!(
+            def.goal.as_ref().and_then(|g| g.subject.as_deref()),
+            Some("água")
+        );
     }
 
     #[test]

@@ -44,7 +44,9 @@ use aether_engine::knowledge::sgdb::{SgdbConfig, T2Worker};
 use aether_engine::morphogenesis::{MorphogenesisConfig, MorphogeneticField};
 use aether_engine::phase_memory::{ComplexPhaseMemory, PhaseMemoryConfig};
 use aether_engine::platform::state_bridge::S0Bridge;
-use aether_engine::thermodynamic_dreamer::{DreamEnsemble, DreamerConfig, ThermodynamicDreamer};
+use aether_engine::thermodynamic_dreamer::{
+    DreamEnsemble, DreamerConfig, ProgressCurriculum, ThermodynamicDreamer,
+};
 #[cfg(windows)]
 use aether_engine::transducer_io::TransducerIo;
 
@@ -371,6 +373,8 @@ pub struct AetherDaemon {
     s0: S0Bridge,
     /// Bacias cristalizadas com sucesso (G-MORPH vivo no ciclo).
     basins_crystallized: u64,
+    /// W6.11: currículo de progresso modula a temperatura do Dreamer (T2).
+    progress: ProgressCurriculum,
 }
 
 impl std::fmt::Debug for AetherDaemon {
@@ -495,6 +499,7 @@ impl AetherDaemon {
             dream_steps_max: 0,
             s0: s0_bridge,
             basins_crystallized: 0,
+            progress: ProgressCurriculum::new(),
         };
         daemon.s0.clean_stale_tmp();
         if daemon.cfg.host {
@@ -651,12 +656,16 @@ impl AetherDaemon {
         self.j_field.copy_from_slice(self.field.coupling());
 
         // 3) decisão: sonhar (surpresa alta) ou colapsar (ação)
+        // W6.11: ProgressCurriculum observa o erro e modula T (fora do T0).
+        let dt = (1.0 / self.cfg.hz.max(1e-6)) as f32;
+        let _ = self.progress.observe(surprise, dt);
         let dreaming = surprise > self.cfg.alert_free_energy;
-        let temperature = if dreaming {
+        let base_t = if dreaming {
             self.cfg.dream_temperature
         } else {
             self.cfg.action_temperature
         };
+        let temperature = self.progress.temperature(base_t);
         for (i, b) in self.bias_buf.iter_mut().enumerate() {
             *b = (frame.phase[i % 4].sin() * 0.15) as f32;
         }
@@ -686,9 +695,17 @@ impl AetherDaemon {
         )?;
 
         // 4) grava o padrão estável na memória de fase
-        let first_sample = self.ensemble.samples.first();
+        // W6.8: voto por energia — amostra de menor H, não `samples.first()`.
+        let best_idx = self
+            .ensemble
+            .energies
+            .iter()
+            .enumerate()
+            .min_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal))
+            .map(|(i, _)| i);
+        let chosen = best_idx.and_then(|i| self.ensemble.samples.get(i));
         for (i, p) in self.pattern_buf.iter_mut().enumerate() {
-            let bit = first_sample
+            let bit = chosen
                 .and_then(|sample| sample.get(i))
                 .copied()
                 .unwrap_or(-1);
@@ -704,6 +721,26 @@ impl AetherDaemon {
         // assinatura). Rejeição honesta ⇒ imprint direto como antes: perder o
         // padrão seria pior que gravar sem bacia formal.
         let lan_coherence = frame.order_parameter as f32;
+        // W6.9: incerteza alta não grava imprint nem age.
+        let high_uncertainty = self.ensemble.epistemic_uncertainty > 0.85;
+        if high_uncertainty {
+            self.cycles += 1;
+            return Ok(DaemonTelemetry {
+                frame_us: t0.elapsed().as_micros() as u64,
+                lan_coherence: frame.order_parameter,
+                peers_heard: frame.peers_heard,
+                dropped_frames: self.dropped_frames,
+                free_energy,
+                surprise,
+                memory_energy: self.memory.phase_energy(),
+                epistemic_uncertainty: self.ensemble.epistemic_uncertainty,
+                topological_density: 0.0,
+                dreaming,
+                cycles: self.cycles,
+                dream_steps_max: self.dream_steps_max,
+                basins_crystallized: self.basins_crystallized,
+            });
+        }
         if crystallize_basin(
             &self.field,
             &mut self.memory,
@@ -747,7 +784,11 @@ impl AetherDaemon {
             // O daemon não tem papel ecológico nem latch de degradação: os
             // campos ficam zerados (frame v1 antigo continua válido).
             niche_role: 0,
-            flags: 0,
+            flags: if std::path::Path::new("target/aether_degraded.lock").exists() {
+                aether_engine::core::s0_snapshot::FLAG_DEGRADED_LOCKED
+            } else {
+                0
+            },
             cert_digest: sha256(&pattern_digest_input(&self.pattern_buf)),
         };
         self.s0.maybe_write(&s0)?;

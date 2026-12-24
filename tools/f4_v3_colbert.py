@@ -5,7 +5,8 @@ Codifica o corpus e uma AMOSTRA declarada de consultas com um modelo ColBERT
 (pylate), pontua por MaxSim apenas sobre o pool top-P do BM25 e compara com o
 próprio BM25 na mesma amostra. Não ajusta o set.
 
-Uso: python tools/f4_v3_colbert.py --model jinaai/jina-colbert-v2 --queries 300
+Uso: python tools/f4_v3_colbert.py --model lightonai/mLateOn --queries 300
+Default Apache; jina-colbert-v2 (NC) é recusado. F4 permanece NO-GO.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import embed_eval as ev  # noqa: E402
+from donor_license_guard import refuse_if_blocked  # noqa: E402
 
 
 def maxsim(q: np.ndarray, d: np.ndarray) -> float:
@@ -31,7 +33,7 @@ def maxsim(q: np.ndarray, d: np.ndarray) -> float:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="jinaai/jina-colbert-v2")
+    ap.add_argument("--model", default="lightonai/mLateOn")
     ap.add_argument("--set", default="data/f4_v3_gate.jsonl")
     ap.add_argument("--out", default="data/reports/f4_v3_colbert.json")
     ap.add_argument("--queries", type=int, default=300, help="amostra uniforme declarada")
@@ -40,6 +42,7 @@ def main() -> int:
     ap.add_argument("--device", default="cpu", help="cpu | cuda")
     ap.add_argument("--trust-remote-code", action="store_true")
     args = ap.parse_args()
+    refuse_if_blocked(args.model)
 
     set_path = ROOT / args.set
     ev.SET_PATH = set_path

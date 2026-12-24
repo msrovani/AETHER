@@ -6,7 +6,9 @@ Codifica documentos e consultas com um modelo SPLADE (masked LM),
 invertido esparso e ranqueia por produto esparso. Mede hit@5 por estrato no set
 congelado (não ajusta nada).
 
-Uso: python tools/f4_v3_splade.py [--model naver/splade-v3]
+Uso: python tools/f4_v3_splade.py --model <checkpoint-Apache>
+Default NC recusado. Sem doador SPLADE Apache certificado neste repo: o script
+exige --model explícito de licença verde. F4 permanece NO-GO.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import embed_eval as ev  # noqa: E402
+from donor_license_guard import refuse_if_blocked  # noqa: E402
 
 
 def encode(
@@ -54,13 +57,22 @@ def encode(
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="naver/splade-v3")
+    ap.add_argument(
+        "--model",
+        default="",
+        help="checkpoint Apache/MIT; vazio ou NC aborta",
+    )
     ap.add_argument("--set", default="data/f4_v3_gate.jsonl")
     ap.add_argument("--out", default="data/reports/f4_v3_splade.json")
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--max-len", type=int, default=256)
     ap.add_argument("--topk", type=int, default=128)
     args = ap.parse_args()
+    if not args.model.strip():
+        raise SystemExit(
+            "splade: informe --model Apache/MIT. Default naver/splade-v3 (NC-SA) foi removido."
+        )
+    refuse_if_blocked(args.model)
 
     set_path = ROOT / args.set
     ev.SET_PATH = set_path

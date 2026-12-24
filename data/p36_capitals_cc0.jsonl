@@ -1,0 +1,4 @@
+{"subject": "Brasil", "relation": "capital", "object": "Brasília", "confidence": 0.95, "citation": "wikidata:Q155 P36 rank=preferred valid_from=1960-04-22", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "França", "relation": "capital", "object": "Paris", "confidence": 0.95, "citation": "wikidata:Q142 P36 rank=preferred", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Portugal", "relation": "capital", "object": "Lisboa", "confidence": 0.95, "citation": "wikidata:Q45 P36 rank=preferred", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "France", "relation": "capital", "object": "Paris", "confidence": 0.95, "citation": "wikidata:Q142 P36 alias", "authority": 120, "lang": "en", "kind": 1, "license": "CC0", "source": "wikidata"}

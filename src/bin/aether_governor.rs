@@ -4,14 +4,17 @@
 //!
 //! ```text
 //! HostTransducer ──► EventDrivenCore ──► OnlineKoopmanOperator
-//!        │                  │                    │
-//!        │                  ▼                    ▼
-//!        │            WaveInterference      ActiveInference (CBF)
-//!        │                  │                    │
-//!        ▼                  ▼                    ▼
-//!   BamFhrrStore ◄── cadência/dt        RenormalizationHierarchy
-//!        │                                         │
-//!        └──────────► StateBridge (32 B) ◄── KuramotoPhaseNode (LAN)
+//!                           │                    │
+//!                           ▼                    ▼
+//!                    ActiveInference (CBF)  predict_steps (telemetria)
+//!                           │
+//!                           ▼
+//!                  RenormalizationHierarchy
+//!                           │
+//!                           └──► StateBridge (32 B) ◄── KuramotoPhaseNode (LAN)
+//!
+//! `Governor::spawn` (`core::aether_governor`) é API de escalonamento; este
+//! binário instancia o laço acima, não o spawn. Wave/BAM não entram aqui.
 //! ```
 //!
 //! # Uso
@@ -38,6 +41,7 @@ use aether_engine::core::koopman_sindy::{OnlineKoopmanOperator, KOOPMAN_D};
 use aether_engine::core::kuramoto_field::KuramotoPhaseNode;
 use aether_engine::core::renormalization::RenormalizationHierarchy;
 use aether_engine::core::s0_snapshot::S0Snapshot;
+use aether_engine::core::self_field::SelfField;
 use aether_engine::core::sha256::sha256;
 use aether_engine::core::silicon_entropy::SiliconEntropy;
 use aether_engine::core::sindy_jit::SindyJit;
@@ -226,6 +230,9 @@ fn run() -> Result<(), String> {
         .map_err(err)?
         .with_policy_dim(LATENT_DIM);
     let mut hierarchy = RenormalizationHierarchy::new(RG_MICRO).map_err(err)?;
+    // W6.10: SelfField observa a hierarquia após o RG. Pré-registro: resultado
+    // negativo 2604.11011 permanece em quarentena; isto só liga o chamador.
+    let mut self_field = SelfField::new();
 
     // ---------------------------------------------------------------- LAN
     let mut node = if cli.no_lan {
@@ -311,7 +318,8 @@ fn run() -> Result<(), String> {
 
         // 4. Koopman on-line (aprende o par z_t → z_{t+1}).
         koopman.observe_state(&z, &out.z_next).map_err(err)?;
-        let _ = koopman.predict_steps(&out.z_next, 1, &mut pred);
+        let koopman_ok = koopman.predict_steps(&out.z_next, 1, &mut pred).is_ok();
+        let _ = koopman_ok;
         profiler.mark(STAGE_KOOPMAN);
 
         // 5. Inferência ativa: energia livre esperada da política escolhida.
@@ -341,6 +349,7 @@ fn run() -> Result<(), String> {
             eprintln!("[governor] RG indisponivel: {e}");
         }
         let rg_order = hierarchy.macro_order().clamp(0.0, 1.0);
+        let _ = self_field.observe_hierarchy(&hierarchy, 0.0, 1.0 - rg_order, 0.0, 16.7);
         profiler.mark(STAGE_RG);
 
         // 8. Coerência: local (RG) + LAN quando há peers.
@@ -386,9 +395,11 @@ fn run() -> Result<(), String> {
             flow_regime: state.flow_regime,
             // Papel ecológico real do quadro (mesma fonte do frame de 32 B).
             niche_role: state.niche_role,
-            // O governador não conhece o latch de degradação do agente: o bit
-            // fica zerado até a borda que o possui publicá-lo.
-            flags: 0,
+            flags: if std::path::Path::new("target/aether_degraded.lock").exists() {
+                aether_engine::core::s0_snapshot::FLAG_DEGRADED_LOCKED
+            } else {
+                0
+            },
             cert_digest: sha256(&frame32),
         };
         if let Err(e) = s0_bridge.maybe_write(&s0) {
@@ -425,7 +436,7 @@ fn run() -> Result<(), String> {
         if !cli.quiet && last_report.elapsed() >= Duration::from_millis(500) {
             last_report = Instant::now();
             println!(
-                "[{:>6.2}s] r={:.3} id={:.3} F={:+.4} {} role={} peers={} work={}us period={}us jitter={:.0}ns load={:.2} sig={}",
+                "[{:>6.2}s] r={:.3} id={:.3} F={:+.4} {} role={} peers={} work={}us period={}us koopman={:.4} jitter={:.0}ns load={:.2} sig={}",
                 start.elapsed().as_secs_f64(),
                 state.coherence_r,
                 state.identity_confidence,
@@ -435,6 +446,7 @@ fn run() -> Result<(), String> {
                 state.lan_peers,
                 state.cycle_us,
                 state.period_us,
+                pred[0],
                 sample.jitter_ns,
                 sample.load,
                 sample.signatures,

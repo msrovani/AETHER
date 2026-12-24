@@ -714,6 +714,7 @@ impl Tool for VerifyTool {
 fn tools_allowlist() -> Vec<&'static str> {
     vec![
         "fact",
+        "arith.eval",
         "sat",
         "qubo",
         "memory",

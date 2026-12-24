@@ -4,8 +4,6 @@
 //! filtros A7+P2+auth≤120, DB n-sgdb. Economia: recicla ParserPort,
 //! MemoryCitations, certify_utterance, ToolAgent.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use crate::core::certificate::Provenance;
 use crate::core::knowledge_bridge_f1::ScopeId;
 use crate::json::Json;
@@ -16,18 +14,15 @@ use super::experts::MemoryCitations;
 use super::gemma_scribe::{
     scribe_opt_in, vram_free_from_host_report, GemmaScribePort, ScribeRuntime,
 };
-use super::hitl_queue::{enqueue, enqueue_promote};
 use super::language::{GoalSchema, LanguageCaps, LanguagePort, ParserPort, Style};
 use super::nl_out::{certify_utterance, CertifiedUtterance};
 use super::tnl_in::{ABSTAIN_CEILING, TNL_IN_CONTRACT_VERSION};
-use super::tool::{Goal, Risk, AUTHORITY_QUARANTINE};
+use super::tool::{Goal, Risk};
 use super::tool_agent::ToolAgent;
-use super::{Action, AgentConfig, Claim, ExpertId, HitlKind, HitlRequest};
+use super::{Action, AgentConfig, Claim, ExpertId};
 
 /// Cap de aprendizado automático (nunca 255 sem HITL).
 pub const LEARN_AUTH_CAP: u8 = 120;
-
-static HITL_REQ_SEQ: AtomicU64 = AtomicU64::new(1000);
 
 /// Resultado de um turno no fio comum.
 #[derive(Clone, Debug)]
@@ -134,7 +129,11 @@ fn llm_meta_json() -> Json {
         ("enabled", Json::Bool(port.enabled())),
         (
             "backend",
-            Json::str(if port.enabled() { "sidecar" } else { "off" }),
+            Json::str(if port.enabled() {
+                "donor_sidecar"
+            } else {
+                "off"
+            }),
         ),
         ("needs_model", Json::Bool(true)),
         (
@@ -156,7 +155,17 @@ fn trio_oov(text: &str, conf: f32, fields: &mut Vec<(String, Json)>, opts: &Trio
     if let Some(spec) = opts.sgdb.as_deref() {
         if let Ok(mut mem) = MemoryCitations::new_with_scope(spec, scope) {
             if let Ok(hits) = mem.recall(text, 8) {
+                let needle = crate::agent::experts::fold_label(text);
                 for (i, h) in hits.iter().take(3).enumerate() {
+                    let hay = crate::agent::experts::fold_label(&h.text);
+                    if !needle.is_empty()
+                        && !hay.contains(&needle)
+                        && !needle
+                            .split_whitespace()
+                            .any(|tok| tok.len() >= 4 && hay.contains(tok))
+                    {
+                        continue;
+                    }
                     let auth = h.authority.min(LEARN_AUTH_CAP);
                     citations_json.push(Json::obj([
                         ("text", Json::str(&h.text)),
@@ -182,14 +191,8 @@ fn trio_oov(text: &str, conf: f32, fields: &mut Vec<(String, Json)>, opts: &Trio
         if let Some(utt) =
             certify_with_scribe_or_template(&claims, Action::Cite, fields, opts, text)
         {
-            if opts.learn {
-                let _ = learn_text(
-                    opts.sgdb.as_deref(),
-                    scope,
-                    &format!("learn/oov_cite: {}", utt.text),
-                    LEARN_AUTH_CAP.min(96),
-                );
-            }
+            // W1.3: citação OOV não regrava a utterance como fato.
+            let _ = opts.learn;
             set_field(fields, "abstain", Json::Bool(false));
             set_field(fields, "verdict", Json::str("cite"));
             fields.push(("certified".into(), utt.to_json()));
@@ -199,6 +202,12 @@ fn trio_oov(text: &str, conf: f32, fields: &mut Vec<(String, Json)>, opts: &Trio
                 evidence: Json::Obj(fields.clone()),
                 utterance: Some(utt),
             };
+        }
+    }
+
+    if !crate::agent::language::utterance_blocks_donor(text) {
+        if let Some(turn) = donor_propose(text, fields, opts) {
+            return turn;
         }
     }
 
@@ -218,6 +227,49 @@ fn trio_oov(text: &str, conf: f32, fields: &mut Vec<(String, Json)>, opts: &Trio
         verdict: "abstain",
         evidence: Json::Obj(fields.clone()),
         utterance: None,
+    }
+}
+
+/// Doador de borda: prosa proposta, auth ≤ 96, nunca Act e nunca regrava fato.
+fn donor_propose(
+    text: &str,
+    fields: &mut Vec<(String, Json)>,
+    opts: &TrioOpts,
+) -> Option<TrioTurn> {
+    let mut llm = crate::agent::llm::LlmPort::from_env().with_context(
+        opts.system.as_deref(),
+        &opts.history,
+        text,
+    );
+    if !llm.enabled() {
+        return None;
+    }
+    match llm.converse() {
+        Ok(prose) if !prose.trim().is_empty() => {
+            set_field(fields, "abstain", Json::Bool(false));
+            set_field(fields, "verdict", Json::str("propose"));
+            fields.push(("nl_out_backend".into(), Json::str("llm_donor")));
+            fields.push((
+                "donor_auth".into(),
+                Json::num(f64::from(crate::agent::llm::LLM_AUTH_CAP)),
+            ));
+            fields.push(("certified".into(), Json::Null));
+            fields.push(("learned_key".into(), Json::Null));
+            fields.push(("hitl_promote_enqueued".into(), Json::Bool(false)));
+            fields.push(("donor_propose".into(), Json::Bool(true)));
+            Some(TrioTurn {
+                content: prose,
+                verdict: "propose",
+                evidence: Json::Obj(fields.clone()),
+                utterance: None,
+            })
+        }
+        _ => {
+            if let Some(err) = llm.last_error {
+                fields.push(("llm_error".into(), Json::str(err)));
+            }
+            None
+        }
     }
 }
 
@@ -256,6 +308,9 @@ fn trio_goal(
         fields.push(("abstain".into(), Json::Bool(true)));
         fields.push(("verdict".into(), Json::str("abstain")));
         fields.push(("reason".into(), Json::str("sat_qubo_needs_structure")));
+        if let Some(turn) = donor_propose(question, fields, opts) {
+            return turn;
+        }
         return TrioTurn {
             content: "não sei".into(),
             verdict: "abstain",
@@ -272,30 +327,24 @@ fn trio_goal(
         c
     });
     let mut agent = ToolAgent::new(&cfg);
-    let outcome = agent.solve(&goal);
-
-    if matches!(outcome.action, Action::Propose)
-        || outcome.claims.iter().any(|c| c.authority >= 200)
-    {
-        let id = HITL_REQ_SEQ.fetch_add(1, Ordering::Relaxed);
-        let req = HitlRequest {
-            request_id: id,
-            kind: HitlKind::Ask,
-            reason: format!("trio turn High/propose: {}", outcome.rationale),
-            from_authority: outcome
-                .claims
-                .iter()
-                .map(|c| c.authority)
-                .max()
-                .unwrap_or(96),
-            to_authority: 255,
-            subject: goal.subject.clone(),
-            timeout_ms: 0,
-        };
-        let _ = enqueue(&req);
-        fields.push(("hitl_enqueued".into(), Json::Bool(true)));
-        fields.push(("hitl_request_id".into(), Json::num(id as f64)));
+    let mut outcome = agent.solve(&goal);
+    // W1.1: auth 120 nunca vira Act. Mesma escada do `/agent` e da CLI.
+    let max_auth = outcome
+        .claims
+        .iter()
+        .map(|c| c.authority)
+        .max()
+        .unwrap_or(0);
+    if matches!(outcome.action, Action::Act) && max_auth < 128 {
+        outcome.action = Action::Propose;
+        outcome.rationale = format!(
+            "{} [escada: auth {max_auth} < 128 ⇒ propose]",
+            outcome.rationale
+        );
     }
+
+    // W1.4: fila HITL só com pedido humano explícito. Propose/chat não enfileira.
+    fields.push(("hitl_enqueued".into(), Json::Bool(false)));
 
     let verdict = match outcome.action {
         Action::Act => "act",
@@ -309,6 +358,9 @@ fn trio_goal(
 
     if matches!(outcome.action, Action::Abstain) || outcome.claims.is_empty() {
         fields.push(("abstain".into(), Json::Bool(true)));
+        if let Some(turn) = donor_propose(question, fields, opts) {
+            return turn;
+        }
         return TrioTurn {
             content: "não sei".into(),
             verdict: "abstain",
@@ -325,6 +377,9 @@ fn trio_goal(
             fields.push(("abstain".into(), Json::Bool(true)));
             fields.push(("verdict".into(), Json::str("abstain")));
             fields.push(("reason".into(), Json::str("p6_and_degraded")));
+            if let Some(turn) = donor_propose(question, fields, opts) {
+                return turn;
+            }
             return TrioTurn {
                 content: "não sei".into(),
                 verdict: "abstain",
@@ -337,26 +392,11 @@ fn trio_goal(
 
     match certify_with_scribe_or_template(&outcome.claims, outcome.action, fields, opts, question) {
         Some(utt) => {
-            if opts.learn {
-                let scope = opts.scope.unwrap_or_else(|| ScopeId::new(1, 0, 1));
-                let auth = utt.auth.clamp(AUTHORITY_QUARANTINE, LEARN_AUTH_CAP);
-                if let Some(key) = learn_text(
-                    opts.sgdb.as_deref(),
-                    scope,
-                    &format!("learn/{verdict}: {}", utt.text),
-                    auth.min(LEARN_AUTH_CAP),
-                ) {
-                    fields.push(("learned_key".into(), Json::str(&key)));
-                    let id = HITL_REQ_SEQ.fetch_add(1, Ordering::Relaxed);
-                    let _ = enqueue_promote(
-                        id,
-                        key,
-                        utt.auth.min(LEARN_AUTH_CAP),
-                        "promote aprendizado trio",
-                    );
-                    fields.push(("hitl_promote_enqueued".into(), Json::Bool(true)));
-                }
-            }
+            // W1.3/W1.4: não gravar a própria utterance como evidência e não
+            // promover 120→255 só porque o chat respondeu.
+            let _ = opts.learn;
+            fields.push(("learned_key".into(), Json::Null));
+            fields.push(("hitl_promote_enqueued".into(), Json::Bool(false)));
             fields.push(("abstain".into(), Json::Bool(false)));
             fields.push(("certified".into(), utt.to_json()));
             let content = utt.text.clone();
@@ -370,6 +410,9 @@ fn trio_goal(
         None => {
             fields.push(("abstain".into(), Json::Bool(true)));
             fields.push(("reason".into(), Json::str("p2_reject_no_evidence")));
+            if let Some(turn) = donor_propose(question, fields, opts) {
+                return turn;
+            }
             TrioTurn {
                 content: "não sei".into(),
                 verdict: "abstain",
@@ -456,6 +499,8 @@ fn set_field(fields: &mut Vec<(String, Json)>, key: &str, value: Json) {
     }
 }
 
+/// Escrita SGDB de texto (W5.4). O chat **não** chama isto com a própria resposta.
+#[allow(dead_code)]
 fn learn_text(sgdb: Option<&str>, scope: ScopeId, text: &str, auth: u8) -> Option<String> {
     let spec = sgdb?;
     let cfg = SgdbConfig::from_env();

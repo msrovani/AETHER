@@ -56,9 +56,16 @@ fn f1_t_llm_borda_ancorada() {
         "off não finge prosa"
     );
 
-    // 2) Env sozinho não liga: precisa de backend concreto.
+    // 2) Em cargo test, AETHER_LLM=1 sem CMD não auto-liga (OOV gates).
+    //    O produto (aether-api) descobre o doador fora de build/deps.
     std::env::set_var("AETHER_LLM", "1");
-    assert!(!LlmPort::from_env().enabled(), "env sem CMD não liga");
+    assert!(
+        !LlmPort::from_env().enabled(),
+        "harness de teste sem CMD não auto-liga o doador"
+    );
+    std::env::set_var("AETHER_LLM", "0");
+    assert!(!LlmPort::from_env().enabled(), "AETHER_LLM=0 desliga");
+    std::env::set_var("AETHER_LLM", "1");
 
     // 3) Backend inexistente: erro honesto, sem pânico.
     std::env::set_var("AETHER_LLM_CMD", "definitely-not-a-real-binary-xyz");

@@ -55,6 +55,7 @@ pub const RISK_MATRIX: &[RiskRow] = &[
         hitl: HitlRequirement::Never,
         examples: &[
             "fact",
+            "arith.eval",
             "sat",
             "qubo",
             "memory.recall",

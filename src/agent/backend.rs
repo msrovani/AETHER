@@ -29,6 +29,8 @@ pub const BACKEND_ENV_ALLOW: &[&str] = &[
     "RUSTUP_HOME",
     "TMP",
     "TEMP",
+    "LOCALAPPDATA",
+    "APPDATA",
 ];
 
 /// Sanitiza uma **referência** anexada (`doc.id`, `audio_ref`, `image_ref`,
