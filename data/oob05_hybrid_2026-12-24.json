@@ -1,0 +1,10 @@
+{
+  "schema":"aether.oob05_hybrid/1",
+  "promotes_gate":false,
+  "proposer":"scripted_grammar",
+  "decisao":"SONDA_GO",
+  "accept_good":5,
+  "reject_bad":"10/10",
+  "false_act":0,
+  "autoridade":120
+}

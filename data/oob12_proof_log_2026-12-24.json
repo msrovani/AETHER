@@ -1,0 +1,8 @@
+{
+  "schema":"aether.oob12_proof_log/1",
+  "promotes_gate":false,
+  "base_literatura":"principio_matematico_transferido",
+  "decisao":"SONDA_GO",
+  "replay_ok":"5/5",
+  "autoridade":120
+}

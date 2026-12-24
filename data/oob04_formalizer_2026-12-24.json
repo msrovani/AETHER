@@ -1,0 +1,9 @@
+{
+  "schema":"aether.oob04_formalizer/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_GO",
+  "in_grammar_ok":"20/20",
+  "ood_abstain":"10/10",
+  "false_act":0,
+  "autoridade":120
+}

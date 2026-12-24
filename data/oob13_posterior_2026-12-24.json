@@ -1,0 +1,9 @@
+{
+  "schema":"aether.oob13_posterior/1",
+  "promotes_gate":false,
+  "base_literatura":"principio_matematico_transferido",
+  "decisao":"SONDA_NOGO",
+  "cobertura_act":0.0000,
+  "false_act":0,
+  "autoridade":120
+}

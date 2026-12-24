@@ -1,0 +1,9 @@
+{
+  "schema":"aether.oob06_glaw/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_GO",
+  "seeds_ok":"5/5",
+  "piso_held_out":0.04,
+  "rows":[{"seed":"0x4E360601","held_out_err":0.000253,"form_ok":true},{"seed":"0x4E360602","held_out_err":0.000488,"form_ok":true},{"seed":"0x4E360603","held_out_err":0.000296,"form_ok":true},{"seed":"0x4E360604","held_out_err":0.000542,"form_ok":true},{"seed":"0x4E360605","held_out_err":0.002126,"form_ok":true}],
+  "autoridade":120
+}

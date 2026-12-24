@@ -1,0 +1,10 @@
+{
+  "schema":"aether.oob03_e3/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_NOGO",
+  "seeds_ok":"0/5",
+  "n_cal":40,
+  "n_test":40,
+  "rows":[{"seed":"0x4E360001","tau":0.0000,"ece":0.999929,"false_act":0,"cobertura":0.5000,"ok":false},{"seed":"0x4E360002","tau":0.0000,"ece":0.999933,"false_act":0,"cobertura":0.5000,"ok":false},{"seed":"0x4E360003","tau":0.0000,"ece":0.999938,"false_act":0,"cobertura":0.5000,"ok":false},{"seed":"0x4E360004","tau":0.0000,"ece":0.999957,"false_act":0,"cobertura":0.5000,"ok":false},{"seed":"0x4E360005","tau":0.0000,"ece":0.999948,"false_act":0,"cobertura":0.5000,"ok":false}],
+  "autoridade":120
+}

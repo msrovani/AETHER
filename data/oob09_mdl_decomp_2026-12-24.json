@@ -1,0 +1,9 @@
+{
+  "schema":"aether.oob09_mdl_decomp/1",
+  "promotes_gate":false,
+  "base_literatura":"principio_matematico_transferido",
+  "decisao":"SONDA_GO",
+  "ratio_mediana":0.520000,
+  "tarefas_multi_blob":16,
+  "autoridade":120
+}

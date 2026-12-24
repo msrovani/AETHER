@@ -1,0 +1,8 @@
+{
+  "schema":"aether.oob11_joint_abs/1",
+  "promotes_gate":false,
+  "base_literatura":"principio_matematico_transferido",
+  "decisao":"SONDA_NOGO",
+  "blob_wins":"1/5",
+  "autoridade":120
+}

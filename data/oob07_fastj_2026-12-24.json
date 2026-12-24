@@ -1,0 +1,9 @@
+{
+  "schema":"aether.oob07_fastj/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_GO",
+  "nota":"ablacao registry: OFF=identidade ON=fast_j_gain_into com especialista ativo; metrica=residual muda em >=3/5",
+  "seeds_changed":"5/5",
+  "rows":[{"seed":1,"r_before":1.000000,"r_after":0.562500,"changed":true},{"seed":2,"r_before":1.000000,"r_after":0.562500,"changed":true},{"seed":3,"r_before":1.000000,"r_after":0.562500,"changed":true},{"seed":4,"r_before":1.000000,"r_after":0.562500,"changed":true},{"seed":5,"r_before":1.000000,"r_after":0.562500,"changed":true}],
+  "autoridade":120
+}

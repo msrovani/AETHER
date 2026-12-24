@@ -1,0 +1,10 @@
+{
+  "schema":"aether.oob03_e2/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_NOGO",
+  "mediana_ratio":0.976744,
+  "false_act":0,
+  "piso":1.30,
+  "seeds":5,
+  "autoridade":120
+}

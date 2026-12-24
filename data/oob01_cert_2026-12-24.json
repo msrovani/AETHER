@@ -1,0 +1,9 @@
+{
+  "schema":"aether.oob01_cert/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_NOGO",
+  "ratio_mediana":0.976744,
+  "hits":4,
+  "false_act":0,
+  "autoridade":120
+}

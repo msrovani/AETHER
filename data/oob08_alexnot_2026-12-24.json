@@ -1,0 +1,9 @@
+{
+  "schema":"aether.oob08_alexnot/1",
+  "promotes_gate":false,
+  "base_literatura":"principio_matematico_transferido",
+  "decisao":"SONDA_GO",
+  "taxa_resolvidas":1.0000,
+  "false_act":0,
+  "autoridade":120
+}

@@ -1,0 +1,8 @@
+{
+  "schema":"aether.oob02_antimacro/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_NOGO",
+  "reducao_mediana":0.000000,
+  "false_act":0,
+  "autoridade":120
+}

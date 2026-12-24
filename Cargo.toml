@@ -338,6 +338,16 @@ name = "hybrid_hv_scan"
 harness = false
 required-features = ["gpu"]
 
+[[example]]
+name = "oob_campaign_probe"
+path = "examples/oob_campaign_probe.rs"
 
+[[example]]
+name = "oob06_glaw_probe"
+path = "examples/oob06_glaw_probe.rs"
+required-features = ["agent"]
 
-
+[[example]]
+name = "oob07_fastj_probe"
+path = "examples/oob07_fastj_probe.rs"
+required-features = ["agent"]

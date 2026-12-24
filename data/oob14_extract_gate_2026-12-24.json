@@ -1,0 +1,9 @@
+{
+  "schema":"aether.oob14_extract_gate/1",
+  "promotes_gate":false,
+  "base_literatura":"principio_matematico_transferido",
+  "decisao":"SONDA_GO",
+  "macros_N0_10":3,
+  "macros_N0_0":17,
+  "autoridade":120
+}
