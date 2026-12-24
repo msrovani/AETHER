@@ -150,6 +150,8 @@ fn facts_stamp(path: &Path) -> u128 {
         path,
         Path::new("data/p36_capitals_cc0.jsonl"),
         Path::new("data/country_facts_cc0.jsonl"),
+        Path::new("data/p36_capitals_transfuse_2026-12-24.jsonl"),
+        Path::new("data/country_facts_transfuse_2026-12-24.jsonl"),
     ] {
         if let Ok(meta) = fs::metadata(p) {
             if let Ok(m) = meta.modified() {
@@ -187,6 +189,9 @@ pub fn load_facts(path: &Path) -> Vec<(String, String, String)> {
     };
     merge_cc0_jsonl(&mut out, "data/p36_capitals_cc0.jsonl");
     merge_cc0_jsonl(&mut out, "data/country_facts_cc0.jsonl");
+    // Transfusão CC0 do ciclo (artefato timestamped; canônico acima já cobre).
+    merge_cc0_jsonl(&mut out, "data/p36_capitals_transfuse_2026-12-24.jsonl");
+    merge_cc0_jsonl(&mut out, "data/country_facts_transfuse_2026-12-24.jsonl");
     let facts = if out.is_empty() { builtin_facts() } else { out };
     if let Ok(mut guard) = FACTS_CACHE.lock() {
         *guard = Some(FactsCacheEntry {
@@ -473,6 +478,11 @@ impl Expert for TransplantExpert {
             if self.store.add_fact(&entity, &rel, &val).is_ok() {
                 self.values_by_index.push(expected.value.clone());
                 self.facts += 1;
+                // Léxico curto-circuita o FHRR: teach tem de atualizar os dois.
+                self.lexicon.insert(
+                    (fold_label(subject), fold_label(relation)),
+                    expected.value.clone(),
+                );
             }
         }
     }

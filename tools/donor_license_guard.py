@@ -24,11 +24,12 @@ BLOCKED = {
 
 
 def refuse_if_blocked(model: str) -> None:
-    key = model.strip().lower()
+    key = model.strip().lower().replace("\\", "/")
     reason = BLOCKED.get(key)
     if reason is None:
+        # Path de cache HF que termina com org/name completo.
         for blocked, lic in BLOCKED.items():
-            if key.endswith(blocked.split("/", 1)[-1]) and blocked.split("/", 1)[-1] in key:
+            if key.endswith(blocked):
                 reason = lic
                 break
     if reason is not None:

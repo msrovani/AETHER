@@ -15,10 +15,11 @@ Default do chat/recall: alias + FHRR. Embedding novo não promove gate F4.
 Default `fastino/gliner2.5-base-v1` (inglês) permanece até probe F1 pt-BR.
 Candidato: `fastino/gliner2.5-multi-v1`. Sidecar: `tools/escriba_gliner.py`.
 
-## W7.2 Duckling
+## W7.2 Número / data
 
-Sidecar: `tools/duckling_sidecar.py` (número/data; ABSTAIN no resto).
-Conta `2+2` no produto: `arith.eval` (Rust), não Duckling.
+Conta `2+2` no produto: `arith.eval` (Rust). Sidecar Duckling externo **não
+ligado** (evita teatro duplicado). Data ISO fica para doador Duckling real
+quando houver serviço — sem fixture.
 
 ## W7.5 Formalizador LLM
 

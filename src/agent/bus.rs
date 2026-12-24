@@ -308,9 +308,7 @@ fn trio_goal(
         fields.push(("abstain".into(), Json::Bool(true)));
         fields.push(("verdict".into(), Json::str("abstain")));
         fields.push(("reason".into(), Json::str("sat_qubo_needs_structure")));
-        if let Some(turn) = donor_propose(question, fields, opts) {
-            return turn;
-        }
+        // Estrutura pedida e faltando: não inventa prosa.
         return TrioTurn {
             content: "não sei".into(),
             verdict: "abstain",
@@ -358,8 +356,12 @@ fn trio_goal(
 
     if matches!(outcome.action, Action::Abstain) || outcome.claims.is_empty() {
         fields.push(("abstain".into(), Json::Bool(true)));
-        if let Some(turn) = donor_propose(question, fields, opts) {
-            return turn;
+        // Fato fechado (sujeito+relação) que abstém: doador não come o abstain.
+        let closed_fact = goal.subject.is_some() && goal.relation.is_some();
+        if !closed_fact && !crate::agent::language::utterance_blocks_donor(question) {
+            if let Some(turn) = donor_propose(question, fields, opts) {
+                return turn;
+            }
         }
         return TrioTurn {
             content: "não sei".into(),
@@ -410,8 +412,11 @@ fn trio_goal(
         None => {
             fields.push(("abstain".into(), Json::Bool(true)));
             fields.push(("reason".into(), Json::str("p2_reject_no_evidence")));
-            if let Some(turn) = donor_propose(question, fields, opts) {
-                return turn;
+            let closed_fact = goal.subject.is_some() && goal.relation.is_some();
+            if !closed_fact && !crate::agent::language::utterance_blocks_donor(question) {
+                if let Some(turn) = donor_propose(question, fields, opts) {
+                    return turn;
+                }
             }
             TrioTurn {
                 content: "não sei".into(),

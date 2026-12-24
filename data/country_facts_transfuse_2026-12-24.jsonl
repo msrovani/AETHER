@@ -1,0 +1,10 @@
+{"kind": "transfuse_meta", "license": "CC0", "authority_cap": 120, "endpoint": "https://qlever.cs.uni-freiburg.de/api/wikidata", "source": "live+seed", "fetched": "2026-12-24T11:27:03Z", "count": 9}
+{"subject": "Brasil", "relation": "continente", "object": "América do Sul", "confidence": 0.95, "citation": "wikidata:Q155 P30", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Brasil", "relation": "idioma", "object": "português", "confidence": 0.95, "citation": "wikidata:Q155 P37", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Brasil", "relation": "moeda", "object": "real", "confidence": 0.95, "citation": "wikidata:Q155 P38", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "França", "relation": "continente", "object": "Europa", "confidence": 0.95, "citation": "wikidata:Q142 P30", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "França", "relation": "idioma", "object": "francês", "confidence": 0.95, "citation": "wikidata:Q142 P37", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "França", "relation": "moeda", "object": "euro", "confidence": 0.95, "citation": "wikidata:Q142 P38", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Portugal", "relation": "continente", "object": "Europa", "confidence": 0.95, "citation": "wikidata:Q45 P30", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Portugal", "relation": "idioma", "object": "português", "confidence": 0.95, "citation": "wikidata:Q45 P37", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Portugal", "relation": "moeda", "object": "euro", "confidence": 0.95, "citation": "wikidata:Q45 P38", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}

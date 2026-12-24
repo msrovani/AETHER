@@ -2479,15 +2479,27 @@ fn agent_route(
             );
         }
     }
-    // W6.2: latch degradado publica o bit no arquivo lido pelos produtores S0.
+    // W6.2: latch degradado (API **ou** agente) publica o bit lido pelos S0.
     {
+        let agent_degraded = {
+            let shard = lock_state_agent(agent_mux);
+            shard
+                .as_ref()
+                .map(|a| {
+                    matches!(
+                        a.degradation().mode(),
+                        crate::agent::degradation::Mode::Degraded
+                    )
+                })
+                .unwrap_or(false)
+        };
         let st = lock_state(state);
-        let degraded = st
+        let api_degraded = st
             .degradation
             .lock()
             .map(|g| matches!(g.mode(), crate::agent::degradation::Mode::Degraded))
             .unwrap_or(true);
-        if degraded {
+        if agent_degraded || api_degraded {
             let _ = std::fs::write("target/aether_degraded.lock", b"1");
         }
     }
@@ -2656,7 +2668,27 @@ fn agent_pipeline_route(
     };
     let mut agent =
         ToolAgent::new(&agent_pipeline_config(bound, scope, policy)).with_undo_backend(undo);
-    let outcome = agent.solve(&workflow);
+    let mut outcome = agent.solve(&workflow);
+    // W1.1: mesma escada do chat/CLI — auth < 128 nunca vira Act.
+    let max_auth = outcome
+        .claims
+        .iter()
+        .map(|c| c.authority)
+        .max()
+        .or_else(|| {
+            outcome
+                .outcome
+                .as_ref()
+                .and_then(|o| o.claims.iter().map(|c| c.authority).max())
+        })
+        .unwrap_or(0);
+    if matches!(outcome.action, Action::Act) && max_auth < 128 {
+        outcome.action = Action::Propose;
+        outcome.rationale = format!(
+            "{} [escada: auth {max_auth} < 128 ⇒ propose]",
+            outcome.rationale
+        );
+    }
     // Evidência de pesquisa em quarentena: grava com TTL e anti-LWW no shard
     // SGDB (fora de qualquer lock do agente). Autoridade nunca acima de 120.
     let mut evidence_report = (0usize, 0usize, 0u8);

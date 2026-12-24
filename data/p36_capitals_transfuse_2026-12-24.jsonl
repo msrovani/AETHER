@@ -1,0 +1,41 @@
+{"kind": "transfuse_meta", "license": "CC0", "relation": "capital", "authority_cap": 120, "endpoint": "seed", "source": "seed", "fetched": "2026-12-24T11:26:59Z", "count": 40}
+{"subject": "Alemanha", "relation": "capital", "object": "Berlim", "confidence": 0.95, "citation": "wikidata:Q183 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Argentina", "relation": "capital", "object": "Buenos Aires", "confidence": 0.95, "citation": "wikidata:Q414 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Austrália", "relation": "capital", "object": "Camberra", "confidence": 0.95, "citation": "wikidata:Q408 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Bolívia", "relation": "capital", "object": "Sucre", "confidence": 0.95, "citation": "wikidata:Q750 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Brasil", "relation": "capital", "object": "Brasília", "confidence": 0.95, "citation": "wikidata:Q155 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Bélgica", "relation": "capital", "object": "Bruxelas", "confidence": 0.95, "citation": "wikidata:Q31 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Canadá", "relation": "capital", "object": "Ottawa", "confidence": 0.95, "citation": "wikidata:Q16 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Chile", "relation": "capital", "object": "Santiago", "confidence": 0.95, "citation": "wikidata:Q298 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "China", "relation": "capital", "object": "Pequim", "confidence": 0.95, "citation": "wikidata:Q148 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Colômbia", "relation": "capital", "object": "Bogotá", "confidence": 0.95, "citation": "wikidata:Q739 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Coreia do Sul", "relation": "capital", "object": "Seul", "confidence": 0.95, "citation": "wikidata:Q884 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Egito", "relation": "capital", "object": "Cairo", "confidence": 0.95, "citation": "wikidata:Q79 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Equador", "relation": "capital", "object": "Quito", "confidence": 0.95, "citation": "wikidata:Q736 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Espanha", "relation": "capital", "object": "Madri", "confidence": 0.95, "citation": "wikidata:Q29 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Estados Unidos", "relation": "capital", "object": "Washington, D.C.", "confidence": 0.95, "citation": "wikidata:Q30 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "França", "relation": "capital", "object": "Paris", "confidence": 0.95, "citation": "wikidata:Q142 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Grécia", "relation": "capital", "object": "Atenas", "confidence": 0.95, "citation": "wikidata:Q41 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Indonésia", "relation": "capital", "object": "Jacarta", "confidence": 0.95, "citation": "wikidata:Q252 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Irlanda", "relation": "capital", "object": "Dublin", "confidence": 0.95, "citation": "wikidata:Q27 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Itália", "relation": "capital", "object": "Roma", "confidence": 0.95, "citation": "wikidata:Q38 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Japão", "relation": "capital", "object": "Tóquio", "confidence": 0.95, "citation": "wikidata:Q17 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "México", "relation": "capital", "object": "Cidade do México", "confidence": 0.95, "citation": "wikidata:Q96 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Nigéria", "relation": "capital", "object": "Abuja", "confidence": 0.95, "citation": "wikidata:Q1033 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Noruega", "relation": "capital", "object": "Oslo", "confidence": 0.95, "citation": "wikidata:Q20 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Nova Zelândia", "relation": "capital", "object": "Wellington", "confidence": 0.95, "citation": "wikidata:Q664 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Paraguai", "relation": "capital", "object": "Assunção", "confidence": 0.95, "citation": "wikidata:Q733 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Países Baixos", "relation": "capital", "object": "Amsterdã", "confidence": 0.95, "citation": "wikidata:Q55 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Peru", "relation": "capital", "object": "Lima", "confidence": 0.95, "citation": "wikidata:Q419 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Polônia", "relation": "capital", "object": "Varsóvia", "confidence": 0.95, "citation": "wikidata:Q36 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Portugal", "relation": "capital", "object": "Lisboa", "confidence": 0.95, "citation": "wikidata:Q45 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Reino Unido", "relation": "capital", "object": "Londres", "confidence": 0.95, "citation": "wikidata:Q145 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Rússia", "relation": "capital", "object": "Moscou", "confidence": 0.95, "citation": "wikidata:Q159 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Suécia", "relation": "capital", "object": "Estocolmo", "confidence": 0.95, "citation": "wikidata:Q34 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Suíça", "relation": "capital", "object": "Berna", "confidence": 0.95, "citation": "wikidata:Q39 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Turquia", "relation": "capital", "object": "Ancara", "confidence": 0.95, "citation": "wikidata:Q43 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Uruguai", "relation": "capital", "object": "Montevidéu", "confidence": 0.95, "citation": "wikidata:Q77 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Venezuela", "relation": "capital", "object": "Caracas", "confidence": 0.95, "citation": "wikidata:Q717 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "África do Sul", "relation": "capital", "object": "Pretória", "confidence": 0.95, "citation": "wikidata:Q258 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Áustria", "relation": "capital", "object": "Viena", "confidence": 0.95, "citation": "wikidata:Q40 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}
+{"subject": "Índia", "relation": "capital", "object": "Nova Déli", "confidence": 0.95, "citation": "wikidata:Q668 P36", "authority": 120, "lang": "pt", "kind": 1, "license": "CC0", "source": "wikidata"}

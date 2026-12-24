@@ -63,10 +63,9 @@ COMANDOS
   teach                   ensina um fato novo com feedback verificado
   sleep                   ciclo de consolidação em ócio (sem backprop)
   ocr <doc.id>            T-OCR (AETHER_OCR=1 + feature ocr; senão off honesto)
-  stt <audio_ref>         T-STT (AETHER_SPEECH=1 + feature speech)
-  tts <texto>             T-TTS (AETHER_SPEECH=1 + feature speech)
+  stt <audio_ref>         T-STT (AETHER_STT=1 + feature speech)
+  tts                     T-TTS: só fala CertifiedUtterance do chat (sem forjar)
   vision <image_ref>      T-VIS (AETHER_VISION=1 + feature vision)
-  duckling <texto>        número/data via tools/duckling_sidecar.py
   demo                    roda o conjunto de demonstração/gates
   stats                   mostra pesos do MoE e métricas
   help                    esta ajuda
@@ -276,7 +275,6 @@ pub fn run(argv: &[String], out: &mut dyn Write) -> i32 {
         "stt" => modality_stt(&args, out),
         "tts" => modality_tts(&args, out),
         "vision" => modality_vision(&args, out),
-        "duckling" => duckling_cmd(&args, out),
         "stats" => stats(&args, out),
         "demo" => demo(&args, out),
         other => {
@@ -878,7 +876,8 @@ fn chat_turn(
         );
         return EXIT_OK;
     }
-    let outcome = agent.solve(&goal);
+    let mut outcome = agent.solve(&goal);
+    demote_act_below_128(&mut outcome);
     print_goal_outcome(out, &outcome, false);
     // HITL rede: abstain por desconhecimento em ask/memory abre pesquisa
     // (fato sem evidência / memória vazia). verify/sat já têm contrato próprio.
@@ -898,6 +897,29 @@ fn chat_turn(
         }
     }
     EXIT_OK
+}
+
+/// W1.1 / escada: auth &lt; 128 nunca vira Act na CLI (igual ao bus HTTP).
+fn demote_act_below_128(outcome: &mut super::GoalOutcome) {
+    let max_auth = outcome
+        .claims
+        .iter()
+        .map(|c| c.authority)
+        .max()
+        .or_else(|| {
+            outcome
+                .outcome
+                .as_ref()
+                .and_then(|o| o.claims.iter().map(|c| c.authority).max())
+        })
+        .unwrap_or(0);
+    if matches!(outcome.action, Action::Act) && max_auth < 128 {
+        outcome.action = Action::Propose;
+        outcome.rationale = format!(
+            "{} [escada: auth {max_auth} < 128 ⇒ propose]",
+            outcome.rationale
+        );
+    }
 }
 
 fn donor_chat_propose(text: &str) -> Option<String> {
@@ -1063,7 +1085,8 @@ fn goal(args: &Args, out: &mut dyn Write) -> i32 {
         }
     };
     let mut agent = build_agent(&cfg);
-    let outcome = agent.solve(&goal);
+    let mut outcome = agent.solve(&goal);
+    demote_act_below_128(&mut outcome);
     print_goal_outcome(out, &outcome, args.json);
     if outcome.success {
         EXIT_OK
@@ -1137,7 +1160,8 @@ fn pipeline(args: &Args, out: &mut dyn Write) -> i32 {
         cfg.tool_policy_path = Some(policy.clone());
     }
     let mut agent = build_agent(&cfg);
-    let outcome = agent.solve(&workflow);
+    let mut outcome = agent.solve(&workflow);
+    demote_act_below_128(&mut outcome);
     print_goal_outcome(out, &outcome, args.json);
     if outcome.success {
         EXIT_OK
@@ -1402,26 +1426,19 @@ fn modality_stt(args: &Args, out: &mut dyn Write) -> i32 {
 }
 
 fn modality_tts(args: &Args, out: &mut dyn Write) -> i32 {
-    let text = args.positional.join(" ");
-    if text.trim().is_empty() {
-        let _ = writeln!(out, "erro de uso: tts <texto>");
-        return EXIT_USAGE;
-    }
+    // Sem forjar CertifiedUtterance: a CLI não inventa certificado.
+    // Fala só via chat/API quando há utterance real (auth ≤ 96).
+    let _ = args;
     let port = crate::agent::TtsPort::from_env();
     if !port.enabled {
         let _ = writeln!(out, "tts: off (AETHER_TTS=1 + feature speech)");
         return EXIT_OK;
     }
-    // TTS só fala CertifiedUtterance — proposta de borda, auth ≤ 96.
-    let utt = crate::agent::CertifiedUtterance {
-        text: text.clone(),
-        action: Action::Propose,
-        auth: crate::agent::llm::LLM_AUTH_CAP,
-        sources: vec!["tts_cli".into()],
-        judge_conf: 0.5,
-    };
-    let t = port.speak(&utt);
-    let _ = writeln!(out, "tts: kind={} spoken={}", t.kind, t.spoken);
+    let _ = writeln!(
+        out,
+        "tts: on — só fala CertifiedUtterance do chat/API; \
+         a CLI não forja certificado. Use `aether-agent chat`."
+    );
     EXIT_OK
 }
 
@@ -1458,32 +1475,6 @@ fn modality_vision(args: &Args, out: &mut dyn Write) -> i32 {
     }
 }
 
-fn duckling_cmd(args: &Args, out: &mut dyn Write) -> i32 {
-    let text = args.positional.join(" ");
-    if text.trim().is_empty() {
-        let _ = writeln!(out, "erro de uso: duckling <texto>");
-        return EXIT_USAGE;
-    }
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/duckling_sidecar.py");
-    let payload = Json::obj([("text", Json::str(text.as_str()))]).to_text();
-    match crate::agent::backend::run_backend(
-        "python",
-        &[script.display().to_string()],
-        Some(&payload),
-        5_000,
-        crate::agent::backend::BACKEND_MAX_STDOUT,
-    ) {
-        Ok(bytes) => {
-            let _ = writeln!(out, "{}", String::from_utf8_lossy(&bytes).trim());
-            EXIT_OK
-        }
-        Err(e) => {
-            let _ = writeln!(out, "duckling: {e}");
-            EXIT_FAIL
-        }
-    }
-}
-
 fn teach(args: &Args, out: &mut dyn Write) -> i32 {
     let Some(task) = args.fact() else {
         let _ = writeln!(out, "erro de uso: teach exige --subject e --relation");
@@ -1501,12 +1492,13 @@ fn teach(args: &Args, out: &mut dyn Write) -> i32 {
     };
     let feedback = Feedback {
         correct: Some(true),
+        // teach CLI ≤ LEARN_AUTH_CAP (120): 255 é exclusivo HITL servidor.
         expected: Some(Claim::new(
             subject.clone(),
             relation.clone(),
             value.clone(),
             1.0,
-            255,
+            crate::agent::LEARN_AUTH_CAP,
             ExpertId::Transplant,
             crate::core::certificate::Provenance::Human,
         )),
@@ -1810,7 +1802,7 @@ fn demo(args: &Args, out: &mut dyn Write) -> i32 {
                     relation,
                     value,
                     1.0,
-                    255,
+                    crate::agent::LEARN_AUTH_CAP,
                     ExpertId::Transplant,
                     crate::core::certificate::Provenance::Human,
                 )),

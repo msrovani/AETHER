@@ -61,6 +61,9 @@ fn atlantida_abstem() {
         relation: "capital".into(),
     });
     assert_eq!(out.action, Action::Abstain);
+    // Chat com goal fechado também abstém — doador não pode comer o abstain.
+    let turn = run_trio_turn("qual a capital da Atlântida", &TrioOpts::default());
+    assert_eq!(turn.verdict, "abstain");
 }
 
 #[test]

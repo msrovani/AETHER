@@ -63,14 +63,14 @@
 
 - Contrato fase: `docs/W7_FASE_CONTRATO_2026-12-24.md`.
 - GLiNER default inglês; multi só após F1 pt-BR.
-- Duckling: `tools/duckling_sidecar.py` + CLI `duckling`.
+- Números: `arith.eval` no Rust (caminho quente). Sidecar Duckling externo **não ligado** (removido teatro duplicado).
 - LLM doador: `tools/llm_local_hf.py` (Qwen2.5-1.5B Apache); auth ≤ 96; `propose`.
 - EmbedPort opt-in. F4 não reabre.
 
-## W8 Modalidades — FECHADO
+## W8 Modalidades — FECHADO (portas reais; sem fixture teatro)
 
-- CLI: `ocr` / `stt` / `tts` / `vision` (env + feature; off honesto).
-- Fixture sidecar: `tools/modality_sidecar.py`.
+- CLI: `ocr` / `stt` / `vision` chamam as portas (env + feature; off honesto).
+- `tts` CLI **não forja** `CertifiedUtterance` — só documenta; fala via chat/API.
 - Wikidata P36: `tools/l2_wikidata_p36.py`.
 - Coder: `tools/code_generate.py` tenta doador local.
 - egg/ort: HITL. Sensores/robô isolados.
@@ -93,6 +93,28 @@ Ver `docs/W10_HITL_RESIDUAL_2026-12-23.md`. Nenhum item executado sem sanção p
 | F4/P6/E1/N6/G1–G7 intactos | sim |
 | Nenhum doador vermelho no default | sim |
 | W10 só lista humana | sim |
+
+## ERRATA revisão preguiçosa (pós-`aaeeed9`)
+
+**NO-GO para “W0–W10 100% FECHADO”** no sentido do doc original: W7.1 GLiNER
+EN, W8 sem PP-OCR/whisper reais, W9 só doc, W4.4 cliente SGDB ainda novo por
+turno, poison 503 atrasado. O que importa na pergunta factual + escada ficou
+corrigido:
+
+1. CLI + pipeline HTTP: demote `Act`→`Propose` se auth &lt; 128.
+2. `teach`/`demo` learn: auth ≤ 120 (não forja 255).
+3. `tts` CLI não forja `CertifiedUtterance`.
+4. Removidos Duckling/modality fixture (teatro).
+5. Fato fechado que abstém: doador **não** sobrescreve (Atlântida).
+6. `learn` atualiza léxico + FHRR.
+7. W6.2: latch do **agente** também grava `aether_degraded.lock`.
+
+## Transfusão modo V (2026-12-24)
+
+- Doador de **fatos**: Wikidata CC0 (P36/P37/P38/P30) via `tools/transfuse_wikidata_*.py`.
+- Live QLever: 201 P36 numa passagem; depois **429** → piso SEED (40 capitais + 9 país).
+- Pesos Qwen no cache: **sidecar**, não vaporizados.
+- Artefato: `target/transfuse_probe_2026-12-24.json` → **9/9 GO** (Atlântida abstém).
 
 ## Provas
 
