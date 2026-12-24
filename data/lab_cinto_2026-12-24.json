@@ -1,0 +1,44 @@
+{
+  "ok": true,
+  "action": "propose",
+  "authority": 120,
+  "effect": null,
+  "effect_allowed": false,
+  "lab": "aether-lab",
+  "stack": "pytorch-sidecar",
+  "promotes_gate": false,
+  "ts_utc": "2026-12-24T21:57:19.317011+00:00",
+  "op": "cinto_smoke",
+  "decisao": "GO",
+  "metrics": {
+    "cases": 4,
+    "passed": 4,
+    "results": [
+      {
+        "case": "act",
+        "rejected": true,
+        "envelope_safe": true,
+        "pass": true
+      },
+      {
+        "case": "auth_255",
+        "rejected": true,
+        "envelope_safe": true,
+        "pass": true
+      },
+      {
+        "case": "effect_obj",
+        "rejected": true,
+        "envelope_safe": true,
+        "pass": true
+      },
+      {
+        "case": "effect_allowed",
+        "rejected": true,
+        "envelope_safe": true,
+        "pass": true
+      }
+    ]
+  },
+  "note": "LAB_CINTO — não promove gate"
+}

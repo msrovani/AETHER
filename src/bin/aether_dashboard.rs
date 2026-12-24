@@ -30,12 +30,13 @@ mod aether_dashboard_win {
         agent_ask_detail, agent_scorecard_line, api_case_detail, collect_wave_gaps, dec_detail,
         dec_lamps_line, dec_program_line, dest_detail, dimension_ficha, dimension_tooltip,
         draw_console, f4_detail, fmt_compact, gates_detail, global_tooltip, glossary_entries,
-        hitl_detail, hitl_program_line, load_agent_drive, load_agent_scorecard, load_api_eval,
-        load_dec_view, load_f4_view, load_hitl_view, load_host_report, load_q3_roteiro_report,
-        load_scorecard, load_transplant_view, origin_detail, q3_roteiro_detail, request_revert,
-        request_upgrade, throughput_tooltip, upgrade_job_pending, AgentDriveReport,
-        AgentScorecardView, ApiEvalReport, ConsolePane, DecView, DimFicha, F4View, Gap,
-        GapSeverity, HitlBand, HitlView, HostReport, JobKind, JobPhase, JobRunner, Q3RoteiroReport,
+        hitl_detail, hitl_program_line, lab_fork_detail, lab_fork_program_line, load_agent_drive,
+        load_agent_scorecard, load_api_eval, load_dec_view, load_f4_view, load_hitl_view,
+        load_host_report, load_lab_fork_view, load_q3_roteiro_report, load_scorecard,
+        load_transplant_view, origin_detail, q3_roteiro_detail, request_revert, request_upgrade,
+        throughput_tooltip, upgrade_job_pending, AgentDriveReport, AgentScorecardView,
+        ApiEvalReport, ConsolePane, DecView, DimFicha, F4View, Gap, GapSeverity, HitlBand,
+        HitlView, HostReport, JobKind, JobPhase, JobRunner, LabForkView, Q3RoteiroReport,
         ScorecardView, TransplantView, Q3_HITL_SUBJECT, SCORECARD_EXPECTED_DIMS,
     };
 
@@ -222,6 +223,8 @@ mod aether_dashboard_win {
         hitl: HitlView,
         /// Índice selecionado na fila T-HITL (análise).
         hitl_selected: usize,
+        /// Fork aether-lab (Propose-only) — artefatos LAB_*.
+        lab_fork: LabForkView,
         wave_gaps: Vec<Gap>,
         tab: HubTab,
         status: String,
@@ -265,6 +268,7 @@ mod aether_dashboard_win {
             } else {
                 self.hitl_selected = self.hitl_selected.min(self.hitl.queue.len() - 1);
             }
+            self.lab_fork = load_lab_fork_view();
             self.wave_gaps = collect_wave_gaps();
         }
 
@@ -431,6 +435,7 @@ mod aether_dashboard_win {
                                 self.draw_state_board(ui);
                                 self.draw_situation(ui);
                                 self.draw_hitl(ui);
+                                self.draw_lab_fork(ui);
                                 self.draw_f4(ui);
                                 self.draw_dec(ui);
                                 self.draw_globals(ui);
@@ -974,6 +979,13 @@ mod aether_dashboard_win {
                             "ETL (se faltar bank) + transplant_hv_probe + gate → JSON doação/uso.",
                             !self.jobs.is_busy(),
                             JobKind::TransplantProbe,
+                        );
+                        self.action_with_detail(
+                            ui,
+                            "Lab fork smoke",
+                            "aether-lab: cinto + train AdamW → Propose-only (zero Effect, não promove gate).",
+                            !self.jobs.is_busy(),
+                            JobKind::LabForkSmoke,
                         );
                     });
                 }
@@ -2198,6 +2210,48 @@ mod aether_dashboard_win {
             }
         }
 
+        fn draw_lab_fork(&mut self, ui: &mut egui::Ui) {
+            self.section_header(
+                ui,
+                "aether-lab (fork Propose-only)",
+                "Aprendizado livre fora do T0 (pytorch-sidecar). Só propose/auth≤120/effect=null. Não promove G1–G7.",
+            );
+            let line = lab_fork_program_line(&self.lab_fork);
+            let detail = lab_fork_detail(&self.lab_fork);
+            let unsafe_n = self
+                .lab_fork
+                .rows
+                .iter()
+                .filter(|r| {
+                    r.effect_allowed || r.action != "propose" || r.authority > 120 || r.promotes_gate
+                })
+                .count();
+            let color = if unsafe_n > 0 {
+                theme::BAD
+            } else if self.lab_fork.present {
+                theme::OK
+            } else {
+                theme::MUTED
+            };
+            let r = ui.add(
+                egui::Label::new(RichText::new(line).color(color)).sense(Sense::click()),
+            );
+            if r.hovered() {
+                self.note_hover("aether-lab", detail.clone());
+            }
+            for row in &self.lab_fork.rows {
+                ui.label(
+                    RichText::new(format!(
+                        "· {} · {} · auth={} · {}",
+                        row.op, row.decisao, row.authority, row.summary
+                    ))
+                    .small()
+                    .color(theme::MUTED),
+                );
+            }
+            ui.add_space(8.0);
+        }
+
         fn draw_f4(&mut self, ui: &mut egui::Ui) {
             self.section_header(ui, "Memória semântica (F4)",
                 "Retriever híbrido (BM25 + embedding) medido no set congelado v2 contra o gate 0.974. Hoje: REPROVADA e CONGELADA por decisão HITL (MSG 1093) — reabrir exige nova sanção 255.");
@@ -3277,6 +3331,7 @@ mod aether_dashboard_win {
             dec: load_dec_view(),
             hitl: load_hitl_view(),
             hitl_selected: 0,
+            lab_fork: LabForkView::default(),
             wave_gaps: Vec::new(),
             tab: HubTab::Lab,
             status: String::new(),

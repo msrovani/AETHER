@@ -35,6 +35,8 @@ pub enum JobKind {
     Q3Roteiro,
     /// T-DEC dual-bank: fetch/attach/fit/smoke no candidate.
     DecUpgrade,
+    /// aether-lab: smoke Propose-only (cinto + train) — zero Effect.
+    LabForkSmoke,
 }
 
 impl JobKind {
@@ -52,6 +54,7 @@ impl JobKind {
             Self::AgentDrive => "Test drive agente",
             Self::Q3Roteiro => "Demo Q3 notoken",
             Self::DecUpgrade => "T-DEC upgrade",
+            Self::LabForkSmoke => "Lab fork smoke",
         }
     }
 }
@@ -221,6 +224,7 @@ impl JobRunner {
                 JobKind::AgentDrive => run_agent_drive(&shared),
                 JobKind::Q3Roteiro => run_q3_roteiro(&shared),
                 JobKind::DecUpgrade => run_dec_upgrade(&shared),
+                JobKind::LabForkSmoke => run_lab_fork_smoke(&shared),
             };
             if let Ok(mut t) = trace.lock() {
                 t.end();
@@ -463,6 +467,37 @@ fn run_uso_regen(shared: &Shared) -> Result<String, String> {
     .stderr(Stdio::piped());
     let _ = wait_cmd_full(cmd, Duration::from_secs(600), shared, "transplant_uso")?;
     Ok("USO regenerado → target/aether_transplant_uso.json".into())
+}
+
+/// Smoke aether-lab: cinto + train Propose-only (sem CapGate / Effect).
+fn run_lab_fork_smoke(shared: &Shared) -> Result<String, String> {
+    let root = workspace_root();
+    set_log(shared, "aether-lab cinto_smoke…");
+    let mut cinto = Command::new("python");
+    cinto
+        .args(["lab/sidecar/cinto_smoke.py"])
+        .current_dir(&root)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let _ = wait_cmd_full(cinto, Duration::from_secs(120), shared, "lab_cinto")?;
+    set_log(shared, "aether-lab train_smoke…");
+    let mut train = Command::new("python");
+    train
+        .args([
+            "lab/sidecar/train_server.py",
+            "--smoke",
+            "--seed",
+            "1",
+            "--steps",
+            "50",
+            "--out",
+            "data/lab_smoke_2026-12-24.json",
+        ])
+        .current_dir(&root)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let _ = wait_cmd_full(train, Duration::from_secs(180), shared, "lab_train")?;
+    Ok("lab fork smoke OK → data/lab_cinto_*.json + data/lab_smoke_*.json (Propose-only)".into())
 }
 
 fn run_api_eval(shared: &Shared) -> Result<String, String> {

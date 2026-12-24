@@ -1,0 +1,27 @@
+{
+  "ok": true,
+  "action": "propose",
+  "authority": 120,
+  "effect": null,
+  "effect_allowed": false,
+  "lab": "aether-lab",
+  "stack": "pytorch-sidecar",
+  "promotes_gate": false,
+  "ts_utc": "2026-12-24T21:57:22.466303+00:00",
+  "op": "langevin_smoke",
+  "decisao": "GO",
+  "metrics": {
+    "seed": 11,
+    "n_samples": 4096,
+    "steps": 64,
+    "dt": 0.02,
+    "temp": 0.15,
+    "mean_energy": 0.09940669685602188,
+    "std_energy": 0.14947278797626495,
+    "frac_near_plus": 0.490478515625,
+    "backend": "torch_cpu_langevin",
+    "in_step_into": false,
+    "wgpu_used": false
+  },
+  "note": "LAB_GIBBS — simulação lab; replay CapGate do engine permanece intocado"
+}

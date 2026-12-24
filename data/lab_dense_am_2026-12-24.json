@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "action": "propose",
+  "authority": 120,
+  "effect": null,
+  "effect_allowed": false,
+  "lab": "aether-lab",
+  "stack": "pytorch-sidecar",
+  "promotes_gate": false,
+  "ts_utc": "2026-12-24T21:57:20.836378+00:00",
+  "op": "dense_am",
+  "decisao": "NOGO",
+  "metrics": {
+    "seed": 7,
+    "n_patterns": 1024,
+    "dim": 64,
+    "noise_std": 0.35,
+    "hit_rate": 0.330078125,
+    "median_cosine": 0.3430224061012268,
+    "baseline_2body_n8_hit": 0.875,
+    "false_act": 0,
+    "torch": "2.15.0+cpu"
+  },
+  "note": "LAB_DENSE_AM — baseline 8 = documental; não reabre S-Hop SF no engine"
+}

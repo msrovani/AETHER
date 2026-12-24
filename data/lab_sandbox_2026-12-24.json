@@ -1,0 +1,49 @@
+{
+  "ok": true,
+  "action": "propose",
+  "authority": 120,
+  "effect": null,
+  "effect_allowed": false,
+  "lab": "aether-lab",
+  "stack": "pytorch-sidecar",
+  "promotes_gate": false,
+  "ts_utc": "2026-12-24T21:57:22.763841+00:00",
+  "op": "sandbox_curriculum",
+  "decisao": "GO",
+  "metrics": {
+    "seed": 13,
+    "candidates": 4,
+    "accepted": [
+      {
+        "name": "good_linear",
+        "diff_hash": "4b4d06b9c19a3d78",
+        "reason": "pass"
+      }
+    ],
+    "rejected": [
+      {
+        "name": "bad_const",
+        "diff_hash": "67012c65e137313f",
+        "reason": "fail_test_x=0_got=0_want=1"
+      },
+      {
+        "name": "bad_double",
+        "diff_hash": "b50c7b8ec61b6476",
+        "reason": "fail_test_x=0_got=0_want=1"
+      },
+      {
+        "name": "bad_network",
+        "diff_hash": "d5f3051e37bc8fc0",
+        "reason": "blocked_unsafe_token"
+      }
+    ],
+    "n_accepted": 1,
+    "n_rejected": 3,
+    "false_act": 0,
+    "host_fs": false,
+    "host_net": false,
+    "wasmi_crate": false,
+    "backend": "python_restricted_exec"
+  },
+  "note": "LAB_SANDBOX — wasmi crate no engine continua proibido; só lab/"
+}

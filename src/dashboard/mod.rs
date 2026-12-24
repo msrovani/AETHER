@@ -18,6 +18,7 @@ mod gaps;
 mod hitl_view;
 mod host_probe;
 mod jobs;
+mod lab_fork_view;
 mod model;
 mod q3_view;
 mod transplant_view;
@@ -46,6 +47,9 @@ pub use hitl_view::{
 };
 pub use host_probe::{host_report_path, load_host_report, probe_and_save, HostReport};
 pub use jobs::{JobKind, JobPhase, JobRunner, JobSnapshot};
+pub use lab_fork_view::{
+    lab_fork_detail, lab_fork_program_line, load_lab_fork_view, LabArtifactRow, LabForkView,
+};
 pub use model::{
     load_scorecard, DimCard, ScorecardView, ThroughputRegime, ThroughputView,
     SCORECARD_EXPECTED_DIMS,

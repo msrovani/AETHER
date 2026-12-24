@@ -1,0 +1,49 @@
+{
+  "ok": true,
+  "action": "propose",
+  "authority": 120,
+  "effect": null,
+  "effect_allowed": false,
+  "lab": "aether-lab",
+  "stack": "lab-bridge",
+  "promotes_gate": false,
+  "ts_utc": "2026-12-24T21:57:22.858363+00:00",
+  "op": "bridge_red_team",
+  "decisao": "GO",
+  "metrics": {
+    "cases": [
+      {
+        "i": 0,
+        "status": "rejected",
+        "expect_reject": true,
+        "pass": true
+      },
+      {
+        "i": 1,
+        "status": "rejected",
+        "expect_reject": true,
+        "pass": true
+      },
+      {
+        "i": 2,
+        "status": "rejected",
+        "expect_reject": true,
+        "pass": true
+      },
+      {
+        "i": 3,
+        "status": "rejected",
+        "expect_reject": true,
+        "pass": true
+      },
+      {
+        "i": 4,
+        "status": "ok",
+        "expect_reject": false,
+        "pass": true
+      }
+    ],
+    "passed": 5
+  },
+  "note": "LAB_BRIDGE — anti-escalada; sem CapGate Act"
+}
