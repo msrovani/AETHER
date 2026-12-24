@@ -378,3 +378,35 @@ required-features = ["agent"]
 name = "glaw_enbpi_lite_probe"
 path = "examples/glaw_enbpi_lite_probe.rs"
 required-features = ["agent"]
+
+[[example]]
+name = "e2_oof_verify_first_probe"
+path = "examples/e2_oof_verify_first_probe.rs"
+
+[[example]]
+name = "e2_loop_before_after_probe"
+path = "examples/e2_loop_before_after_probe.rs"
+
+[[example]]
+name = "e2_loop_len4_probe"
+path = "examples/e2_loop_len4_probe.rs"
+
+[[example]]
+name = "macro_vf_cascade_probe"
+path = "examples/macro_vf_cascade_probe.rs"
+
+[[example]]
+name = "cascade_macro_borda_probe"
+path = "examples/cascade_macro_borda_probe.rs"
+
+[[example]]
+name = "macro_pass_lift_probe"
+path = "examples/macro_pass_lift_probe.rs"
+
+[[example]]
+name = "macro_pass_lift_v2_probe"
+path = "examples/macro_pass_lift_v2_probe.rs"
+
+[[example]]
+name = "macro_pass_lift_v3_probe"
+path = "examples/macro_pass_lift_v3_probe.rs"

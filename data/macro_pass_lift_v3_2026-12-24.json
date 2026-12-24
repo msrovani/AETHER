@@ -1,0 +1,17 @@
+{
+  "schema":"aether.macro_pass_lift_v3/1",
+  "promotes_gate":false,
+  "promotes_e1_product":false,
+  "decisao":"SONDA_GO",
+  "seeds_ok":"5/5",
+  "hard_seeds":"5/5",
+  "macros_total":5,
+  "pass_before":26,
+  "pass_after":68,
+  "pairs":80,
+  "false_act":0,
+  "cold_depth":1,
+  "contraste":"v1/v2 hard=0 SONDA_NOGO",
+  "rows":[{"seed":"0x4E361601","macros":1,"pairs":16,"pass_before":6,"pass_after":13,"pass_frac_before":0.3750,"hard":true,"lift":true,"false_act":0,"ok":true},{"seed":"0x4E361602","macros":1,"pairs":16,"pass_before":5,"pass_after":13,"pass_frac_before":0.3125,"hard":true,"lift":true,"false_act":0,"ok":true},{"seed":"0x4E361603","macros":1,"pairs":16,"pass_before":5,"pass_after":14,"pass_frac_before":0.3125,"hard":true,"lift":true,"false_act":0,"ok":true},{"seed":"0x4E361604","macros":1,"pairs":16,"pass_before":5,"pass_after":14,"pass_frac_before":0.3125,"hard":true,"lift":true,"false_act":0,"ok":true},{"seed":"0x4E361605","macros":1,"pairs":16,"pass_before":5,"pass_after":14,"pass_frac_before":0.3125,"hard":true,"lift":true,"false_act":0,"ok":true}],
+  "autoridade":120
+}

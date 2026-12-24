@@ -1,0 +1,21 @@
+{
+  "schema":"aether.cascade_macro_borda/1",
+  "promotes_gate":false,
+  "promotes_e1_product":false,
+  "decisao":"SONDA_GO",
+  "seeds_ok":"5/5",
+  "macros_total":5,
+  "parse_ok":"60/60",
+  "pass_before":47,
+  "pass_after":47,
+  "evals_before":15480,
+  "evals_after":3526,
+  "ratio_evals":4.3902,
+  "false_act":0,
+  "ood_act":0,
+  "reject_bad":120,
+  "compose":"cascataA_parse_verify+macro_mdl+e2_verify_first",
+  "no_conf_remix":true,
+  "rows":[{"seed":"0x4E361301","macros":1,"parse_ok":12,"parse_n":12,"pass_before":10,"pass_after":10,"evals_before":3096,"evals_after":548,"ratio":5.6496,"false_act":0,"ood_act":0,"reject_bad":24,"ok":true},{"seed":"0x4E361302","macros":1,"parse_ok":12,"parse_n":12,"pass_before":10,"pass_after":10,"evals_before":3096,"evals_after":548,"ratio":5.6496,"false_act":0,"ood_act":0,"reject_bad":24,"ok":true},{"seed":"0x4E361303","macros":1,"parse_ok":12,"parse_n":12,"pass_before":9,"pass_after":9,"evals_before":3096,"evals_after":810,"ratio":3.8222,"false_act":0,"ood_act":0,"reject_bad":24,"ok":true},{"seed":"0x4E361304","macros":1,"parse_ok":12,"parse_n":12,"pass_before":9,"pass_after":9,"evals_before":3096,"evals_after":810,"ratio":3.8222,"false_act":0,"ood_act":0,"reject_bad":24,"ok":true},{"seed":"0x4E361305","macros":1,"parse_ok":12,"parse_n":12,"pass_before":9,"pass_after":9,"evals_before":3096,"evals_after":810,"ratio":3.8222,"false_act":0,"ood_act":0,"reject_bad":24,"ok":true}],
+  "autoridade":120
+}

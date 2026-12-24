@@ -1,0 +1,14 @@
+{
+  "schema":"aether.e2_oof_verify_first/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_GO",
+  "mediana_ratio":42.000000,
+  "piso":1.30,
+  "false_act":0,
+  "yoked_oof_bad":0,
+  "antes_oob03_e2_mediana":0.976744,
+  "metric":"verify_first_cost_1_if_fits_iso",
+  "no_conf_remix":true,
+  "rows":[{"seed":"0x4E360F01","closed":20,"n_ratios":20,"median_ratio":42.000000,"false_act":0,"yoked_bad":0},{"seed":"0x4E360F02","closed":20,"n_ratios":20,"median_ratio":42.000000,"false_act":0,"yoked_bad":0},{"seed":"0x4E360F03","closed":20,"n_ratios":20,"median_ratio":42.000000,"false_act":0,"yoked_bad":0},{"seed":"0x4E360F04","closed":20,"n_ratios":20,"median_ratio":42.000000,"false_act":0,"yoked_bad":0},{"seed":"0x4E360F05","closed":20,"n_ratios":20,"median_ratio":42.000000,"false_act":0,"yoked_bad":0}],
+  "autoridade":120
+}

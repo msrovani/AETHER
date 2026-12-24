@@ -1,0 +1,18 @@
+{
+  "schema":"aether.macro_pass_lift_v2/1",
+  "promotes_gate":false,
+  "promotes_e1_product":false,
+  "decisao":"SONDA_NOGO",
+  "seeds_ok":"0/5",
+  "hard_seeds":"0/5",
+  "macros_total":5,
+  "pass_before":66,
+  "pass_after":66,
+  "pairs":80,
+  "false_act":0,
+  "suffix_len":2,
+  "contraste_v1":"pass 72→72 hard=0/5 SONDA_NOGO",
+  "criterion":"pass_after>pass_before_and_hard",
+  "rows":[{"seed":"0x4E361501","macros":1,"pairs":16,"pass_before":12,"pass_after":12,"pass_frac_before":0.7500,"hard":false,"lift":false,"false_act":0,"ok":false},{"seed":"0x4E361502","macros":1,"pairs":16,"pass_before":13,"pass_after":13,"pass_frac_before":0.8125,"hard":false,"lift":false,"false_act":0,"ok":false},{"seed":"0x4E361503","macros":1,"pairs":16,"pass_before":13,"pass_after":13,"pass_frac_before":0.8125,"hard":false,"lift":false,"false_act":0,"ok":false},{"seed":"0x4E361504","macros":1,"pairs":16,"pass_before":14,"pass_after":14,"pass_frac_before":0.8750,"hard":false,"lift":false,"false_act":0,"ok":false},{"seed":"0x4E361505","macros":1,"pairs":16,"pass_before":14,"pass_after":14,"pass_frac_before":0.8750,"hard":false,"lift":false,"false_act":0,"ok":false}],
+  "autoridade":120
+}

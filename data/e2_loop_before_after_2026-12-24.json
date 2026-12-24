@@ -1,0 +1,16 @@
+{
+  "schema":"aether.e2_loop_before_after/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_GO",
+  "seeds_ok":"5/5",
+  "chain_len":3,
+  "pass_before":47,
+  "pass_after":47,
+  "evals_before":25800,
+  "evals_after":13774,
+  "ratio_evals":1.8731,
+  "false_act":0,
+  "no_conf_remix":true,
+  "rows":[{"seed":"0x4E361001","pairs":20,"pass_before":12,"pass_after":12,"evals_before":5160,"evals_after":2084,"ratio":2.4760,"false_act":0,"ok":true},{"seed":"0x4E361002","pairs":20,"pass_before":9,"pass_after":9,"evals_before":5160,"evals_after":2858,"ratio":1.8055,"false_act":0,"ok":true},{"seed":"0x4E361003","pairs":20,"pass_before":10,"pass_after":10,"evals_before":5160,"evals_after":2600,"ratio":1.9846,"false_act":0,"ok":true},{"seed":"0x4E361004","pairs":20,"pass_before":8,"pass_after":8,"evals_before":5160,"evals_after":3116,"ratio":1.6560,"false_act":0,"ok":true},{"seed":"0x4E361005","pairs":20,"pass_before":8,"pass_after":8,"evals_before":5160,"evals_after":3116,"ratio":1.6560,"false_act":0,"ok":true}],
+  "autoridade":120
+}

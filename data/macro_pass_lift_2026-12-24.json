@@ -1,0 +1,18 @@
+{
+  "schema":"aether.macro_pass_lift/1",
+  "promotes_gate":false,
+  "promotes_e1_product":false,
+  "decisao":"SONDA_NOGO",
+  "seeds_ok":"0/5",
+  "hard_seeds":"0/5",
+  "macros_total":5,
+  "pass_before":72,
+  "pass_after":72,
+  "pairs":80,
+  "false_act":0,
+  "protocol":"cold_depth2_vs_macro_atoms_depth2",
+  "criterion":"pass_after>pass_before",
+  "no_conf_remix":true,
+  "rows":[{"seed":"0x4E361401","macros":1,"pairs":16,"pass_before":15,"pass_after":15,"pass_frac_before":0.9375,"hard":false,"lift":false,"evals_before":672,"evals_after":912,"false_act":0,"ok":false},{"seed":"0x4E361402","macros":1,"pairs":16,"pass_before":15,"pass_after":15,"pass_frac_before":0.9375,"hard":false,"lift":false,"evals_before":672,"evals_after":912,"false_act":0,"ok":false},{"seed":"0x4E361403","macros":1,"pairs":16,"pass_before":14,"pass_after":14,"pass_frac_before":0.8750,"hard":false,"lift":false,"evals_before":672,"evals_after":912,"false_act":0,"ok":false},{"seed":"0x4E361404","macros":1,"pairs":16,"pass_before":14,"pass_after":14,"pass_frac_before":0.8750,"hard":false,"lift":false,"evals_before":672,"evals_after":912,"false_act":0,"ok":false},{"seed":"0x4E361405","macros":1,"pairs":16,"pass_before":14,"pass_after":14,"pass_frac_before":0.8750,"hard":false,"lift":false,"evals_before":672,"evals_after":912,"false_act":0,"ok":false}],
+  "autoridade":120
+}

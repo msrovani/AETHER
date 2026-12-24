@@ -1,0 +1,22 @@
+{
+  "schema":"aether.macro_vf_cascade/1",
+  "promotes_gate":false,
+  "promotes_e1_product":false,
+  "nota":"nao_e_C14_ataque_raiz_macros0",
+  "decisao":"SONDA_GO",
+  "seeds_ok":"5/5",
+  "macro_seeds":"5/5",
+  "macros_total":5,
+  "pass_before":37,
+  "pass_after":37,
+  "evals_before":15480,
+  "evals_after":6017,
+  "ratio_evals":2.5727,
+  "false_act":0,
+  "motif":"HFlip,Rot90",
+  "n0":10,
+  "suffix_len":1,
+  "no_conf_remix":true,
+  "rows":[{"seed":"0x4E361201","macros":1,"eval_pairs":12,"pass_before":8,"pass_after":8,"evals_before":3096,"evals_after":1048,"ratio":2.9542,"false_act":0,"ok":true},{"seed":"0x4E361202","macros":1,"eval_pairs":12,"pass_before":7,"pass_after":7,"evals_before":3096,"evals_after":1307,"ratio":2.3688,"false_act":0,"ok":true},{"seed":"0x4E361203","macros":1,"eval_pairs":12,"pass_before":7,"pass_after":7,"evals_before":3096,"evals_after":1307,"ratio":2.3688,"false_act":0,"ok":true},{"seed":"0x4E361204","macros":1,"eval_pairs":12,"pass_before":7,"pass_after":7,"evals_before":3096,"evals_after":1307,"ratio":2.3688,"false_act":0,"ok":true},{"seed":"0x4E361205","macros":1,"eval_pairs":12,"pass_before":8,"pass_after":8,"evals_before":3096,"evals_after":1048,"ratio":2.9542,"false_act":0,"ok":true}],
+  "autoridade":120
+}

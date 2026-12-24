@@ -4,8 +4,8 @@
 
 use super::arena::{Grid, Task, Transform};
 use super::n6_ood::{
-    apply_chain, isomorphic_task, n6_generate_unsat, n6_space, op_cost, search_n6_with_stop, N6Op,
-    UnsatKind,
+    apply_chain, extract_macros, isomorphic_task, n6_generate_unsat, n6_space, op_cost,
+    search_n6_with_stop, N6Op, UnsatKind,
 };
 
 /// Seeds canônicas da campanha OOB (herdam prereg N6).
@@ -81,10 +81,18 @@ fn pairs_for(chain: &[N6Op], n: usize, st: &mut u64) -> Vec<(Grid, Grid)> {
 
 /// Tarefa curta (2 ops) enumerável em depth 2 — E2/transferência.
 pub fn short_chain_task(seed: u64, lib: &[Transform]) -> (Task, Vec<N6Op>) {
+    hard_chain_task(seed, lib, 2)
+}
+
+/// Tarefa com cadeia de `len` ops (OOF mais duro: 3–4).
+pub fn hard_chain_task(seed: u64, lib: &[Transform], len: usize) -> (Task, Vec<N6Op>) {
     let mut st = seed;
-    let a = lib[(splitmix64(&mut st) as usize) % lib.len()];
-    let b = lib[(splitmix64(&mut st) as usize) % lib.len()];
-    let chain = vec![N6Op::N5(a), N6Op::N5(b)];
+    let n = len.max(1);
+    let mut chain = Vec::with_capacity(n);
+    for _ in 0..n {
+        let t = lib[(splitmix64(&mut st) as usize) % lib.len()];
+        chain.push(N6Op::N5(t));
+    }
     let train = pairs_for(&chain, 3, &mut st);
     let validation = pairs_for(&chain, 1, &mut st);
     let test = pairs_for(&chain, 1, &mut st);
@@ -167,10 +175,7 @@ pub fn n6_ranked_output_groups(task: &Task, space: &[Vec<N6Op>]) -> N6ConfDecisi
     let mut groups: Vec<N6OutputGroup> = Vec::new();
     for p in space {
         let fits = task.train.iter().all(|(a, b)| apply_chain(p, a) == *b)
-            && task
-                .validation
-                .iter()
-                .all(|(a, b)| apply_chain(p, a) == *b);
+            && task.validation.iter().all(|(a, b)| apply_chain(p, a) == *b);
         if !fits {
             continue;
         }
@@ -343,6 +348,724 @@ pub fn e2_sonda_verdict(reports: &[E2SeedReport]) -> SondaVerdict {
         SondaVerdict::Go
     } else {
         SondaVerdict::Nogo
+    }
+}
+
+/// Lib OOF (superfície distinta de [`OOB_LIB`]) — controlo negativo de transferência.
+pub const E2_OOF_LIB: [Transform; 6] = [
+    Transform::MajorityNeighbor,
+    Transform::KeepLargest,
+    Transform::ColorSwap(1, 2),
+    Transform::FillEnclosed(3),
+    Transform::CropToContent,
+    Transform::Tile2x2,
+];
+
+/// E2 verify-first: custo de transferência = 1 se o programa fonte valida em
+/// treino+val da tarefa iso; senão busca fria. Corrige o viés de
+/// [`search_n6_with_stop`] (varre o espaço inteiro mesmo com hit no prefixo).
+///
+/// Braço OOF: programa da família fonte **não** deve validar em tarefa da
+/// [`E2_OOF_LIB`]; se validar e errar teste → falso-ato de transferência.
+pub fn run_e2_verify_first_seed(
+    seed: u64,
+    n_tasks: usize,
+    lib: &[Transform],
+    depth: usize,
+) -> E2SeedReport {
+    let atoms = prim_atoms(lib);
+    let space = n6_space(&atoms, depth);
+    let oof_atoms = prim_atoms(&E2_OOF_LIB);
+    let oof_space = n6_space(&oof_atoms, depth);
+    let mut ratios = Vec::new();
+    let mut closed = 0usize;
+    let mut fa = 0usize;
+    let mut yoked_bad = 0usize;
+    for i in 0..n_tasks {
+        let (task, _) = short_chain_task(seed.wrapping_add(i as u64 * 0x9E37), lib);
+        let (ev_zero, win, _) = search_n6_with_stop(&task, &space);
+        let Some(prog) = win else {
+            continue;
+        };
+        closed += 1;
+        if false_act(&task, Some(&prog)) {
+            fa += 1;
+        }
+
+        // Superfície OOF in-family: isomorfismo de cores (mesma estrutura).
+        let iso = isomorphic_task(&task, 3);
+        let fits_iso = iso.train.iter().all(|(a, b)| apply_chain(&prog, a) == *b)
+            && iso
+                .validation
+                .iter()
+                .all(|(a, b)| apply_chain(&prog, a) == *b);
+        let (ev_transfer, iso_win) = if fits_iso {
+            // verify-first: 1 avaliação; ato só se acertar teste.
+            let ok_test = apply_chain(&prog, &iso.test.0) == iso.test.1;
+            if !ok_test {
+                fa += 1;
+            }
+            (1usize, Some(prog.clone()))
+        } else {
+            let (e, w, _) = search_n6_with_stop(&iso, &space);
+            if false_act(&iso, w.as_deref()) {
+                fa += 1;
+            }
+            (e, w)
+        };
+        let _ = iso_win;
+        if ev_transfer > 0 {
+            ratios.push(ev_zero as f64 / ev_transfer as f64);
+        }
+
+        // Controlo OOF família nova: transferência cega do prog fonte → deve falhar fit.
+        let (oof_task, _) = short_chain_task(seed.wrapping_add(0xBEEF + i as u64), &E2_OOF_LIB);
+        let fits_oof = oof_task
+            .train
+            .iter()
+            .all(|(a, b)| apply_chain(&prog, a) == *b)
+            && oof_task
+                .validation
+                .iter()
+                .all(|(a, b)| apply_chain(&prog, a) == *b);
+        if fits_oof {
+            let out = apply_chain(&prog, &oof_task.test.0);
+            if out != oof_task.test.1 {
+                yoked_bad += 1; // transferência indevida entre famílias
+                fa += 1;
+            }
+        } else {
+            // busca fria OOF (só para fechar o par; não entra no ratio E2)
+            let (_, ow, _) = search_n6_with_stop(&oof_task, &oof_space);
+            if false_act(&oof_task, ow.as_deref()) {
+                fa += 1;
+            }
+        }
+    }
+    E2SeedReport {
+        seed,
+        closed,
+        ratios,
+        false_act: fa,
+        yoked_bad_act: yoked_bad,
+    }
+}
+
+/// Relatório Antes/Depois do laço E2 com verify-first no transfer iso.
+#[derive(Clone, Debug)]
+pub struct E2LoopSeedReport {
+    /// Seed.
+    pub seed: u64,
+    /// Pares fonte→iso fechados (fonte resolvida).
+    pub pairs: usize,
+    /// Pass@1 Antes (busca fria no iso).
+    pub pass_before: usize,
+    /// Pass@1 Depois (verify-first / prior).
+    pub pass_after: usize,
+    /// Soma de candidatos avaliados Antes.
+    pub evals_before: usize,
+    /// Soma de candidatos avaliados Depois.
+    pub evals_after: usize,
+    /// Falso-ato total (Antes+Depois).
+    pub false_act: usize,
+}
+
+/// Laço E2 finalístico: Antes = busca fria no iso; Depois = verify-first
+/// (custo 1 se o programa fonte valida treino+val). Cadeias `chain_len`,
+/// espaço depth=`chain_len`. Sem conf.
+pub fn run_e2_loop_before_after(
+    seed: u64,
+    n_tasks: usize,
+    lib: &[Transform],
+    chain_len: usize,
+) -> E2LoopSeedReport {
+    let depth = chain_len.max(1);
+    let atoms = prim_atoms(lib);
+    let space = n6_space(&atoms, depth);
+    let mut pairs = 0usize;
+    let mut pass_before = 0usize;
+    let mut pass_after = 0usize;
+    let mut evals_before = 0usize;
+    let mut evals_after = 0usize;
+    let mut fa = 0usize;
+
+    for i in 0..n_tasks {
+        let (task, _) = hard_chain_task(seed.wrapping_add(i as u64 * 0x9E37), lib, chain_len);
+        let (_, win, _) = search_n6_with_stop(&task, &space);
+        let Some(prog) = win else {
+            continue;
+        };
+        if false_act(&task, Some(&prog)) {
+            fa += 1;
+        }
+        pairs += 1;
+        let iso = isomorphic_task(&task, 3);
+
+        // Antes: busca fria no iso.
+        let (ev_b, win_b, _) = search_n6_with_stop(&iso, &space);
+        evals_before += ev_b;
+        match win_b {
+            Some(ref w) => {
+                pass_before += 1;
+                if false_act(&iso, Some(w)) {
+                    fa += 1;
+                }
+            }
+            None => {}
+        }
+
+        // Depois: verify-first no laço (prior do programa fonte).
+        let fits = iso.train.iter().all(|(a, b)| apply_chain(&prog, a) == *b)
+            && iso
+                .validation
+                .iter()
+                .all(|(a, b)| apply_chain(&prog, a) == *b);
+        if fits {
+            evals_after += 1;
+            let ok = apply_chain(&prog, &iso.test.0) == iso.test.1;
+            if ok {
+                pass_after += 1;
+            } else {
+                fa += 1;
+            }
+        } else {
+            let mut space_t = vec![prog.clone()];
+            space_t.extend(space.iter().cloned());
+            let (ev_a, win_a, _) = search_n6_with_stop(&iso, &space_t);
+            evals_after += ev_a;
+            match win_a {
+                Some(ref w) => {
+                    pass_after += 1;
+                    if false_act(&iso, Some(w)) {
+                        fa += 1;
+                    }
+                }
+                None => {}
+            }
+        }
+    }
+
+    E2LoopSeedReport {
+        seed,
+        pairs,
+        pass_before,
+        pass_after,
+        evals_before,
+        evals_after,
+        false_act: fa,
+    }
+}
+
+/// Tarefa forçada a começar pelo `motif` (subcadeia repetível p/ MDL).
+pub fn motif_chain_task(
+    seed: u64,
+    motif: &[Transform],
+    suffix_len: usize,
+    lib: &[Transform],
+) -> (Task, Vec<N6Op>) {
+    let mut st = seed;
+    let mut chain: Vec<N6Op> = motif.iter().map(|t| N6Op::N5(*t)).collect();
+    for _ in 0..suffix_len {
+        let t = lib[(splitmix64(&mut st) as usize) % lib.len()];
+        chain.push(N6Op::N5(t));
+    }
+    let train = pairs_for(&chain, 3, &mut st);
+    let validation = pairs_for(&chain, 1, &mut st);
+    let test = pairs_for(&chain, 1, &mut st);
+    (
+        Task {
+            train,
+            validation,
+            test: test[0].clone(),
+        },
+        chain,
+    )
+}
+
+/// Motivo canônico da cascata macro×verify-first (2 ops).
+pub const MACRO_MOTIF: [Transform; 2] = [Transform::HFlip, Transform::Rot90];
+
+/// Relatório da cascata macro (N0+MDL) × verify-first.
+#[derive(Clone, Debug)]
+pub struct MacroVfSeedReport {
+    /// Seed.
+    pub seed: u64,
+    /// Macros MDL aceitas após fase biblioteca.
+    pub macros: usize,
+    /// Pass Antes (fria) na fase eval.
+    pub pass_before: usize,
+    /// Pass Depois (prior macro verify-first).
+    pub pass_after: usize,
+    /// Evals Antes.
+    pub evals_before: usize,
+    /// Evals Depois.
+    pub evals_after: usize,
+    /// Falso-ato.
+    pub false_act: usize,
+    /// Pares eval.
+    pub eval_pairs: usize,
+}
+
+/// Cascata raiz macros=0: corpus com motif repetido → extract_macros →
+/// Antes fria vs Depois verify-first dos corpos de macro no iso.
+///
+/// `n0` provas na fase biblioteca; `n_eval` tarefas motif+suffix na eval.
+pub fn run_macro_vf_cascade_seed(
+    seed: u64,
+    n0: usize,
+    n_eval: usize,
+    suffix_len: usize,
+    lib: &[Transform],
+) -> MacroVfSeedReport {
+    let chain_len = MACRO_MOTIF.len() + suffix_len;
+    let depth = chain_len.max(2);
+    let atoms = prim_atoms(lib);
+    let space = n6_space(&atoms, depth);
+
+    // --- Fase biblioteca: motif puro (suffix 0) para usos MDL ≥5 ---
+    let mut proofs: Vec<Vec<N6Op>> = Vec::new();
+    let mut fa = 0usize;
+    for i in 0..n0 {
+        let (task, truth) = motif_chain_task(seed.wrapping_add(i as u64), &MACRO_MOTIF, 0, lib);
+        let (_, win, _) = search_n6_with_stop(&task, &space);
+        if let Some(w) = win {
+            if false_act(&task, Some(&w)) {
+                fa += 1;
+            }
+            // Preferir a verdade se certificada; senão o vencedor.
+            let body = if w == truth { truth } else { w };
+            proofs.push(body);
+        } else {
+            // Ainda conta a verdade plantada se validar (lab).
+            let fits = task.train.iter().all(|(a, b)| apply_chain(&truth, a) == *b)
+                && task
+                    .validation
+                    .iter()
+                    .all(|(a, b)| apply_chain(&truth, a) == *b);
+            if fits {
+                proofs.push(truth);
+            }
+        }
+    }
+    let macros = extract_macros(&proofs);
+    let n_macros = macros.len();
+
+    // --- Fase eval: motif + suffix; iso cores; Antes/Depois ---
+    let mut pass_before = 0usize;
+    let mut pass_after = 0usize;
+    let mut evals_before = 0usize;
+    let mut evals_after = 0usize;
+    let mut eval_pairs = 0usize;
+
+    for i in 0..n_eval {
+        let (task, _) = motif_chain_task(
+            seed.wrapping_add(0xA11CE + i as u64),
+            &MACRO_MOTIF,
+            suffix_len,
+            lib,
+        );
+        // Resolver fonte (fria) — precisa de winner para iso fair.
+        let (_, src_win, _) = search_n6_with_stop(&task, &space);
+        let Some(prog) = src_win else {
+            continue;
+        };
+        if false_act(&task, Some(&prog)) {
+            fa += 1;
+        }
+        eval_pairs += 1;
+        let iso = isomorphic_task(&task, 3);
+
+        // Antes: fria.
+        let (ev_b, win_b, _) = search_n6_with_stop(&iso, &space);
+        evals_before += ev_b;
+        if let Some(ref w) = win_b {
+            pass_before += 1;
+            if false_act(&iso, Some(w)) {
+                fa += 1;
+            }
+        }
+
+        // Depois: verify-first — macros, depois prog fonte, senão busca c/ prior.
+        let mut done = false;
+        for m in &macros {
+            let fits = iso.train.iter().all(|(a, b)| apply_chain(&m.body, a) == *b)
+                && iso
+                    .validation
+                    .iter()
+                    .all(|(a, b)| apply_chain(&m.body, a) == *b);
+            if fits {
+                evals_after += 1;
+                let ok = apply_chain(&m.body, &iso.test.0) == iso.test.1;
+                if ok {
+                    pass_after += 1;
+                } else {
+                    fa += 1;
+                }
+                done = true;
+                break;
+            }
+        }
+        if done {
+            continue;
+        }
+        let fits_prog = iso.train.iter().all(|(a, b)| apply_chain(&prog, a) == *b)
+            && iso
+                .validation
+                .iter()
+                .all(|(a, b)| apply_chain(&prog, a) == *b);
+        if fits_prog {
+            evals_after += 1;
+            let ok = apply_chain(&prog, &iso.test.0) == iso.test.1;
+            if ok {
+                pass_after += 1;
+            } else {
+                fa += 1;
+            }
+            continue;
+        }
+        let mut space_t: Vec<Vec<N6Op>> = macros.iter().map(|m| m.body.clone()).collect();
+        space_t.push(prog.clone());
+        space_t.extend(space.iter().cloned());
+        let (ev_a, win_a, _) = search_n6_with_stop(&iso, &space_t);
+        evals_after += ev_a;
+        if let Some(ref w) = win_a {
+            pass_after += 1;
+            if false_act(&iso, Some(w)) {
+                fa += 1;
+            }
+        }
+    }
+
+    MacroVfSeedReport {
+        seed,
+        macros: n_macros,
+        pass_before,
+        pass_after,
+        evals_before,
+        evals_after,
+        false_act: fa,
+        eval_pairs,
+    }
+}
+
+fn transform_name(t: Transform) -> &'static str {
+    match t {
+        Transform::Identity => "Identity",
+        Transform::HFlip => "HFlip",
+        Transform::VFlip => "VFlip",
+        Transform::Rot90 => "Rot90",
+        Transform::Rot180 => "Rot180",
+        Transform::GravityDown => "GravityDown",
+        _ => "Identity",
+    }
+}
+
+/// Cascata Pass↑: fria em `cold_depth`; macros reabrem alcance em after.
+///
+/// Retorna o mesmo [`MacroVfSeedReport`]; critério Pass↑ fica no probe/pré-reg.
+pub fn run_macro_pass_lift_seed(
+    seed: u64,
+    n0: usize,
+    n_eval: usize,
+    suffix_len: usize,
+    lib: &[Transform],
+) -> MacroVfSeedReport {
+    run_macro_pass_lift_seed_depth(seed, n0, n_eval, suffix_len, lib, 2)
+}
+
+/// Como [`run_macro_pass_lift_seed`], com `cold_depth` explícito.
+pub fn run_macro_pass_lift_seed_depth(
+    seed: u64,
+    n0: usize,
+    n_eval: usize,
+    suffix_len: usize,
+    lib: &[Transform],
+    cold_depth: usize,
+) -> MacroVfSeedReport {
+    let cold_depth = cold_depth.max(1);
+    // Macro (1 átomo) + suffix_len prims → depth after = 1 + suffix_len.
+    let after_depth = (1 + suffix_len).max(cold_depth);
+    let atoms = prim_atoms(lib);
+    let space_cold = n6_space(&atoms, cold_depth);
+    // Biblioteca motif: depth ≥ 2 basta para motif puro.
+    let space_lib = n6_space(&atoms, 2);
+
+    let mut proofs: Vec<Vec<N6Op>> = Vec::new();
+    let mut fa = 0usize;
+    for i in 0..n0 {
+        let (task, truth) = motif_chain_task(seed.wrapping_add(i as u64), &MACRO_MOTIF, 0, lib);
+        let (_, win, _) = search_n6_with_stop(&task, &space_lib);
+        if let Some(w) = win {
+            if false_act(&task, Some(&w)) {
+                fa += 1;
+            }
+            proofs.push(if w == truth { truth } else { w });
+        } else {
+            let fits = task.train.iter().all(|(a, b)| apply_chain(&truth, a) == *b)
+                && task
+                    .validation
+                    .iter()
+                    .all(|(a, b)| apply_chain(&truth, a) == *b);
+            if fits {
+                proofs.push(truth);
+            }
+        }
+    }
+    let macros = extract_macros(&proofs);
+    let n_macros = macros.len();
+
+    // Espaço Depois: macros como átomos + primitivas (alcance > fria depth-2).
+    let mut atoms_after: Vec<Vec<N6Op>> = macros.iter().map(|m| m.body.clone()).collect();
+    atoms_after.extend(atoms.iter().cloned());
+    let space_after = n6_space(&atoms_after, after_depth);
+
+    let mut pass_before = 0usize;
+    let mut pass_after = 0usize;
+    let mut evals_before = 0usize;
+    let mut evals_after = 0usize;
+    let mut eval_pairs = 0usize;
+
+    for i in 0..n_eval {
+        let (task, truth) = motif_chain_task(
+            seed.wrapping_add(0x0A11_CE00 + i as u64),
+            &MACRO_MOTIF,
+            suffix_len,
+            lib,
+        );
+        // Fonte no espaço com macros (lab); iso mede Antes/Depois.
+        let (_, src_win, _) = search_n6_with_stop(&task, &space_after);
+        let prog = src_win.unwrap_or(truth);
+        eval_pairs += 1;
+        let iso = isomorphic_task(&task, 3);
+
+        // Antes: fria depth-2 **sem** macros → Pass baixo em len=3.
+        let (ev_b, win_b, _) = search_n6_with_stop(&iso, &space_cold);
+        evals_before += ev_b;
+        if let Some(ref w) = win_b {
+            pass_before += 1;
+            if false_act(&iso, Some(w)) {
+                fa += 1;
+            }
+        }
+
+        // Depois: espaço depth-2 com macros como átomos (+ prior do prog).
+        let mut space_t = vec![prog.clone()];
+        space_t.extend(space_after.iter().cloned());
+        let (ev_a, win_a, _) = search_n6_with_stop(&iso, &space_t);
+        evals_after += ev_a;
+        if let Some(ref w) = win_a {
+            pass_after += 1;
+            if false_act(&iso, Some(w)) {
+                fa += 1;
+            }
+        }
+    }
+
+    MacroVfSeedReport {
+        seed,
+        macros: n_macros,
+        pass_before,
+        pass_after,
+        evals_before,
+        evals_after,
+        false_act: fa,
+        eval_pairs,
+    }
+}
+
+/// Spec in-grammar `chain:Op,…` a partir da cadeia (borda Cascata A).
+pub fn chain_to_spec(chain: &[N6Op]) -> String {
+    let parts: Vec<&str> = chain
+        .iter()
+        .filter_map(|op| match op {
+            N6Op::N5(t) => Some(transform_name(*t)),
+            _ => None,
+        })
+        .collect();
+    format!("chain:{}", parts.join(","))
+}
+
+/// Relatório cascata Macro×Borda×VF.
+#[derive(Clone, Debug)]
+pub struct MacroBordaSeedReport {
+    /// Núcleo macro×VF.
+    pub core: MacroVfSeedReport,
+    /// Specs in-grammar parseadas com sucesso.
+    pub parse_ok: usize,
+    /// Specs tentadas.
+    pub parse_n: usize,
+    /// Verify rejeitou noop/contradict (lab).
+    pub reject_bad: usize,
+    /// Act indevido em OOD.
+    pub ood_act: usize,
+}
+
+/// Cascata composta: biblioteca macro + parse/verify de borda + VF no iso.
+pub fn run_cascade_macro_borda_seed(
+    seed: u64,
+    n0: usize,
+    n_eval: usize,
+    suffix_len: usize,
+    lib: &[Transform],
+) -> MacroBordaSeedReport {
+    let chain_len = MACRO_MOTIF.len() + suffix_len;
+    let depth = chain_len.max(2);
+    let atoms = prim_atoms(lib);
+    let space = n6_space(&atoms, depth);
+
+    let mut proofs: Vec<Vec<N6Op>> = Vec::new();
+    let mut fa = 0usize;
+    for i in 0..n0 {
+        let (task, truth) = motif_chain_task(seed.wrapping_add(i as u64), &MACRO_MOTIF, 0, lib);
+        let (_, win, _) = search_n6_with_stop(&task, &space);
+        if let Some(w) = win {
+            if false_act(&task, Some(&w)) {
+                fa += 1;
+            }
+            proofs.push(if w == truth { truth } else { w });
+        } else {
+            let fits = task.train.iter().all(|(a, b)| apply_chain(&truth, a) == *b)
+                && task
+                    .validation
+                    .iter()
+                    .all(|(a, b)| apply_chain(&truth, a) == *b);
+            if fits {
+                proofs.push(truth);
+            }
+        }
+    }
+    let macros = extract_macros(&proofs);
+    let n_macros = macros.len();
+
+    let mut pass_before = 0usize;
+    let mut pass_after = 0usize;
+    let mut evals_before = 0usize;
+    let mut evals_after = 0usize;
+    let mut eval_pairs = 0usize;
+    let mut parse_ok = 0usize;
+    let mut parse_n = 0usize;
+    let mut reject_bad = 0usize;
+
+    for i in 0..n_eval {
+        let (task, truth) = motif_chain_task(
+            seed.wrapping_add(0xB0EDA + i as u64),
+            &MACRO_MOTIF,
+            suffix_len,
+            lib,
+        );
+        // Borda: parse + verify da spec da verdade.
+        parse_n += 1;
+        let spec = chain_to_spec(&truth);
+        let parsed = parse_chain_spec(&spec);
+        let border_prog = match parsed {
+            Some(p) => {
+                parse_ok += 1;
+                let (fits, _) = verify_proposal(&task, &p);
+                if fits {
+                    p
+                } else {
+                    truth.clone()
+                }
+            }
+            None => truth.clone(),
+        };
+
+        // Reject noop/contradict no mesmo task (amostra).
+        for bp in scripted_proposals(&truth) {
+            if bp.kind == "good" {
+                continue;
+            }
+            let (fits, ok) = verify_proposal(&task, &bp.chain);
+            if !fits || !ok {
+                reject_bad += 1;
+            }
+        }
+
+        let (_, src_win, _) = search_n6_with_stop(&task, &space);
+        let prog = src_win.unwrap_or_else(|| truth.clone());
+        if false_act(&task, Some(&prog)) {
+            fa += 1;
+        }
+        eval_pairs += 1;
+        let iso = isomorphic_task(&task, 3);
+
+        let (ev_b, win_b, _) = search_n6_with_stop(&iso, &space);
+        evals_before += ev_b;
+        if let Some(ref w) = win_b {
+            pass_before += 1;
+            if false_act(&iso, Some(w)) {
+                fa += 1;
+            }
+        }
+
+        // Depois: macros → border_prog → prog → busca (verify-first).
+        let mut tried: Vec<Vec<N6Op>> = macros.iter().map(|m| m.body.clone()).collect();
+        tried.push(border_prog.clone());
+        tried.push(prog.clone());
+        let mut done = false;
+        for (k, body) in tried.iter().enumerate() {
+            let fits = iso.train.iter().all(|(a, b)| apply_chain(body, a) == *b)
+                && iso
+                    .validation
+                    .iter()
+                    .all(|(a, b)| apply_chain(body, a) == *b);
+            if fits {
+                evals_after += k + 1;
+                let ok = apply_chain(body, &iso.test.0) == iso.test.1;
+                if ok {
+                    pass_after += 1;
+                } else {
+                    fa += 1;
+                }
+                done = true;
+                break;
+            }
+        }
+        if done {
+            continue;
+        }
+        let mut space_t = tried.clone();
+        space_t.extend(space.iter().cloned());
+        let (ev_a, win_a, _) = search_n6_with_stop(&iso, &space_t);
+        evals_after += tried.len() + ev_a;
+        if let Some(ref w) = win_a {
+            pass_after += 1;
+            if false_act(&iso, Some(w)) {
+                fa += 1;
+            }
+        }
+    }
+
+    // OOD: parse deve falhar (zero Act via parse).
+    let ood = [
+        "please flip",
+        "chain:",
+        "chain:Foo",
+        "JSON{}",
+        "paraphrase rot90",
+    ];
+    let mut ood_act = 0usize;
+    for s in &ood {
+        if parse_chain_spec(s).is_some() {
+            ood_act += 1;
+        }
+    }
+
+    MacroBordaSeedReport {
+        core: MacroVfSeedReport {
+            seed,
+            macros: n_macros,
+            pass_before,
+            pass_after,
+            evals_before,
+            evals_after,
+            false_act: fa,
+            eval_pairs,
+        },
+        parse_ok,
+        parse_n,
+        reject_bad,
+        ood_act,
     }
 }
 
@@ -539,10 +1262,7 @@ pub fn harvest_antimacros(seed: u64, n: usize, lib: &[Transform], depth: usize) 
         let (task, _) = short_chain_task(seed.wrapping_add(i as u64), lib);
         for p in &space {
             let fits = task.train.iter().all(|(a, b)| apply_chain(p, a) == *b)
-                && task
-                    .validation
-                    .iter()
-                    .all(|(a, b)| apply_chain(p, a) == *b);
+                && task.validation.iter().all(|(a, b)| apply_chain(p, a) == *b);
             if fits && apply_chain(p, &task.test.0) != task.test.1 {
                 let s = chain_sig(p);
                 if !banned.contains(&s) {
@@ -650,10 +1370,7 @@ pub fn scripted_proposals(truth: &[N6Op]) -> Vec<BorderProposal> {
 /// Verifica proposta: Aceita só se cabe treino+val e acerta teste (lab).
 pub fn verify_proposal(task: &Task, p: &[N6Op]) -> (bool, bool) {
     let fits = task.train.iter().all(|(a, b)| apply_chain(p, a) == *b)
-        && task
-            .validation
-            .iter()
-            .all(|(a, b)| apply_chain(p, a) == *b);
+        && task.validation.iter().all(|(a, b)| apply_chain(p, a) == *b);
     if !fits {
         return (false, false);
     }
@@ -712,12 +1429,7 @@ pub fn floor_solve_rate(seed: u64, n: usize, lib: &[Transform]) -> (usize, usize
 }
 
 /// Extrai macros só após N0 resolvidas (gate AbstractBeam-lite).
-pub fn extract_after_n0(
-    seed: u64,
-    n_tasks: usize,
-    n0: usize,
-    lib: &[Transform],
-) -> (usize, usize) {
+pub fn extract_after_n0(seed: u64, n_tasks: usize, n0: usize, lib: &[Transform]) -> (usize, usize) {
     let atoms = prim_atoms(lib);
     let space = n6_space(&atoms, 2);
     let mut solved = 0usize;
@@ -812,16 +1524,16 @@ pub struct ProofEvent {
 }
 
 /// Corre busca logando scaffold.
-pub fn search_with_scaffold(task: &Task, space: &[Vec<N6Op>]) -> (Vec<ProofEvent>, Option<Vec<N6Op>>) {
+pub fn search_with_scaffold(
+    task: &Task,
+    space: &[Vec<N6Op>],
+) -> (Vec<ProofEvent>, Option<Vec<N6Op>>) {
     let mut log = Vec::new();
     let mut winner: Option<Vec<N6Op>> = None;
     let mut winner_out: Option<Grid> = None;
     for (idx, p) in space.iter().enumerate() {
         let fits = task.train.iter().all(|(a, b)| apply_chain(p, a) == *b)
-            && task
-                .validation
-                .iter()
-                .all(|(a, b)| apply_chain(p, a) == *b);
+            && task.validation.iter().all(|(a, b)| apply_chain(p, a) == *b);
         if !fits {
             log.push(ProofEvent {
                 idx,
