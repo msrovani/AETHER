@@ -1147,6 +1147,59 @@ pub fn extract_macros(proofs: &[Vec<N6Op>]) -> Vec<Macro> {
     out
 }
 
+/// C-09 (default-off): mantém só provas com `len >= min_len` antes da extração.
+///
+/// Descarta atalhos curtos que não carregam o motivo de 3 ops. Não altera a
+/// busca de produção — só o corpus passado a [`extract_macros`].
+pub fn proofs_min_len(proofs: &[Vec<N6Op>], min_len: usize) -> Vec<Vec<N6Op>> {
+    proofs
+        .iter()
+        .filter(|p| p.len() >= min_len)
+        .cloned()
+        .collect()
+}
+
+/// C-10 (default-off): extrator com piso MDL soft só para corpos de 3 ops.
+///
+/// * `len == 3`: aceita se `uses ≥ 2` (sem `benefício > custo`).
+/// * `len == 2`: mesmo MDL estrito de [`extract_macros`].
+///
+/// Não altera a busca de produção.
+pub fn extract_macros_soft(proofs: &[Vec<N6Op>]) -> Vec<Macro> {
+    use std::collections::BTreeMap;
+    let mut counts: BTreeMap<String, (Vec<N6Op>, usize)> = BTreeMap::new();
+    for proof in proofs {
+        for len in 2..=3usize {
+            for window in proof.windows(len) {
+                let key = format!("{window:?}");
+                let entry = counts.entry(key).or_insert_with(|| (window.to_vec(), 0));
+                entry.1 += 1;
+            }
+        }
+    }
+    let mut out: Vec<Macro> = counts
+        .into_values()
+        .filter_map(|(body, uses)| {
+            if uses < 2 {
+                return None;
+            }
+            if body.len() == 3 {
+                return Some(Macro { body, uses });
+            }
+            let benefit = (body.len() - 1) * uses * MACRO_OP_BITS;
+            let cost = body.len() * MACRO_OP_BITS + uses * MACRO_USE_BITS;
+            (benefit > cost).then_some(Macro { body, uses })
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        let ba = (a.body.len() - 1) * a.uses;
+        let bb = (b.body.len() - 1) * b.uses;
+        bb.cmp(&ba)
+            .then_with(|| format!("{:?}", a.body).cmp(&format!("{:?}", b.body)))
+    });
+    out
+}
+
 /// 16 grades-sonda fixas e determinísticas para equivalência de macros (C-08).
 ///
 /// Independente de qualquer tarefa de treino ou teste (zero vazamento).
@@ -2184,6 +2237,42 @@ mod tests {
         assert!(
             !macros.iter().any(|mac| mac.body == noise),
             "ruido com 1 uso deve ser recusado"
+        );
+    }
+
+    #[test]
+    fn proofs_min_len_descarta_atalhos_curtos() {
+        let short = vec![N6Op::N5(Transform::HFlip), N6Op::N5(Transform::VFlip)];
+        let long = vec![
+            N6Op::N5(Transform::HFlip),
+            N6Op::N5(Transform::VFlip),
+            N6Op::N5(Transform::Rot90),
+        ];
+        let kept = proofs_min_len(&[short.clone(), long.clone(), vec![]], 3);
+        assert_eq!(kept, vec![long]);
+        assert!(proofs_min_len(&[short], 3).is_empty());
+    }
+
+    #[test]
+    fn extract_macros_soft_aceita_tripla_com_dois_usos() {
+        // Corpo 3 ops: MDL estrito exige uses>2; soft aceita uses==2.
+        let body = [
+            N6Op::N5(Transform::HFlip),
+            N6Op::N5(Transform::VFlip),
+            N6Op::N5(Transform::Rot90),
+        ];
+        let proofs = vec![
+            vec![body[0], body[1], body[2], N6Op::N5(Transform::Identity)],
+            vec![body[0], body[1], body[2]],
+        ];
+        assert!(
+            extract_macros(&proofs).iter().all(|m| m.body != body),
+            "estrito deve recusar uses=2 em len=3"
+        );
+        let soft = extract_macros_soft(&proofs);
+        assert!(
+            soft.iter().any(|m| m.body == body && m.uses == 2),
+            "soft deve aceitar len=3 com uses=2"
         );
     }
 }
