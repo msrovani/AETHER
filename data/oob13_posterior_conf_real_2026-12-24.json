@@ -1,0 +1,8 @@
+{
+  "schema":"aether.oob13_posterior_conf_real/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_GO",
+  "cobertura_act":1.0000,
+  "false_act":0,
+  "autoridade":120
+}

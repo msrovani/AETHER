@@ -1,0 +1,12 @@
+{
+  "schema":"aether.oob03_e3_conf_real/1",
+  "promotes_gate":false,
+  "conf_score":"n6_ranked_output_groups",
+  "antes":"winner_confidence cosmetico ECE~1",
+  "decisao":"SONDA_GO",
+  "seeds_ok":"5/5",
+  "n_cal":40,
+  "n_test":40,
+  "rows":[{"seed":"0x4E360001","tau":0.0000,"ece":0.000000,"false_act":0,"cobertura":0.5000,"mean_conf":0.5000,"ok":true},{"seed":"0x4E360002","tau":0.0000,"ece":0.000000,"false_act":0,"cobertura":0.5000,"mean_conf":0.5000,"ok":true},{"seed":"0x4E360003","tau":0.0000,"ece":0.000000,"false_act":0,"cobertura":0.5000,"mean_conf":0.5000,"ok":true},{"seed":"0x4E360004","tau":0.0000,"ece":0.000000,"false_act":0,"cobertura":0.5000,"mean_conf":0.5000,"ok":true},{"seed":"0x4E360005","tau":0.0000,"ece":0.000000,"false_act":0,"cobertura":0.5000,"mean_conf":0.5000,"ok":true}],
+  "autoridade":120
+}

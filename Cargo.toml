@@ -343,6 +343,10 @@ name = "oob_campaign_probe"
 path = "examples/oob_campaign_probe.rs"
 
 [[example]]
+name = "oob_n6_conf_real_probe"
+path = "examples/oob_n6_conf_real_probe.rs"
+
+[[example]]
 name = "oob06_glaw_probe"
 path = "examples/oob06_glaw_probe.rs"
 required-features = ["agent"]

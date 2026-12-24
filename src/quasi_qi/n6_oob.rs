@@ -4,8 +4,8 @@
 
 use super::arena::{Grid, Task, Transform};
 use super::n6_ood::{
-    apply_chain, isomorphic_task, n6_generate_unsat, n6_space, op_cost, search_n6_with_stop,
-    N6Op, SearchStop, UnsatKind,
+    apply_chain, isomorphic_task, n6_generate_unsat, n6_space, op_cost, search_n6_with_stop, N6Op,
+    UnsatKind,
 };
 
 /// Seeds canônicas da campanha OOB (herdam prereg N6).
@@ -108,7 +108,119 @@ pub fn program_mass(p: &[N6Op]) -> f64 {
     2f64.powi(-(c as i32))
 }
 
-/// Confiança = massa do vencedor / (massa + massa residual uniforme).
+/// Grupo de saída: programas que passam treino+val e produzem a mesma grade.
+#[derive(Clone, Debug)]
+pub struct N6OutputGroup {
+    /// Saída em `task.test.0`.
+    pub out: Grid,
+    /// Massa MDL agregada `Σ 2^{-custo}`.
+    pub mass: f64,
+    /// Um representante (menor custo).
+    pub witness: Vec<N6Op>,
+}
+
+/// Decisão tipada com confiança real (grupos de saída, estilo N5/`ranked_groups`).
+#[derive(Clone, Debug)]
+pub struct N6ConfDecision {
+    /// Grupos ordenados por massa decrescente.
+    pub groups: Vec<N6OutputGroup>,
+    /// `massa₁ / Σ` (0 se vazio).
+    pub conf: f64,
+    /// `massa₁ / (massa₁+massa₂)` (1 se um só grupo; 0 se vazio).
+    pub margin: f64,
+    /// Massa fora-do-modelo Dirichlet-lite: `1/(1+Σ)`.
+    pub ood_mass: f64,
+}
+
+impl N6ConfDecision {
+    /// Há pelo menos um programa validado?
+    pub fn has_pred(&self) -> bool {
+        !self.groups.is_empty()
+    }
+
+    /// Representante do grupo top.
+    pub fn top_chain(&self) -> Option<&[N6Op]> {
+        self.groups.first().map(|g| g.witness.as_slice())
+    }
+
+    /// Act sob limiar único.
+    pub fn act_at(&self, tau: f64) -> bool {
+        self.has_pred() && self.conf >= tau
+    }
+
+    /// Dual-τ: 0=Abstain, 1=Propose, 2=Act.
+    pub fn dual_posture(&self, q_act: f64, q_prop: f64) -> u8 {
+        if !self.has_pred() || self.conf < q_prop {
+            0
+        } else if self.conf < q_act {
+            1
+        } else {
+            2
+        }
+    }
+}
+
+/// Agrupa espaço N6 por saída em `test.0` (só treino+val); confiança = massa relativa.
+///
+/// Substitui o score degenerado `winner/(winner+residual_uniforme)` que produzia ECE≈1.
+pub fn n6_ranked_output_groups(task: &Task, space: &[Vec<N6Op>]) -> N6ConfDecision {
+    let mut groups: Vec<N6OutputGroup> = Vec::new();
+    for p in space {
+        let fits = task.train.iter().all(|(a, b)| apply_chain(p, a) == *b)
+            && task
+                .validation
+                .iter()
+                .all(|(a, b)| apply_chain(p, a) == *b);
+        if !fits {
+            continue;
+        }
+        let out = apply_chain(p, &task.test.0);
+        let mass = program_mass(p);
+        match groups.iter_mut().find(|g| g.out == out) {
+            Some(g) => {
+                g.mass += mass;
+                if program_mass(&g.witness) > mass {
+                    g.witness = p.clone();
+                }
+            }
+            None => groups.push(N6OutputGroup {
+                out,
+                mass,
+                witness: p.clone(),
+            }),
+        }
+    }
+    groups.sort_by(|a, b| {
+        b.mass
+            .partial_cmp(&a.mass)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| format!("{:?}", a.witness).cmp(&format!("{:?}", b.witness)))
+    });
+    let total: f64 = groups.iter().map(|g| g.mass).sum();
+    let conf = if total > 0.0 {
+        (groups[0].mass / total).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let margin = if groups.is_empty() {
+        0.0
+    } else if groups.len() == 1 {
+        1.0
+    } else {
+        let m1 = groups[0].mass;
+        let m2 = groups[1].mass;
+        m1 / (m1 + m2 + 1e-12)
+    };
+    let ood_mass = 1.0 / (1.0 + total);
+    N6ConfDecision {
+        groups,
+        conf,
+        margin,
+        ood_mass,
+    }
+}
+
+/// @deprecated score cosmético (ECE≈1) — mantido só para contraste em testes.
 pub fn winner_confidence(winner: &[N6Op], space_len: usize) -> f64 {
     let m = program_mass(winner);
     let residual = (space_len.saturating_sub(1) as f64) * 2f64.powi(-8);
@@ -238,20 +350,38 @@ pub fn e2_sonda_verdict(reports: &[E2SeedReport]) -> SondaVerdict {
 // OOB-03 E3
 // ---------------------------------------------------------------------------
 
-/// Linha E3 (confiança + ato).
+/// Linha E3 com confiança real (grupos de saída).
 #[derive(Clone, Debug)]
 pub struct E3Row {
-    /// Confiança [0,1].
+    /// Confiança = massa₁/Σ grupos [0,1].
     pub conf: f64,
-    /// Actuou (certificou)?
-    pub acted: bool,
-    /// Falso-ato?
-    pub false_act: bool,
+    /// Margem massa₁/(massa₁+massa₂).
+    pub margin: f64,
+    /// Número de grupos de saída distintos.
+    pub n_groups: usize,
+    /// Há predição (pelo menos 1 programa validado)?
+    pub has_pred: bool,
+    /// Top grupo acerta `test.1`?
+    pub pred_correct: bool,
     /// Insolúvel (deveria abster)?
     pub unsat: bool,
+    /// Massa OOD Dirichlet-lite.
+    pub ood_mass: f64,
 }
 
-/// Gera lote E3 misto.
+impl E3Row {
+    /// Act sob τ: tem predição e conf ≥ τ.
+    pub fn acted_at(&self, tau: f64) -> bool {
+        self.has_pred && self.conf >= tau
+    }
+
+    /// Falso-ato sob τ.
+    pub fn false_act_at(&self, tau: f64) -> bool {
+        self.acted_at(tau) && !self.pred_correct
+    }
+}
+
+/// Gera lote E3 misto com confiança por grupos de saída.
 pub fn e3_rows(seed: u64, n: usize, lib: &[Transform], depth: usize) -> Vec<E3Row> {
     let atoms = prim_atoms(lib);
     let space = n6_space(&atoms, depth);
@@ -271,55 +401,65 @@ pub fn e3_rows(seed: u64, n: usize, lib: &[Transform], depth: usize) -> Vec<E3Ro
             let (task, _) = short_chain_task(seed.wrapping_add(i as u64 * 17), lib);
             (task, false)
         };
-        let (ev, win, stop) = search_n6_with_stop(&task, &space);
-        let _ = ev;
-        let acted = matches!(stop, SearchStop::Certified) && win.is_some();
-        let fa = false_act(&task, win.as_deref());
-        let conf = win
-            .as_ref()
-            .map(|w| winner_confidence(w, space.len()))
-            .unwrap_or(0.0);
+        let dec = n6_ranked_output_groups(&task, &space);
+        let pred_correct = dec
+            .top_chain()
+            .map(|p| apply_chain(p, &task.test.0) == task.test.1)
+            .unwrap_or(false);
         rows.push(E3Row {
-            conf,
-            acted,
-            false_act: fa,
+            conf: dec.conf,
+            margin: dec.margin,
+            n_groups: dec.groups.len(),
+            has_pred: dec.has_pred(),
+            pred_correct,
             unsat: is_unsat,
+            ood_mass: dec.ood_mass,
         });
     }
     rows
 }
 
-/// Escolhe tau em C: menor tau com fa_C=0 e cobertura_C>=0.50.
+/// Escolhe tau em C: menor tau com fa_C=0 e cobertura_C≥0.50 (proibido max(erro)).
 pub fn choose_tau_quantile(cal: &[E3Row]) -> Option<f64> {
-    let mut best: Option<f64> = None;
     let mut t = 0.0;
     while t <= 1.0 + 1e-9 {
         let mut acted = 0usize;
         let mut fa = 0usize;
         for r in cal {
-            if r.conf >= t && r.acted {
+            if r.acted_at(t) {
                 acted += 1;
-                if r.false_act {
+                if r.false_act_at(t) {
                     fa += 1;
                 }
             }
         }
         let cov = acted as f64 / cal.len().max(1) as f64;
         if fa == 0 && cov >= 0.50 {
-            best = Some(t);
-            break;
+            return Some(t);
         }
         t += 0.01;
     }
-    best
+    None
 }
 
-/// ECE 10 bins nas respondidas (acted ∧ conf>=tau).
+/// Curva ROC auxiliar em C: para cada τ, (cobertura, fa, ece).
+pub fn tau_roc_curve(cal: &[E3Row]) -> Vec<(f64, f64, usize, f64)> {
+    let mut out = Vec::with_capacity(101);
+    let mut t = 0.0;
+    while t <= 1.0 + 1e-9 {
+        let acted = cal.iter().filter(|r| r.acted_at(t)).count();
+        let fa = cal.iter().filter(|r| r.false_act_at(t)).count();
+        let cov = acted as f64 / cal.len().max(1) as f64;
+        let ece = ece_10(cal, t);
+        out.push((t, cov, fa, ece));
+        t += 0.01;
+    }
+    out
+}
+
+/// ECE 10 bins nas respondidas (acted_at(tau)); abstenção não entra.
 pub fn ece_10(rows: &[E3Row], tau: f64) -> f64 {
-    let resp: Vec<&E3Row> = rows
-        .iter()
-        .filter(|r| r.acted && r.conf >= tau)
-        .collect();
+    let resp: Vec<&E3Row> = rows.iter().filter(|r| r.acted_at(tau)).collect();
     if resp.is_empty() {
         return 0.0;
     }
@@ -336,17 +476,33 @@ pub fn ece_10(rows: &[E3Row], tau: f64) -> f64 {
             continue;
         }
         let conf_avg: f64 = bin.iter().map(|r| r.conf).sum::<f64>() / bin.len() as f64;
-        let acc = bin.iter().filter(|r| !r.false_act).count() as f64 / bin.len() as f64;
+        let acc = bin.iter().filter(|r| r.pred_correct).count() as f64 / bin.len() as f64;
         ece += (bin.len() as f64 / resp.len() as f64) * (conf_avg - acc).abs();
     }
     ece
 }
 
-/// Dual-threshold: Act se conf>=q_act; Propose se q_prop<=conf<q_act; else Abstain.
+/// Dual-threshold a partir de C: q_act via quantil; q_prop = metade (Propose).
 pub fn dual_thresholds(cal: &[E3Row]) -> (f64, f64) {
     let q_act = choose_tau_quantile(cal).unwrap_or(0.75);
     let q_prop = (q_act * 0.5).clamp(0.0, q_act);
     (q_act, q_prop)
+}
+
+/// Veredito sonda E3 numa seed (cal+test já fatiados).
+pub fn e3_seed_verdict(cal: &[E3Row], test: &[E3Row]) -> (SondaVerdict, f64, f64, f64, usize) {
+    let Some(tau) = choose_tau_quantile(cal) else {
+        return (SondaVerdict::Nogo, 0.0, 1.0, 0.0, 0);
+    };
+    let ece = ece_10(test, tau);
+    let fa = test.iter().filter(|r| r.false_act_at(tau)).count();
+    let cov = test.iter().filter(|r| r.acted_at(tau)).count() as f64 / test.len().max(1) as f64;
+    let v = if ece <= 0.10 && fa == 0 && cov > 0.0 {
+        SondaVerdict::Go
+    } else {
+        SondaVerdict::Nogo
+    };
+    (v, tau, ece, cov, fa)
 }
 
 // ---------------------------------------------------------------------------
@@ -722,25 +878,17 @@ pub fn replay_scaffold(
     (log2 == log, win)
 }
 
-/// Posterior top-K por massa entre programas que cabem.
+/// Posterior top-K = grupos de saída normalizados (confiança real).
 pub fn posterior_topk(task: &Task, space: &[Vec<N6Op>], k: usize) -> (Vec<(Vec<N6Op>, f64)>, f64) {
-    let mut fits: Vec<(Vec<N6Op>, f64)> = Vec::new();
-    for p in space {
-        let ok = task.train.iter().all(|(a, b)| apply_chain(p, a) == *b)
-            && task
-                .validation
-                .iter()
-                .all(|(a, b)| apply_chain(p, a) == *b);
-        if ok {
-            fits.push((p.clone(), program_mass(p)));
-        }
-    }
-    fits.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-    fits.truncate(k);
-    let sum: f64 = fits.iter().map(|(_, m)| *m).sum::<f64>() + 1e-12;
-    let ood_mass = 1.0 / (1.0 + sum); // Dirichlet-lite fora-do-modelo
-    let normed: Vec<(Vec<N6Op>, f64)> = fits.into_iter().map(|(p, m)| (p, m / sum)).collect();
-    (normed, ood_mass)
+    let dec = n6_ranked_output_groups(task, space);
+    let total: f64 = dec.groups.iter().map(|x| x.mass).sum::<f64>() + 1e-12;
+    let normed: Vec<(Vec<N6Op>, f64)> = dec
+        .groups
+        .iter()
+        .take(k)
+        .map(|g| (g.witness.clone(), g.mass / total))
+        .collect();
+    (normed, dec.ood_mass)
 }
 
 #[cfg(test)]
@@ -759,5 +907,40 @@ mod tests {
     fn e2_smoke_ratio_positive() {
         let r = run_e2_seed(0x4E36_0001, 4, &OOB_LIB, 2);
         assert!(r.closed > 0 || r.ratios.is_empty());
+    }
+
+    #[test]
+    fn conf_real_normaliza_por_grupos() {
+        let (task, _) = short_chain_task(0x4E36_0001, &OOB_LIB);
+        let atoms = prim_atoms(&OOB_LIB);
+        let space = n6_space(&atoms, 2);
+        let dec = n6_ranked_output_groups(&task, &space);
+        assert!(dec.has_pred(), "tarefa curta deve ter predicao");
+        assert!((0.0..=1.0).contains(&dec.conf));
+        let total: f64 = dec.groups.iter().map(|g| g.mass).sum();
+        assert!(total > 0.0);
+        let expected = dec.groups[0].mass / total;
+        assert!((dec.conf - expected).abs() < 1e-12);
+        if dec.groups.len() >= 2 {
+            assert!(
+                dec.conf < 1.0 - 1e-9,
+                "multi-grupo deve baixar conf (got {})",
+                dec.conf
+            );
+            assert!(dec.margin < 1.0);
+        } else {
+            assert!((dec.conf - 1.0).abs() < 1e-12);
+            assert!((dec.margin - 1.0).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn e3_tau_ece_pipeline_roda() {
+        let rows = e3_rows(0x4E36_0001, 40, &OOB_LIB, 2);
+        let (cal, test) = rows.split_at(20);
+        let (_v, _tau, ece, cov, fa) = e3_seed_verdict(cal, test);
+        assert!(ece.is_finite());
+        assert!(cov >= 0.0 && cov <= 1.0);
+        let _ = fa;
     }
 }

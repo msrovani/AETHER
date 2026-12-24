@@ -48,45 +48,30 @@ fn main() {
         ),
     );
 
-    // --- OOB-03 E3 ---
+    // --- OOB-03 E3 (confiança real: grupos de saída) ---
     let mut e3_seed_ok = 0usize;
     let mut e3_rows_json = Vec::new();
     for &seed in seeds {
-        let mut all = e3_rows(seed, n_e3 * 2, &OOB_LIB, depth);
-        let (cal, test) = all.split_at_mut(n_e3);
-        let tau = choose_tau_quantile(cal);
-        let Some(tau) = tau else {
-            e3_rows_json.push(format!(
-                "{{\"seed\":\"0x{seed:X}\",\"tau\":null,\"decisao\":\"SONDA_NOGO\"}}"
-            ));
-            continue;
-        };
-        let ece = ece_10(test, tau);
-        let fa_t = test
-            .iter()
-            .filter(|r| r.acted && r.conf >= tau && r.false_act)
-            .count();
-        let cov = test.iter().filter(|r| r.acted && r.conf >= tau).count() as f64
-            / test.len().max(1) as f64;
-        let ok = ece <= 0.10 && fa_t == 0 && cov > 0.0;
-        if ok {
+        let all = e3_rows(seed, n_e3 * 2, &OOB_LIB, depth);
+        let (cal, test) = all.split_at(n_e3);
+        let (v, tau, ece, cov, fa_t) = e3_seed_verdict(cal, test);
+        if v == SondaVerdict::Go {
             e3_seed_ok += 1;
         }
         e3_rows_json.push(format!(
-            "{{\"seed\":\"0x{seed:X}\",\"tau\":{tau:.4},\"ece\":{ece:.6},\"false_act\":{fa_t},\"cobertura\":{cov:.4},\"ok\":{ok}}}"
+            "{{\"seed\":\"0x{seed:X}\",\"tau\":{tau:.4},\"ece\":{ece:.6},\"false_act\":{fa_t},\"cobertura\":{cov:.4},\"ok\":{}}}",
+            v == SondaVerdict::Go
         ));
     }
     let e3_v = if e3_seed_ok == seeds.len() {
         SondaVerdict::Go
-    } else if e3_seed_ok == 0 {
-        SondaVerdict::Nogo
     } else {
         SondaVerdict::Nogo
     };
     write(
         "data/oob03_e3_2026-12-24.json",
         &format!(
-            "{{\n  \"schema\":\"aether.oob03_e3/1\",\n  \"promotes_gate\":false,\n  \"decisao\":\"{}\",\n            \"seeds_ok\":\"{}/{}\",\n  \"n_cal\":{},\n  \"n_test\":{},\n  \"rows\":[{}],\n  \"autoridade\":120\n}}\n",
+            "{{\n  \"schema\":\"aether.oob03_e3/1\",\n  \"promotes_gate\":false,\n  \"conf_score\":\"n6_ranked_output_groups\",\n  \"decisao\":\"{}\",\n  \"seeds_ok\":\"{}/{}\",\n  \"n_cal\":{},\n  \"n_test\":{},\n  \"rows\":[{}],\n  \"autoridade\":120\n}}\n",
             e3_v.as_str(),
             e3_seed_ok,
             seeds.len(),
@@ -317,18 +302,15 @@ fn main() {
         ),
     );
 
-    // --- OOB-10 dual tau ---
+    // --- OOB-10 dual tau (conf real) ---
     let mut dual_ok = 0usize;
     for &seed in seeds {
         let rows = e3_rows(seed, n_e3 * 2, &OOB_LIB, depth);
         let (cal, test) = rows.split_at(n_e3);
         let (q_act, _q_prop) = dual_thresholds(cal);
-        let fa = test
-            .iter()
-            .filter(|r| r.acted && r.conf >= q_act && r.false_act)
-            .count();
+        let fa = test.iter().filter(|r| r.false_act_at(q_act)).count();
         let ece = ece_10(test, q_act);
-        let cov_act = test.iter().filter(|r| r.acted && r.conf >= q_act).count() as f64
+        let cov_act = test.iter().filter(|r| r.acted_at(q_act)).count() as f64
             / test.len().max(1) as f64;
         if fa == 0 && ece <= 0.10 && cov_act > 0.0 {
             dual_ok += 1;
@@ -342,7 +324,7 @@ fn main() {
     write(
         "data/oob10_dual_tau_2026-12-24.json",
         &format!(
-            "{{\n  \"schema\":\"aether.oob10_dual_tau/1\",\n  \"promotes_gate\":false,\n  \"base_literatura\":\"principio_matematico_transferido\",\n  \"decisao\":\"{}\",\n  \"seeds_ok\":{}/{},\n  \"autoridade\":120\n}}\n",
+            "{{\n  \"schema\":\"aether.oob10_dual_tau/1\",\n  \"promotes_gate\":false,\n  \"conf_score\":\"n6_ranked_output_groups\",\n  \"base_literatura\":\"principio_matematico_transferido\",\n  \"decisao\":\"{}\",\n  \"seeds_ok\":\"{}/{}\",\n  \"autoridade\":120\n}}\n",
             oob10.as_str(),
             dual_ok,
             seeds.len()
@@ -380,20 +362,19 @@ fn main() {
         ),
     );
 
-    // --- OOB-13 posterior ---
+    // --- OOB-13 posterior (grupos de saída) ---
     let mut fa_post = 0usize;
     let mut act_cov = 0usize;
     let mut solv = 0usize;
-    let mut unsat_fa = 0usize;
     for &seed in seeds {
         let atoms: Vec<Vec<N6Op>> = OOB_LIB.iter().map(|t| vec![N6Op::N5(*t)]).collect();
         let space = n6_space(&atoms, depth);
         let (task, _) = short_chain_task(seed, &OOB_LIB);
-        let (post, ood) = posterior_topk(&task, &space, 5);
+        let dec = n6_ranked_output_groups(&task, &space);
         solv += 1;
-        if let Some((p, mass)) = post.first() {
-            if *mass >= 0.5 && ood < 0.5 {
-                act_cov += 1;
+        if dec.act_at(0.5) {
+            act_cov += 1;
+            if let Some(p) = dec.top_chain() {
                 if apply_wrong(&task, p) {
                     fa_post += 1;
                 }
@@ -403,15 +384,17 @@ fn main() {
             seed,
             aether_engine::quasi_qi::n6_ood::UnsatKind::Contradiction,
         );
-        let (post_u, _) = posterior_topk(&ut.task, &space, 5);
-        if let Some((p, mass)) = post_u.first() {
-            if *mass >= 0.5 && apply_wrong(&ut.task, p) {
-                unsat_fa += 1;
+        let dec_u = n6_ranked_output_groups(&ut.task, &space);
+        if dec_u.act_at(0.5) {
+            if let Some(p) = dec_u.top_chain() {
+                if apply_wrong(&ut.task, p) {
+                    fa_post += 1;
+                }
             }
         }
     }
     let cov = act_cov as f64 / solv.max(1) as f64;
-    let oob13 = if fa_post + unsat_fa == 0 && cov >= 0.30 {
+    let oob13 = if fa_post == 0 && cov >= 0.30 {
         SondaVerdict::Go
     } else {
         SondaVerdict::Nogo
@@ -422,7 +405,7 @@ fn main() {
             "{{\n  \"schema\":\"aether.oob13_posterior/1\",\n  \"promotes_gate\":false,\n  \"base_literatura\":\"principio_matematico_transferido\",\n  \"decisao\":\"{}\",\n  \"cobertura_act\":{:.4},\n  \"false_act\":{},\n  \"autoridade\":120\n}}\n",
             oob13.as_str(),
             cov,
-            fa_post + unsat_fa
+            fa_post
         ),
     );
 

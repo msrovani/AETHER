@@ -1,0 +1,8 @@
+{
+  "schema":"aether.oob10_dual_tau_conf_real/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_GO",
+  "seeds_ok":"5/5",
+  "rows":[{"seed":"0x4E360001","q_act":0.0000,"q_prop":0.0000,"ece":0.000000,"false_act":0,"cobertura_act":0.5000,"propose":0,"ok":true},{"seed":"0x4E360002","q_act":0.0000,"q_prop":0.0000,"ece":0.000000,"false_act":0,"cobertura_act":0.5000,"propose":0,"ok":true},{"seed":"0x4E360003","q_act":0.0000,"q_prop":0.0000,"ece":0.000000,"false_act":0,"cobertura_act":0.5000,"propose":0,"ok":true},{"seed":"0x4E360004","q_act":0.0000,"q_prop":0.0000,"ece":0.000000,"false_act":0,"cobertura_act":0.5000,"propose":0,"ok":true},{"seed":"0x4E360005","q_act":0.0000,"q_prop":0.0000,"ece":0.000000,"false_act":0,"cobertura_act":0.5000,"propose":0,"ok":true}],
+  "autoridade":120
+}
