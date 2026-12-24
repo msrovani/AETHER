@@ -1371,6 +1371,83 @@ pub fn select_macros_by_search_cost(
         .collect()
 }
 
+/// Mediana de `norm = first_fit/|espaço|` no holdout (C-13).
+fn median_norm(tasks: &[Task], atoms: &[Vec<N6Op>], depth: usize) -> f64 {
+    if tasks.is_empty() {
+        return 0.0;
+    }
+    let space = n6_space(atoms, depth);
+    let n = space.len().max(1);
+    let mut norms: Vec<f64> = tasks
+        .iter()
+        .map(|t| test_free_positions(t, &space).first_fit as f64 / n as f64)
+        .collect();
+    norms.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    norms[norms.len() / 2]
+}
+
+/// C-13 (default-off): seleção gulosa de conjunto por queda de `med(norm)`.
+///
+/// Adiciona até `b_max` macros; para se o ganho &lt; `eps`. Não lê `task.test`.
+pub fn select_macros_set_greedy(
+    candidates: &[Macro],
+    holdout: &[Task],
+    prims: &[N6Op],
+    depth: usize,
+    b_max: usize,
+    eps: f64,
+) -> Vec<Macro> {
+    if holdout.is_empty() || candidates.is_empty() || b_max == 0 {
+        return Vec::new();
+    }
+    let prim_atoms: Vec<Vec<N6Op>> = prims.iter().map(|op| vec![*op]).collect();
+    let mut remaining: Vec<Macro> = candidates.to_vec();
+    // Ordem estável para desempate determinístico.
+    remaining.sort_by(|a, b| format!("{:?}", a.body).cmp(&format!("{:?}", b.body)));
+    let mut selected: Vec<Macro> = Vec::new();
+    while selected.len() < b_max && !remaining.is_empty() {
+        let mut atoms = prim_atoms.clone();
+        for m in &selected {
+            if !atoms.contains(&m.body) {
+                atoms.push(m.body.clone());
+            }
+        }
+        let baseline = median_norm(holdout, &atoms, depth);
+        let mut best_i: Option<usize> = None;
+        let mut best_norm = baseline;
+        for (i, cand) in remaining.iter().enumerate() {
+            let mut trial = atoms.clone();
+            if !trial.contains(&cand.body) {
+                trial.push(cand.body.clone());
+            }
+            let nrm = median_norm(holdout, &trial, depth);
+            if baseline - nrm >= eps && nrm < best_norm {
+                best_norm = nrm;
+                best_i = Some(i);
+            }
+        }
+        match best_i {
+            Some(i) => selected.push(remaining.remove(i)),
+            None => break,
+        }
+    }
+    selected
+}
+
+/// Política de seleção de macros no currículo C-12/C-13 (default-off).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MacroSelectKind {
+    /// C-11/C-12: todas as candidatas que batem o baseline (1-a-1).
+    OneByOne,
+    /// C-13: conjunto guloso.
+    SetGreedy {
+        /// Teto de macros na lib.
+        b_max: usize,
+        /// Ganho mínimo em mediana de norm.
+        eps: f64,
+    },
+}
+
 /// C-11: tarefas de famílias recorrentes (motivos de 3 ops plantados).
 ///
 /// Cada tarefa instancia `motifs[i % n_motifs]` com pares frescos. Evita a
@@ -1489,7 +1566,7 @@ pub fn block_median_norm_compression(
 
 /// Currículo C-12: motivos + `first_fit`/`|espaço|` + compressão de bloco.
 ///
-/// * `fixed_macros = None` e `extract = true` → A1 (aprende).
+/// * `fixed_macros = None` e `extract = true` → A1 (aprende, 1-a-1).
 /// * `fixed_macros = None` e `extract = false` → A0.
 /// * `fixed_macros = Some(lib)` → A2 cross-seed (sem extrair, sem inverter).
 #[allow(clippy::too_many_arguments)]
@@ -1506,6 +1583,38 @@ pub fn e1_curriculum_c12(
     val_pairs: usize,
     block_k: usize,
 ) -> E1FitSpaceReport {
+    e1_curriculum_c12_select(
+        n,
+        seed,
+        train_lib,
+        extract,
+        fixed_macros,
+        period,
+        depth,
+        n_motifs,
+        train_pairs,
+        val_pairs,
+        block_k,
+        MacroSelectKind::OneByOne,
+    )
+}
+
+/// Como [`e1_curriculum_c12`] com política de seleção explícita (C-13).
+#[allow(clippy::too_many_arguments)]
+pub fn e1_curriculum_c12_select(
+    n: usize,
+    seed: u64,
+    train_lib: &[Transform],
+    extract: bool,
+    fixed_macros: Option<&[Macro]>,
+    period: usize,
+    depth: usize,
+    n_motifs: usize,
+    train_pairs: usize,
+    val_pairs: usize,
+    block_k: usize,
+    select: MacroSelectKind,
+) -> E1FitSpaceReport {
     assert!(period >= 1, "periodo invalido");
     assert!(depth >= 1, "profundidade invalida");
     assert!(block_k >= 1, "bloco K invalido");
@@ -1518,10 +1627,11 @@ pub fn e1_curriculum_c12(
         period,
         depth,
         block_k,
+        select,
     )
 }
 
-/// Runner C-12: curva `(first_fit, space_size)`; macros fixas ou aprendidas.
+/// Runner C-12/C-13: curva `(first_fit, space_size)`; macros fixas ou aprendidas.
 fn run_e1_fit_space(
     tasks: &[Task],
     train_lib: &[Transform],
@@ -1530,6 +1640,7 @@ fn run_e1_fit_space(
     period: usize,
     depth: usize,
     block_k: usize,
+    select: MacroSelectKind,
 ) -> E1FitSpaceReport {
     let prims: Vec<N6Op> = train_lib.iter().map(|t| N6Op::N5(*t)).collect();
     let mut proofs: Vec<Vec<N6Op>> = Vec::new();
@@ -1540,7 +1651,14 @@ fn run_e1_fit_space(
         if learn && i > 0 && i % period == 0 {
             let candidates = extract_macros(&proofs);
             let holdout = &tasks[i.saturating_sub(period)..i];
-            macros = select_macros_by_search_cost(&candidates, holdout, &prims, depth);
+            macros = match select {
+                MacroSelectKind::OneByOne => {
+                    select_macros_by_search_cost(&candidates, holdout, &prims, depth)
+                }
+                MacroSelectKind::SetGreedy { b_max, eps } => {
+                    select_macros_set_greedy(&candidates, holdout, &prims, depth, b_max, eps)
+                }
+            };
         }
         let mut atoms: Vec<Vec<N6Op>> = prims.iter().map(|op| vec![*op]).collect();
         for m in &macros {
@@ -2799,6 +2917,39 @@ mod tests {
         assert!(
             soft.iter().any(|m| m.body == body && m.uses == 2),
             "soft deve aceitar len=3 com uses=2"
+        );
+    }
+
+    #[test]
+    fn select_macros_set_greedy_respeita_bmax_e_eps() {
+        let lib = [
+            Transform::Identity,
+            Transform::HFlip,
+            Transform::VFlip,
+            Transform::Rot90,
+        ];
+        let motif = vec![
+            N6Op::N5(Transform::HFlip),
+            N6Op::N5(Transform::VFlip),
+            N6Op::N5(Transform::Rot90),
+        ];
+        let holdout: Vec<Task> = (0..4)
+            .map(|i| task_from_chain(&motif, 3, 1, 0x0C13_0001u64.wrapping_add(i as u64)))
+            .collect();
+        let prims: Vec<N6Op> = lib.iter().map(|t| N6Op::N5(*t)).collect();
+        let useful = Macro {
+            body: motif.clone(),
+            uses: 4,
+        };
+        let junk = Macro {
+            body: vec![N6Op::N5(Transform::HFlip), N6Op::N5(Transform::HFlip)],
+            uses: 4,
+        };
+        let kept = select_macros_set_greedy(&[useful, junk], &holdout, &prims, 2, 1, 0.02);
+        assert!(kept.len() <= 1);
+        assert!(
+            kept.iter().any(|m| m.body == motif) || kept.is_empty(),
+            "ou pega o motivo util ou para sem ganho"
         );
     }
 

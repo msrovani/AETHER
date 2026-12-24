@@ -1,0 +1,22 @@
+{
+  "schema":"aether.n6_curriculum/1",
+  "probe":"n6_c13_set_select",
+  "pergunta":"Selecao gulosa de conjunto (B_max=4, eps=0.02) supera 1-a-1 e fecha GO_sonda?",
+  "hipotese":"C-13 pre-registrado md/L3/mcp/1798120161879081",
+  "medida":"e1_verdict_seed + e1_sonda_verdict + mediana(comp_set)>mediana(comp_1a1)",
+  "artefato":"data/n6_c13_set_select_2026-12-24.json",
+  "host":"msrov Windows UTC-3",
+  "seed":"0x4E360081..0x4E360085",
+  "versao":"0.9.x",
+  "decisao":"NOGO",
+  "justificativa":"go_seeds=3/5 sonda=NoGo produto=NoGo med_set=0.7063 med_1a1=0.8958 ablate_ok=false fa=0",
+  "autoridade":120,
+  "config":{"b_max":4,"eps":0.02,"block_k":10,"go_seeds":3,"med_set":0.706272,"med_1a1":0.895768,"ablate_ok":false,"false_act_total":0},
+  "seeds":[
+    {"seed":"0x4E360081","a0":0.000000,"a1_set":0.000000,"a1_1a1":0.895768,"a2":0.000000,"macros_set":0,"macros_1a1":3,"seed_go":false,"fail_class":"MacrosZero"},
+    {"seed":"0x4E360082","a0":0.000000,"a1_set":0.740473,"a1_1a1":0.847342,"a2":0.000000,"macros_set":1,"macros_1a1":4,"seed_go":true,"fail_class":"None"},
+    {"seed":"0x4E360083","a0":0.000000,"a1_set":0.706272,"a1_1a1":0.929340,"a2":0.000000,"macros_set":1,"macros_1a1":6,"seed_go":true,"fail_class":"None"},
+    {"seed":"0x4E360084","a0":0.000000,"a1_set":0.280254,"a1_1a1":0.812400,"a2":0.000000,"macros_set":3,"macros_1a1":4,"seed_go":false,"fail_class":"CompressionLow"},
+    {"seed":"0x4E360085","a0":0.000000,"a1_set":0.916105,"a1_1a1":0.949501,"a2":0.000000,"macros_set":2,"macros_1a1":6,"seed_go":true,"fail_class":"None"}
+  ]
+}
