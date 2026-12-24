@@ -355,3 +355,16 @@ required-features = ["agent"]
 name = "oob07_fastj_probe"
 path = "examples/oob07_fastj_probe.rs"
 required-features = ["agent"]
+
+[[example]]
+name = "cascade_a_borda_probe"
+path = "examples/cascade_a_borda_probe.rs"
+
+[[example]]
+name = "cascade_b_extract_conf_probe"
+path = "examples/cascade_b_extract_conf_probe.rs"
+
+[[example]]
+name = "cascade_c_glaw_fastj_probe"
+path = "examples/cascade_c_glaw_fastj_probe.rs"
+required-features = ["agent"]

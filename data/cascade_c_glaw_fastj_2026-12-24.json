@@ -1,0 +1,11 @@
+{
+  "schema":"aether.cascade_c_glaw_fastj/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_NOGO",
+  "cascade_c_go":false,
+  "claims_fastj_improves_sindy":false,
+  "eixo_lei":{"ok":false,"median_ok_seeds":0/5,"mask_stable_seeds":5/5,"baseline_oob06_ok_seeds":5/5,"nota":"baseline_oob06 diagnostico; GO exige bootstrap E-SINDy","piso_held_out":0.04,"rows":[{"seed":"0x4E360C01","baseline_oob06_err":0.001378,"baseline_ok":true,"held_out_median":1.331130,"median_ok":false,"mask_same":5/5,"mask_ok":true,"boot_err_lt_004":0/5},{"seed":"0x4E360C02","baseline_oob06_err":0.000329,"baseline_ok":true,"held_out_median":2.208820,"median_ok":false,"mask_same":5/5,"mask_ok":true,"boot_err_lt_004":0/5},{"seed":"0x4E360C03","baseline_oob06_err":0.000381,"baseline_ok":true,"held_out_median":1.033301,"median_ok":false,"mask_same":5/5,"mask_ok":true,"boot_err_lt_004":0/5},{"seed":"0x4E360C04","baseline_oob06_err":0.000297,"baseline_ok":true,"held_out_median":3.503027,"median_ok":false,"mask_same":5/5,"mask_ok":true,"boot_err_lt_004":0/5},{"seed":"0x4E360C05","baseline_oob06_err":0.002029,"baseline_ok":true,"held_out_median":2.370518,"median_ok":false,"mask_same":5/5,"mask_ok":true,"boot_err_lt_004":0/5}]},
+  "eixo_fastj":{"ok":true,"seeds_changed":5/5,"rows":[{"seed":1,"r_before":1.000000,"r_after":0.562500,"changed":true},{"seed":2,"r_before":1.000000,"r_after":0.562500,"changed":true},{"seed":3,"r_before":1.000000,"r_after":0.562500,"changed":true},{"seed":4,"r_before":1.000000,"r_after":0.562500,"changed":true},{"seed":5,"r_before":1.000000,"r_after":0.562500,"changed":true}]},
+  "web_principle":"esindy_bootstrap_mask+fastj_axis_separate",
+  "autoridade":120
+}
