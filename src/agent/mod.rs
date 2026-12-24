@@ -193,7 +193,9 @@ pub use language::{
     adapt_text, GoalSchema, LanguageCaps, LanguageError, LanguageParseTool, LanguagePort,
     ParserPort, Style, Style as LanguageStyle,
 };
-pub use law_distill::{distill, fit_law, DistillDecision, DistilledLaw, ExistingLaw};
+pub use law_distill::{
+    distill, fit_law, fit_law_point_residuals, DistillDecision, DistilledLaw, ExistingLaw,
+};
 pub use law_pruning::{
     discover_invariants, discover_permutation, invariant_verified_on,
     invariant_verified_on_counted, measure_curriculum, measure_curriculum_arms,

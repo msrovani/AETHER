@@ -1,0 +1,14 @@
+{
+  "schema":"aether.glaw_residual_cp/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_NOGO",
+  "seeds_ok":0/5,
+  "alpha":0.1,
+  "piso_held_out":0.04,
+  "protocol":"split_cp_contiguous_no_row_bootstrap",
+  "claims_fastj_improves_sindy":false,
+  "nota":"boot_median_err e diagnostico Cascata C; nao entra no GO",
+  "web_principle":"esindy_cp_residual_split",
+  "rows":[{"seed":"0x4E360D01","test_mean_err":0.004469,"form_ok":true,"q_cal":0.002152,"coverage":0.0000,"cov_ok":false,"n_cal":24,"n_test":24,"boot_median_err":3.832009,"boot_diag_ok":false,"ok":false},{"seed":"0x4E360D02","test_mean_err":0.000555,"form_ok":true,"q_cal":0.000831,"coverage":0.8333,"cov_ok":false,"n_cal":24,"n_test":24,"boot_median_err":0.717885,"boot_diag_ok":false,"ok":false},{"seed":"0x4E360D03","test_mean_err":0.001304,"form_ok":true,"q_cal":0.001053,"coverage":0.2917,"cov_ok":false,"n_cal":24,"n_test":24,"boot_median_err":8.746996,"boot_diag_ok":false,"ok":false},{"seed":"0x4E360D04","test_mean_err":0.000669,"form_ok":true,"q_cal":0.001002,"coverage":0.8333,"cov_ok":false,"n_cal":24,"n_test":24,"boot_median_err":2.522349,"boot_diag_ok":false,"ok":false},{"seed":"0x4E360D05","test_mean_err":0.001004,"form_ok":true,"q_cal":0.001029,"coverage":0.4583,"cov_ok":false,"n_cal":24,"n_test":24,"boot_median_err":3.713996,"boot_diag_ok":false,"ok":false}],
+  "autoridade":120
+}

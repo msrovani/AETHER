@@ -144,11 +144,30 @@ fn confidence(candidate: &LawCandidate) -> f32 {
     (1.0 - candidate.residual.clamp(0.0, 1.0)) as f32
 }
 
-/// Ajusta a lei na série de treino e mede o erro em held-out.
+/// Resíduos absolutos ponto a ponto `|dx/dt_obs − rhs|` médios por passo.
+fn point_abs_residuals(sindy: &SindyEquationDiscoverer, window: &[[f32; 2]], dt: f64) -> Vec<f64> {
+    let mut out = Vec::new();
+    for pair in window.windows(2) {
+        let x = pair[0];
+        let observed = [
+            f64::from(pair[1][0] - x[0]) / dt,
+            f64::from(pair[1][1] - x[1]) / dt,
+        ];
+        let predicted = sindy.rhs_active([f64::from(x[0]), f64::from(x[1])]);
+        out.push(0.5 * ((predicted[0] - observed[0]).abs() + (predicted[1] - observed[1]).abs()));
+    }
+    out
+}
+
+/// Ajusta a lei na série de treino e devolve resíduos ponto a ponto em `window`.
 ///
-/// `train` e `held_out` são pares de estado `[x1, x2]` amostrados com o mesmo
-/// `dt`. Devolve `None` para série curta, `dt` inválido ou ajuste degenerado.
-pub fn fit_law(train: &[[f32; 2]], held_out: &[[f32; 2]], dt: f32) -> Option<DistilledLaw> {
+/// Usado por split-conformal (cal/test) **sem** bootstrap de linhas — contraste
+/// com a Cascata C (E-SINDy resample) que destruiu held-out.
+pub fn fit_law_point_residuals(
+    train: &[[f32; 2]],
+    window: &[[f32; 2]],
+    dt: f32,
+) -> Option<(DistilledLaw, Vec<f64>)> {
     let mut sindy = SindyEquationDiscoverer::streaming(dt, 0.02).ok()?;
     for sample in train {
         sindy.push(*sample);
@@ -167,25 +186,14 @@ pub fn fit_law(train: &[[f32; 2]], held_out: &[[f32; 2]], dt: f32) -> Option<Dis
         return None;
     }
 
-    let dt = f64::from(dt);
-    let mut err = 0.0f64;
-    let mut n = 0u32;
-    for pair in held_out.windows(2) {
-        let x = pair[0];
-        let observed = [
-            f64::from(pair[1][0] - x[0]) / dt,
-            f64::from(pair[1][1] - x[1]) / dt,
-        ];
-        let predicted = sindy.rhs_active([f64::from(x[0]), f64::from(x[1])]);
-        err += 0.5 * ((predicted[0] - observed[0]).abs() + (predicted[1] - observed[1]).abs());
-        n += 1;
-    }
-    if n == 0 {
+    let dt64 = f64::from(dt);
+    let residuals = point_abs_residuals(&sindy, window, dt64);
+    if residuals.is_empty() {
         return None;
     }
-    let held_out_err = err / f64::from(n);
-    let samples = (train.len() + held_out.len()) as u32;
-    Some(DistilledLaw {
+    let held_out_err = residuals.iter().sum::<f64>() / residuals.len() as f64;
+    let samples = (train.len() + window.len()) as u32;
+    let law = DistilledLaw {
         candidate: LawCandidate {
             held_out_err,
             active_terms: terms.len() as u32,
@@ -196,7 +204,16 @@ pub fn fit_law(train: &[[f32; 2]], held_out: &[[f32; 2]], dt: f32) -> Option<Dis
         structure: structure_digest(&terms),
         coefficients: coefficient_digest(&terms),
         terms,
-    })
+    };
+    Some((law, residuals))
+}
+
+/// Ajusta a lei na série de treino e mede o erro em held-out.
+///
+/// `train` e `held_out` são pares de estado `[x1, x2]` amostrados com o mesmo
+/// `dt`. Devolve `None` para série curta, `dt` inválido ou ajuste degenerado.
+pub fn fit_law(train: &[[f32; 2]], held_out: &[[f32; 2]], dt: f32) -> Option<DistilledLaw> {
+    fit_law_point_residuals(train, held_out, dt).map(|(law, _)| law)
 }
 
 /// Decide uma lei destilada contra o ledger existente.

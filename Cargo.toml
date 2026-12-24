@@ -368,3 +368,13 @@ path = "examples/cascade_b_extract_conf_probe.rs"
 name = "cascade_c_glaw_fastj_probe"
 path = "examples/cascade_c_glaw_fastj_probe.rs"
 required-features = ["agent"]
+
+[[example]]
+name = "glaw_residual_cp_probe"
+path = "examples/glaw_residual_cp_probe.rs"
+required-features = ["agent"]
+
+[[example]]
+name = "glaw_enbpi_lite_probe"
+path = "examples/glaw_enbpi_lite_probe.rs"
+required-features = ["agent"]

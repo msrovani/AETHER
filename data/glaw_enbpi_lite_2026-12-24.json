@@ -1,0 +1,16 @@
+{
+  "schema":"aether.glaw_enbpi_lite/1",
+  "promotes_gate":false,
+  "decisao":"SONDA_NOGO",
+  "seeds_ok":0/5,
+  "alpha":0.1,
+  "W":20,
+  "train_n":40,
+  "piso_held_out":0.04,
+  "protocol":"enbpi_lite_sliding_quantile_single_fit_no_row_bootstrap",
+  "claims_fastj_improves_sindy":false,
+  "contraste":"nao_reescreve_glaw_residual_cp_split",
+  "web_principle":"enbpi_sliding_residual_cp",
+  "rows":[{"seed":"0x4E360E01","mean_err":0.005024,"form_ok":true,"coverage":0.0769,"covered":3,"n_checks":39,"W":20,"cov_ok":false,"n_resid":59,"ok":false},{"seed":"0x4E360E02","mean_err":0.001645,"form_ok":true,"coverage":0.6410,"covered":25,"n_checks":39,"W":20,"cov_ok":false,"n_resid":59,"ok":false},{"seed":"0x4E360E03","mean_err":0.004192,"form_ok":true,"coverage":0.2308,"covered":9,"n_checks":39,"W":20,"cov_ok":false,"n_resid":59,"ok":false},{"seed":"0x4E360E04","mean_err":0.004362,"form_ok":true,"coverage":0.1795,"covered":7,"n_checks":39,"W":20,"cov_ok":false,"n_resid":59,"ok":false},{"seed":"0x4E360E05","mean_err":0.000382,"form_ok":true,"coverage":0.8462,"covered":33,"n_checks":39,"W":20,"cov_ok":false,"n_resid":59,"ok":false}],
+  "autoridade":120
+}
