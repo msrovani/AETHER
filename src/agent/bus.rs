@@ -62,6 +62,13 @@ fn trio_dec_status(opts: &TrioOpts) -> DecTomadaStatus {
     DecTomadaStatus::from_env_with(opts.agent_cfg.as_ref().and_then(|c| c.policy.as_ref()))
 }
 
+/// T-MOE-HIER: leitor de status (default-off); `may_enable` intacto até A5.
+fn trio_hier_moe_status(opts: &TrioOpts) -> crate::agent::hier_moe::HierMoeStatus {
+    crate::agent::hier_moe::HierMoeStatus::from_env_with(
+        opts.agent_cfg.as_ref().and_then(|c| c.policy.as_ref()),
+    )
+}
+
 /// Executa o fio: parse → (OOV cite | solve) → certify → learn ≤120 → HITL se High.
 pub fn run_trio_turn(text: &str, opts: &TrioOpts) -> TrioTurn {
     let mut parser = ParserPort::new();
@@ -94,6 +101,7 @@ pub fn run_trio_turn(text: &str, opts: &TrioOpts) -> TrioTurn {
         ),
         ("language_caps".into(), caps_json(&caps)),
         ("t_dec".into(), dec_json(&dec)),
+        ("t_moe_hier".into(), trio_hier_moe_status(opts).to_json()),
         ("t_nl_out".into(), scribe_meta),
         (
             "auth_cap_learn".into(),

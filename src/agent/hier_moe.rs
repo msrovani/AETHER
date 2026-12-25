@@ -386,6 +386,17 @@ pub struct HierMoeStatus {
 impl HierMoeStatus {
     /// Flags de runtime, sem medida (default: off).
     pub fn from_env() -> Self {
+        Self::from_env_with(None)
+    }
+
+    /// Espelho de `dec.vega` / `agent.linucb`: aceita `PolicyMemory` na assinatura
+    /// para o leitor de produção, mas **não** entra em [`Self::may_enable`].
+    ///
+    /// HEAD: não há chave `agent.hier_moe` em `PolicyMemory` (só env
+    /// `AETHER_HIER_MOE` + feature + medida A5). Inventar política no enable
+    /// exigiria HITL — o leitor reporta status; o roteamento MoE permanece
+    /// default-off até artefato A5.
+    pub fn from_env_with(_policy: Option<&super::policy::PolicyMemory>) -> Self {
         let env_on = matches!(
             std::env::var("AETHER_HIER_MOE")
                 .ok()
@@ -402,6 +413,25 @@ impl HierMoeStatus {
             fwd: None,
             rev: None,
         }
+    }
+
+    /// Inventário de tomada para o barramento (`T-MOE-HIER`): `enabled` segue
+    /// [`Self::may_enable`] (nunca promove roteamento sem medida A5).
+    pub fn as_tomada_lite(&self) -> crate::core::telemetry_bus::TomadaStatusLite {
+        use crate::core::telemetry_bus::TomadaStatusLite;
+        let reason = if !self.feature_on {
+            "feature_off"
+        } else if !self.env_on {
+            "env_off_default"
+        } else if !self.lsh_ok() {
+            "awaiting_a5_measure"
+        } else {
+            "may_enable"
+        };
+        let mut lite = TomadaStatusLite::new("T-MOE-HIER", "lsh_rerank").with_reason(reason);
+        lite.enabled = self.may_enable();
+        lite.degraded = !self.may_enable();
+        lite
     }
 
     /// Anexa a medida fwd do gate.
@@ -544,6 +574,14 @@ mod tests {
         assert!(j.contains("\"may_enable\":false"));
         assert!(j.contains("\"default_path\":false"));
         assert!(j.contains("\"blocks_tnl_in\":false"));
+        // from_env_with ignora PolicyMemory para may_enable (sem chave HEAD).
+        let mut mem = crate::agent::policy::PolicyMemory::new();
+        mem.propose("agent.hier_moe", "1");
+        let with_pol = HierMoeStatus::from_env_with(Some(&mem));
+        assert_eq!(with_pol.may_enable(), s.may_enable());
+        let lite = with_pol.as_tomada_lite();
+        assert_eq!(lite.tomada, "T-MOE-HIER");
+        assert!(!lite.enabled);
     }
 
     #[test]

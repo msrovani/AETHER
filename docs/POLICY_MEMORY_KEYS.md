@@ -30,6 +30,7 @@ HITL Medium também `kill`, por herança do parser de env). Qualquer outro valor
 | `AETHER_AGENT_KILL` | kill switch global do agente |
 | `AETHER_HITL_TOKEN` | segredo HITL do host (comparado em tempo constante) |
 | `AETHER_SHELL_KILL` | kill do backend de shell |
+| `AETHER_HIER_MOE` | opt-in de **status**/compilação do T-MOE-HIER (`HierMoeStatus`); **não** há chave `PolicyMemory` — `may_enable` = feature `hier_moe` ∧ env ∧ medida A5 (`lsh_ok`). Leitor de produção em `bus.rs` (`t_moe_hier`), `api/mod.rs` (`/props` + `publish_telemetry` → `T-MOE-HIER`). Roteamento MoE hierárquico continua default-off até artefato A5 |
 
 ## Como injetar
 

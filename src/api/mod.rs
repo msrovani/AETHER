@@ -1451,6 +1451,12 @@ fn props(
                 ("s0", s0_json),
                 ("tomadas", Json::Arr(tomadas)),
                 ("telemetry_bus", bus_stats),
+                // Leitor de status T-MOE-HIER (default-off): sem lock do agente;
+                // `may_enable`/roteamento MoE inalterado até artefato A5.
+                (
+                    "hier_moe",
+                    crate::agent::HierMoeStatus::from_env_with(st.policy.as_ref()).to_json(),
+                ),
             ]),
         ),
     ])
@@ -1725,7 +1731,7 @@ fn publish_telemetry(state: &Mutex<ApiState>, metrics: crate::agent::AgentMetric
     let mut snap = TelemetrySnapshot::empty();
     // UB-05: medir a prova custa ~1,8 µs; amostrar a cada K requests mantém o
     // valor publicado sem pagar a medição em 100% dos pedidos.
-    let (latency, dec) = {
+    let (latency, dec, hier_moe) = {
         let mut st = lock_state(state);
         st.telemetry_calls = st.telemetry_calls.wrapping_add(1);
         if st.telemetry_calls == 1 || st.telemetry_calls % TELEMETRY_SAMPLE_EVERY == 0 {
@@ -1734,6 +1740,7 @@ fn publish_telemetry(state: &Mutex<ApiState>, metrics: crate::agent::AgentMetric
         (
             st.invariant_latency_us,
             DecTomadaStatus::from_env_with(st.policy.as_ref()).lite(),
+            crate::agent::HierMoeStatus::from_env_with(st.policy.as_ref()).as_tomada_lite(),
         )
     };
     snap.supervision =
@@ -1755,6 +1762,8 @@ fn publish_telemetry(state: &Mutex<ApiState>, metrics: crate::agent::AgentMetric
     moe.enabled = cfg!(feature = "agent");
     moe.degraded = false;
     snap.push_tomada(moe); // T-MOE (Classe B)
+                           // T-MOE-HIER: status default-off; enabled == may_enable (exige medida A5).
+    snap.push_tomada(hier_moe);
     let mut xp = TomadaStatusLite::new("T-XP", "ising").with_reason("solver_t1");
     xp.enabled = true;
     xp.degraded = false;
@@ -4689,6 +4698,31 @@ mod tests {
         state.lock().expect("lock").policy = None;
         publish_telemetry(&state, crate::agent::AgentMetrics::default());
         assert!(!tdec_enabled(&state));
+    }
+
+    #[test]
+    fn telemetria_hier_moe_status_default_off_sem_promover() {
+        let prev = std::env::var("AETHER_HIER_MOE").ok();
+        std::env::remove_var("AETHER_HIER_MOE");
+        let state = Mutex::new(ApiState::new());
+        publish_telemetry(&state, crate::agent::AgentMetrics::default());
+        let snap = state.lock().expect("lock").bus.latest().expect("snap");
+        let hier = snap.tomadas[..snap.tomadas_len]
+            .iter()
+            .find(|t| t.tomada == "T-MOE-HIER")
+            .expect("T-MOE-HIER no inventário");
+        assert!(
+            !hier.enabled,
+            "sem medida A5 / env off: may_enable deve ser false"
+        );
+        assert!(hier.degraded);
+        let status = crate::agent::HierMoeStatus::from_env_with(None);
+        assert!(!status.may_enable());
+        assert_eq!(status.feature_on, cfg!(feature = "hier_moe"));
+        match prev {
+            Some(v) => std::env::set_var("AETHER_HIER_MOE", v),
+            None => std::env::remove_var("AETHER_HIER_MOE"),
+        }
     }
 
     #[test]
