@@ -5,6 +5,24 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.9.16] — 2026-12-25
+
+### Corrigido
+
+- **SleepCycle:** semeadura só quando o episódio `accepted > 0` (1 ep/`run_once`);
+  lote misto não aliasa `origin_key` ruidosa em `sleep/law/{family}`;
+  `working_seeded > 0` reporta `max_authority = 120`. Gate C4/C4b GO
+  (`docs/SLEEP_HIER_MOE_CLOSE_2026-12-25.md`).
+
+### Adicionado
+
+- **Leitor de produção `HierMoeStatus` (default-off):** `from_env_with` /
+  `as_tomada_lite`; trio `t_moe_hier`; `/props` + telemetria `T-MOE-HIER`.
+  `may_enable` / roteamento MoE intactos até artefato A5; sem chave
+  `PolicyMemory` (só `AETHER_HIER_MOE` + feature + medida).
+
+## [Unreleased — acervo pré-0.9.16]
+
 ### Adicionado
 
 - **Custo de lei instrumentado e E1 endurecido (`law_pruning`):**
