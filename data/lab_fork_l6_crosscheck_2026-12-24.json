@@ -1,0 +1,125 @@
+{
+  "ok": true,
+  "action": "propose",
+  "authority": 120,
+  "effect": null,
+  "effect_allowed": false,
+  "lab": "aether-lab",
+  "stack": "lab-bridge",
+  "promotes_gate": false,
+  "ts_utc": "2026-12-24T22:48:29.556850+00:00",
+  "op": "lab_fork_l6_crosscheck",
+  "decisao": "GO",
+  "justificativa": "LabForkSmoke ok; âncoras NOGO cruzadas; view Rust fail-closed; corrupt/missing",
+  "metrics": {
+    "lab_fork_smoke": {
+      "steps": [
+        {
+          "label": "cinto",
+          "returncode": 0,
+          "ok": true,
+          "stdout_tail": ": \"effect_obj\", \"rejected\": true, \"envelope_safe\": true, \"pass\": true}, {\"case\": \"effect_allowed\", \"rejected\": true, \"envelope_safe\": true, \"pass\": true}]}, \"note\": \"LAB_CINTO â€” nÃ£o promove gate\"}\n"
+        },
+        {
+          "label": "train",
+          "returncode": 0,
+          "ok": true,
+          "stdout_tail": "m\": 8, \"loss_first\": 0.3944969177246094, \"loss_last\": 0.002793061314150691, \"loss_dropped\": true, \"torch\": \"2.15.0+cpu\", \"cuda_available\": false}, \"note\": \"LAB smoke â€” nÃ£o promove G1â€“G7 nem T0\"}\n"
+        }
+      ],
+      "ok": true
+    },
+    "nogo_anchors": {
+      "L2_hit_rate": 0.330078125,
+      "L2_hit_rate_expected": 0.330078125,
+      "L2_hit_rate_match": true,
+      "l2b_corr_fix_D64_K16384_p25_hit": 0.988525390625,
+      "l2b_corr_fix_expected": 0.9885,
+      "l2b_corr_fix_match": true,
+      "L2c_eff_anchor": 0.037109375,
+      "L2c_eff_expected": 0.037109375,
+      "L2c_eff_match": true,
+      "L2c_decisao": "NOGO",
+      "L2c_n_go_cells": 0,
+      "view_rows": [
+        {
+          "path": "data/lab_dense_am_2026-12-24.json",
+          "op": "dense_am",
+          "decisao": "NOGO",
+          "action": "propose",
+          "authority": 120,
+          "effect_allowed": false,
+          "promotes_gate": false
+        },
+        {
+          "path": "data/lab_dense_am_l2b_corr_fix_2026-12-24.json",
+          "op": "dense_am_l2b_corr_fix",
+          "decisao": "NOGO",
+          "action": "propose",
+          "authority": 120,
+          "effect_allowed": false,
+          "promotes_gate": false
+        },
+        {
+          "path": "data/lab_dense_am_l2c_2026-12-24.json",
+          "op": "dense_am_l2c",
+          "decisao": "NOGO",
+          "action": "propose",
+          "authority": 120,
+          "effect_allowed": false,
+          "promotes_gate": false
+        },
+        {
+          "path": "data/lab_cinto_2026-12-24.json",
+          "op": "cinto_smoke",
+          "decisao": "GO",
+          "action": "propose",
+          "authority": 120,
+          "effect_allowed": false,
+          "promotes_gate": false
+        },
+        {
+          "path": "data/lab_gibbs_2026-12-24.json",
+          "op": "langevin_smoke",
+          "decisao": "GO",
+          "action": "propose",
+          "authority": 120,
+          "effect_allowed": false,
+          "promotes_gate": false
+        },
+        {
+          "path": "data/lab_sandbox_2026-12-24.json",
+          "op": "sandbox_curriculum",
+          "decisao": "GO",
+          "action": "propose",
+          "authority": 120,
+          "effect_allowed": false,
+          "promotes_gate": false
+        }
+      ]
+    },
+    "fail_closed_corrupt": {
+      "corrupt_path": "C:\\Users\\msrov\\AppData\\Local\\Temp\\aether_l6_r0hb23fh\\corrupt.json",
+      "parsed": false,
+      "error": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+      "invented_go": false,
+      "fail_closed": true
+    },
+    "fail_closed_missing": {
+      "path": "C:\\Users\\msrov\\Documents\\AETHER\\data\\lab_DOES_NOT_EXIST_l6.json",
+      "exists": false,
+      "skipped_ok": true,
+      "invented_go": false,
+      "fail_closed": true
+    },
+    "rust_lab_fork_view_tests": {
+      "returncode": 0,
+      "ok": true,
+      "tests_seen": true,
+      "stdout_tail": "\nrunning 2 tests\ntest dashboard::lab_fork_view::tests::fail_closed_corrupt_json_never_invents_go ... ok\ntest dashboard::lab_fork_view::tests::crosscheck_nogo_anchors_from_disk ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 728 filtered out; finished in 0.02s\n\n",
+      "stderr_tail": "piling egui_system_font_provider v0.38.1\n   Compiling egui-winit v0.38.1\n   Compiling egui_glow v0.38.1\n   Compiling eframe v0.38.1\n   Compiling aether_engine v0.9.15 (C:\\Users\\msrov\\Documents\\AETHER)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 19s\n     Running unittests src\\lib.rs (target\\debug\\build\\aether_engine/801fc377b1433f9c\\out\\aether_engine-801fc377b1433f9c.exe)\n"
+    },
+    "job_kind": "LabForkSmoke"
+  },
+  "note": "LAB_L6 — runtime smoke + cross JSON (não só cargo check)"
+}

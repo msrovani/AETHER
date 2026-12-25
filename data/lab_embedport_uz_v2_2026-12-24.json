@@ -1,0 +1,1165 @@
+{
+  "ok": true,
+  "action": "propose",
+  "authority": 120,
+  "effect": null,
+  "effect_allowed": false,
+  "lab": "aether-lab",
+  "stack": "pytorch-sidecar",
+  "promotes_gate": false,
+  "ts_utc": "2026-12-25T02:48:52.872155+00:00",
+  "op": "embedport_uz_v2",
+  "decisao": "NOGO",
+  "justificativa": "plain r32 hit=0.2891 iso=0.8984 dcos=0.0004 cov=0.414 fa=80 ece=0.7525 lex_sep=False checks={'key_r32_beats_iso': False, 'key_r32_dcos_pos': True, 'key_r32_cov_ge_050': False, 'any_r1664_partial': False, 'lex_control_separated': False, 'noise_on_centered_unit': True, 'tau_005_intact': True, 'no_zca': True, 'no_verdict_wire': True}",
+  "metrics": {
+    "prereg": "docs/W_LAB_EMBEDPORT_UZ_V2_PREREG_2026-12-24.md",
+    "donor": {
+      "model_id": "BAAI/bge-m3",
+      "dim": 1024,
+      "pooling": "cls",
+      "weights_path": "C:\\Users\\msrov\\.cache\\huggingface\\hub\\models--BAAI--bge-m3\\snapshots\\5617a9f61b028005a4858fdac845db406aefb181",
+      "weights_sha256": {}
+    },
+    "noise_applied_to": "centered_unit",
+    "tau_margin": 0.05,
+    "tau_note": "0.05 ≈ 1.6σ em D_eff=1024 (informativo)",
+    "confidence_formula": "p = clamp(max_j cos(cleaned_i, bank_j), 0, 1); cleaned = U U^T noise_A(centered_unit); calib=eval_id[0:64]; n_bins=10",
+    "go_checks": {
+      "key_r32_beats_iso": false,
+      "key_r32_dcos_pos": true,
+      "key_r32_cov_ge_050": false,
+      "any_r1664_partial": false,
+      "lex_control_separated": false,
+      "noise_on_centered_unit": true,
+      "tau_005_intact": true,
+      "no_zca": true,
+      "no_verdict_wire": true
+    },
+    "key_cell": "centered+plain r=32"
+  },
+  "arms": {
+    "plain": {
+      "arm": "plain",
+      "mu_fit_norm": 21.20766258239746,
+      "spectrum": {
+        "s_top8": [
+          7.293478012084961,
+          7.085668563842773,
+          6.489459037780762,
+          6.053112506866455,
+          5.8574748039245605,
+          5.3522210121154785,
+          4.293233871459961,
+          3.522097110748291
+        ],
+        "explained_var_by_r": [
+          {
+            "r": 4,
+            "explained_var": 0.3557709572236135
+          },
+          {
+            "r": 8,
+            "explained_var": 0.5389609676913008
+          },
+          {
+            "r": 16,
+            "explained_var": 0.6756592226044082
+          },
+          {
+            "r": 32,
+            "explained_var": 0.8282390850192483
+          },
+          {
+            "r": 64,
+            "explained_var": 0.9600156540926289
+          }
+        ],
+        "participation_ratio": 21.567608711792445,
+        "participation_ratio_without_s1": 22.574361240739112
+      },
+      "cells": [
+        {
+          "r": 8,
+          "arm": "plain",
+          "noise_applied_to": "centered_unit",
+          "cos_in_eval": 0.7517767548561096,
+          "cos_out_eval": 0.7131661772727966,
+          "delta_cos": -0.03861057758331299,
+          "hit_uncond": 0.1640625,
+          "coverage": 0.5078125,
+          "false_act": 136,
+          "false_act_breakdown": {
+            "eval_id": 116,
+            "recombo": 19,
+            "atoms": 0,
+            "iso": 1
+          },
+          "iso_heldout": {
+            "hit": 0.19921875,
+            "cos_in": 0.7494232058525085,
+            "cos_out": 0.06644600629806519,
+            "delta_cos": -0.6829771995544434,
+            "beats_iso": false
+          },
+          "ood_recombo": {
+            "kind": "recombo",
+            "N": 128,
+            "cos_in": 0.7466062307357788,
+            "cos_out": 0.3924000561237335,
+            "delta_cos": -0.3542061746120453,
+            "hit_at_1": 0.09375,
+            "false_act_local": 19
+          },
+          "ood_atoms": {
+            "kind": "novel_atoms",
+            "N": 128,
+            "cos_in": 0.7504969835281372,
+            "cos_out": 0.4536336660385132,
+            "delta_cos": -0.296863317489624,
+            "hit_at_1": 0.2109375,
+            "false_act_local": 0
+          },
+          "confidence_formula": "p = clamp(max_j cos(cleaned_i, bank_j), 0, 1) after U-projection of noise-A(centered_unit); n_bins=10; calib=eval[0:64]",
+          "p_top1_median_raw": 0.8650214672088623,
+          "p_top1_median_clamped": 0.8650214672088623,
+          "ece_calib": {
+            "ece": 0.8239415287971497,
+            "brier": 0.7141193151473999,
+            "n_bins": 10
+          },
+          "accounting": {
+            "N": 512,
+            "r": 8,
+            "D_eff": 1024,
+            "bits_U": 262144,
+            "bits_Z": 131072,
+            "bits_mu": 32768,
+            "bits_U_plus_Z": 393216,
+            "bits_U_plus_mu_plus_Z": 425984,
+            "bits_dados": 16777216,
+            "ratio_uz": 0.0234375,
+            "ratio_u_mu_z": 0.025390625,
+            "eff_slots": 0.25,
+            "kib_U": 32.0,
+            "kib_Z": 16.0,
+            "kib_mu": 4.0,
+            "kib_U_Z": 48.0,
+            "kib_U_mu_Z": 52.0,
+            "kib_dados": 2048.0,
+            "eff_uz_mu_at_99": 0.0,
+            "eff_uz_mu_at_50": 0.0
+          },
+          "spectrum_PR": 21.567608711792445,
+          "spectrum_s_top8": [
+            7.293478012084961,
+            7.085668563842773,
+            6.489459037780762,
+            6.053112506866455,
+            5.8574748039245605,
+            5.3522210121154785,
+            4.293233871459961,
+            3.522097110748291
+          ]
+        },
+        {
+          "r": 16,
+          "arm": "plain",
+          "noise_applied_to": "centered_unit",
+          "cos_in_eval": 0.7505623698234558,
+          "cos_out_eval": 0.7348470687866211,
+          "delta_cos": -0.015715301036834717,
+          "hit_uncond": 0.1953125,
+          "coverage": 0.5,
+          "false_act": 114,
+          "false_act_breakdown": {
+            "eval_id": 111,
+            "recombo": 1,
+            "atoms": 0,
+            "iso": 2
+          },
+          "iso_heldout": {
+            "hit": 0.59765625,
+            "cos_in": 0.7505568265914917,
+            "cos_out": 0.09284638613462448,
+            "delta_cos": -0.6577104404568672,
+            "beats_iso": false
+          },
+          "ood_recombo": {
+            "kind": "recombo",
+            "N": 128,
+            "cos_in": 0.747855007648468,
+            "cos_out": 0.4681047797203064,
+            "delta_cos": -0.2797502279281616,
+            "hit_at_1": 0.6171875,
+            "false_act_local": 1
+          },
+          "ood_atoms": {
+            "kind": "novel_atoms",
+            "N": 128,
+            "cos_in": 0.7498640418052673,
+            "cos_out": 0.4911431074142456,
+            "delta_cos": -0.25872093439102173,
+            "hit_at_1": 0.3515625,
+            "false_act_local": 0
+          },
+          "confidence_formula": "p = clamp(max_j cos(cleaned_i, bank_j), 0, 1) after U-projection of noise-A(centered_unit); n_bins=10; calib=eval[0:64]",
+          "p_top1_median_raw": 0.8533104658126831,
+          "p_top1_median_clamped": 0.8533104658126831,
+          "ece_calib": {
+            "ece": 0.809228777885437,
+            "brier": 0.6887747645378113,
+            "n_bins": 10
+          },
+          "accounting": {
+            "N": 512,
+            "r": 16,
+            "D_eff": 1024,
+            "bits_U": 524288,
+            "bits_Z": 262144,
+            "bits_mu": 32768,
+            "bits_U_plus_Z": 786432,
+            "bits_U_plus_mu_plus_Z": 819200,
+            "bits_dados": 16777216,
+            "ratio_uz": 0.046875,
+            "ratio_u_mu_z": 0.048828125,
+            "eff_slots": 0.25,
+            "kib_U": 64.0,
+            "kib_Z": 32.0,
+            "kib_mu": 4.0,
+            "kib_U_Z": 96.0,
+            "kib_U_mu_Z": 100.0,
+            "kib_dados": 2048.0,
+            "eff_uz_mu_at_99": 0.0,
+            "eff_uz_mu_at_50": 0.0
+          },
+          "spectrum_PR": 21.567608711792445,
+          "spectrum_s_top8": [
+            7.293478012084961,
+            7.085668563842773,
+            6.489459037780762,
+            6.053112506866455,
+            5.8574748039245605,
+            5.3522210121154785,
+            4.293233871459961,
+            3.522097110748291
+          ]
+        },
+        {
+          "r": 32,
+          "arm": "plain",
+          "noise_applied_to": "centered_unit",
+          "cos_in_eval": 0.7482552528381348,
+          "cos_out_eval": 0.7486763596534729,
+          "delta_cos": 0.00042110681533813477,
+          "hit_uncond": 0.2890625,
+          "coverage": 0.4140625,
+          "false_act": 80,
+          "false_act_breakdown": {
+            "eval_id": 80,
+            "recombo": 0,
+            "atoms": 0,
+            "iso": 0
+          },
+          "iso_heldout": {
+            "hit": 0.8984375,
+            "cos_in": 0.7505967020988464,
+            "cos_out": 0.13287800550460815,
+            "delta_cos": -0.6177186965942383,
+            "beats_iso": false
+          },
+          "ood_recombo": {
+            "kind": "recombo",
+            "N": 128,
+            "cos_in": 0.7473691701889038,
+            "cos_out": 0.5390408635139465,
+            "delta_cos": -0.20832830667495728,
+            "hit_at_1": 0.9453125,
+            "false_act_local": 0
+          },
+          "ood_atoms": {
+            "kind": "novel_atoms",
+            "N": 128,
+            "cos_in": 0.7498798370361328,
+            "cos_out": 0.5246182680130005,
+            "delta_cos": -0.22526156902313232,
+            "hit_at_1": 0.6953125,
+            "false_act_local": 0
+          },
+          "confidence_formula": "p = clamp(max_j cos(cleaned_i, bank_j), 0, 1) after U-projection of noise-A(centered_unit); n_bins=10; calib=eval[0:64]",
+          "p_top1_median_raw": 0.8203990459442139,
+          "p_top1_median_clamped": 0.8203990459442139,
+          "ece_calib": {
+            "ece": 0.752494215965271,
+            "brier": 0.6285962462425232,
+            "n_bins": 10
+          },
+          "accounting": {
+            "N": 512,
+            "r": 32,
+            "D_eff": 1024,
+            "bits_U": 1048576,
+            "bits_Z": 524288,
+            "bits_mu": 32768,
+            "bits_U_plus_Z": 1572864,
+            "bits_U_plus_mu_plus_Z": 1605632,
+            "bits_dados": 16777216,
+            "ratio_uz": 0.09375,
+            "ratio_u_mu_z": 0.095703125,
+            "eff_slots": 0.25,
+            "kib_U": 128.0,
+            "kib_Z": 64.0,
+            "kib_mu": 4.0,
+            "kib_U_Z": 192.0,
+            "kib_U_mu_Z": 196.0,
+            "kib_dados": 2048.0,
+            "eff_uz_mu_at_99": 0.0,
+            "eff_uz_mu_at_50": 0.0
+          },
+          "spectrum_PR": 21.567608711792445,
+          "spectrum_s_top8": [
+            7.293478012084961,
+            7.085668563842773,
+            6.489459037780762,
+            6.053112506866455,
+            5.8574748039245605,
+            5.3522210121154785,
+            4.293233871459961,
+            3.522097110748291
+          ]
+        },
+        {
+          "r": 64,
+          "arm": "plain",
+          "noise_applied_to": "centered_unit",
+          "cos_in_eval": 0.7523930668830872,
+          "cos_out_eval": 0.7806078195571899,
+          "delta_cos": 0.028214752674102783,
+          "hit_uncond": 0.5625,
+          "coverage": 0.375,
+          "false_act": 36,
+          "false_act_breakdown": {
+            "eval_id": 36,
+            "recombo": 0,
+            "atoms": 0,
+            "iso": 0
+          },
+          "iso_heldout": {
+            "hit": 0.99609375,
+            "cos_in": 0.7515661716461182,
+            "cos_out": 0.18635162711143494,
+            "delta_cos": -0.5652145445346832,
+            "beats_iso": false
+          },
+          "ood_recombo": {
+            "kind": "recombo",
+            "N": 128,
+            "cos_in": 0.7509845495223999,
+            "cos_out": 0.6074477434158325,
+            "delta_cos": -0.14353680610656738,
+            "hit_at_1": 1.0,
+            "false_act_local": 0
+          },
+          "ood_atoms": {
+            "kind": "novel_atoms",
+            "N": 128,
+            "cos_in": 0.7452435493469238,
+            "cos_out": 0.567713737487793,
+            "delta_cos": -0.17752981185913086,
+            "hit_at_1": 0.9296875,
+            "false_act_local": 0
+          },
+          "confidence_formula": "p = clamp(max_j cos(cleaned_i, bank_j), 0, 1) after U-projection of noise-A(centered_unit); n_bins=10; calib=eval[0:64]",
+          "p_top1_median_raw": 0.8043497204780579,
+          "p_top1_median_clamped": 0.8043497204780579,
+          "ece_calib": {
+            "ece": 0.48744332790374756,
+            "brier": 0.44085124135017395,
+            "n_bins": 10
+          },
+          "accounting": {
+            "N": 512,
+            "r": 64,
+            "D_eff": 1024,
+            "bits_U": 2097152,
+            "bits_Z": 1048576,
+            "bits_mu": 32768,
+            "bits_U_plus_Z": 3145728,
+            "bits_U_plus_mu_plus_Z": 3178496,
+            "bits_dados": 16777216,
+            "ratio_uz": 0.1875,
+            "ratio_u_mu_z": 0.189453125,
+            "eff_slots": 0.25,
+            "kib_U": 256.0,
+            "kib_Z": 128.0,
+            "kib_mu": 4.0,
+            "kib_U_Z": 384.0,
+            "kib_U_mu_Z": 388.0,
+            "kib_dados": 2048.0,
+            "eff_uz_mu_at_99": 0.0,
+            "eff_uz_mu_at_50": 1.3195876288659794
+          },
+          "spectrum_PR": 21.567608711792445,
+          "spectrum_s_top8": [
+            7.293478012084961,
+            7.085668563842773,
+            6.489459037780762,
+            6.053112506866455,
+            5.8574748039245605,
+            5.3522210121154785,
+            4.293233871459961,
+            3.522097110748291
+          ]
+        }
+      ]
+    },
+    "E1CANON1": {
+      "arm": "E1CANON1",
+      "mu_fit_norm": 24.26038360595703,
+      "spectrum": {
+        "s_top8": [
+          7.283448219299316,
+          6.6613450050354,
+          6.490935325622559,
+          6.1683197021484375,
+          5.682568073272705,
+          5.597966194152832,
+          5.221721172332764,
+          4.113426208496094
+        ],
+        "explained_var_by_r": [
+          {
+            "r": 4,
+            "explained_var": 0.34687999514082296
+          },
+          {
+            "r": 8,
+            "explained_var": 0.5574570663085965
+          },
+          {
+            "r": 16,
+            "explained_var": 0.7080079580049539
+          },
+          {
+            "r": 32,
+            "explained_var": 0.857118337488605
+          },
+          {
+            "r": 64,
+            "explained_var": 0.968958755498434
+          }
+        ],
+        "participation_ratio": 21.24924654753524,
+        "participation_ratio_without_s1": 22.11993121626051
+      },
+      "cells": [
+        {
+          "r": 8,
+          "arm": "E1CANON1",
+          "noise_applied_to": "centered_unit",
+          "cos_in_eval": 0.7526875734329224,
+          "cos_out_eval": 0.7306399345397949,
+          "delta_cos": -0.02204763889312744,
+          "hit_uncond": 0.17578125,
+          "coverage": 0.48046875,
+          "false_act": 173,
+          "false_act_breakdown": {
+            "eval_id": 101,
+            "recombo": 71,
+            "atoms": 0,
+            "iso": 1
+          },
+          "iso_heldout": {
+            "hit": 0.17578125,
+            "cos_in": 0.7507489323616028,
+            "cos_out": 0.06154848635196686,
+            "delta_cos": -0.6892004460096359,
+            "beats_iso": false
+          },
+          "ood_recombo": {
+            "kind": "recombo",
+            "N": 128,
+            "cos_in": 0.7530027031898499,
+            "cos_out": 0.46781402826309204,
+            "delta_cos": -0.2851886749267578,
+            "hit_at_1": 0.078125,
+            "false_act_local": 71
+          },
+          "ood_atoms": {
+            "kind": "novel_atoms",
+            "N": 128,
+            "cos_in": 0.7511033415794373,
+            "cos_out": 0.5221859812736511,
+            "delta_cos": -0.22891736030578613,
+            "hit_at_1": 0.171875,
+            "false_act_local": 0
+          },
+          "confidence_formula": "p = clamp(max_j cos(cleaned_i, bank_j), 0, 1) after U-projection of noise-A(centered_unit); n_bins=10; calib=eval[0:64]",
+          "p_top1_median_raw": 0.8506829738616943,
+          "p_top1_median_clamped": 0.8506829738616943,
+          "ece_calib": {
+            "ece": 0.7655445337295532,
+            "brier": 0.6514844298362732,
+            "n_bins": 10
+          },
+          "accounting": {
+            "N": 512,
+            "r": 8,
+            "D_eff": 1024,
+            "bits_U": 262144,
+            "bits_Z": 131072,
+            "bits_mu": 32768,
+            "bits_U_plus_Z": 393216,
+            "bits_U_plus_mu_plus_Z": 425984,
+            "bits_dados": 16777216,
+            "ratio_uz": 0.0234375,
+            "ratio_u_mu_z": 0.025390625,
+            "eff_slots": 0.25,
+            "kib_U": 32.0,
+            "kib_Z": 16.0,
+            "kib_mu": 4.0,
+            "kib_U_Z": 48.0,
+            "kib_U_mu_Z": 52.0,
+            "kib_dados": 2048.0,
+            "eff_uz_mu_at_99": 0.0,
+            "eff_uz_mu_at_50": 0.0
+          },
+          "spectrum_PR": 21.24924654753524,
+          "spectrum_s_top8": [
+            7.283448219299316,
+            6.6613450050354,
+            6.490935325622559,
+            6.1683197021484375,
+            5.682568073272705,
+            5.597966194152832,
+            5.221721172332764,
+            4.113426208496094
+          ]
+        },
+        {
+          "r": 16,
+          "arm": "E1CANON1",
+          "noise_applied_to": "centered_unit",
+          "cos_in_eval": 0.7505288124084473,
+          "cos_out_eval": 0.7746399641036987,
+          "delta_cos": 0.024111151695251465,
+          "hit_uncond": 0.43359375,
+          "coverage": 0.43359375,
+          "false_act": 66,
+          "false_act_breakdown": {
+            "eval_id": 63,
+            "recombo": 3,
+            "atoms": 0,
+            "iso": 0
+          },
+          "iso_heldout": {
+            "hit": 0.56640625,
+            "cos_in": 0.7506740093231201,
+            "cos_out": 0.09169812500476837,
+            "delta_cos": -0.6589758843183517,
+            "beats_iso": false
+          },
+          "ood_recombo": {
+            "kind": "recombo",
+            "N": 128,
+            "cos_in": 0.7525311708450317,
+            "cos_out": 0.5856114029884338,
+            "delta_cos": -0.1669197678565979,
+            "hit_at_1": 0.6015625,
+            "false_act_local": 3
+          },
+          "ood_atoms": {
+            "kind": "novel_atoms",
+            "N": 128,
+            "cos_in": 0.7520503997802734,
+            "cos_out": 0.5530328750610352,
+            "delta_cos": -0.19901752471923828,
+            "hit_at_1": 0.5078125,
+            "false_act_local": 0
+          },
+          "confidence_formula": "p = clamp(max_j cos(cleaned_i, bank_j), 0, 1) after U-projection of noise-A(centered_unit); n_bins=10; calib=eval[0:64]",
+          "p_top1_median_raw": 0.8169754147529602,
+          "p_top1_median_clamped": 0.8169754147529602,
+          "ece_calib": {
+            "ece": 0.43966442346572876,
+            "brier": 0.4485567808151245,
+            "n_bins": 10
+          },
+          "accounting": {
+            "N": 512,
+            "r": 16,
+            "D_eff": 1024,
+            "bits_U": 524288,
+            "bits_Z": 262144,
+            "bits_mu": 32768,
+            "bits_U_plus_Z": 786432,
+            "bits_U_plus_mu_plus_Z": 819200,
+            "bits_dados": 16777216,
+            "ratio_uz": 0.046875,
+            "ratio_u_mu_z": 0.048828125,
+            "eff_slots": 0.25,
+            "kib_U": 64.0,
+            "kib_Z": 32.0,
+            "kib_mu": 4.0,
+            "kib_U_Z": 96.0,
+            "kib_U_mu_Z": 100.0,
+            "kib_dados": 2048.0,
+            "eff_uz_mu_at_99": 0.0,
+            "eff_uz_mu_at_50": 0.0
+          },
+          "spectrum_PR": 21.24924654753524,
+          "spectrum_s_top8": [
+            7.283448219299316,
+            6.6613450050354,
+            6.490935325622559,
+            6.1683197021484375,
+            5.682568073272705,
+            5.597966194152832,
+            5.221721172332764,
+            4.113426208496094
+          ]
+        },
+        {
+          "r": 32,
+          "arm": "E1CANON1",
+          "noise_applied_to": "centered_unit",
+          "cos_in_eval": 0.7480483055114746,
+          "cos_out_eval": 0.8011612296104431,
+          "delta_cos": 0.053112924098968506,
+          "hit_uncond": 0.73828125,
+          "coverage": 0.484375,
+          "false_act": 16,
+          "false_act_breakdown": {
+            "eval_id": 16,
+            "recombo": 0,
+            "atoms": 0,
+            "iso": 0
+          },
+          "iso_heldout": {
+            "hit": 0.9453125,
+            "cos_in": 0.7516506910324097,
+            "cos_out": 0.1307503581047058,
+            "delta_cos": -0.6209003329277039,
+            "beats_iso": false
+          },
+          "ood_recombo": {
+            "kind": "recombo",
+            "N": 128,
+            "cos_in": 0.7445974349975586,
+            "cos_out": 0.6303480267524719,
+            "delta_cos": -0.11424940824508667,
+            "hit_at_1": 0.9296875,
+            "false_act_local": 0
+          },
+          "ood_atoms": {
+            "kind": "novel_atoms",
+            "N": 128,
+            "cos_in": 0.7495819330215454,
+            "cos_out": 0.5809450745582581,
+            "delta_cos": -0.16863685846328735,
+            "hit_at_1": 0.84375,
+            "false_act_local": 0
+          },
+          "confidence_formula": "p = clamp(max_j cos(cleaned_i, bank_j), 0, 1) after U-projection of noise-A(centered_unit); n_bins=10; calib=eval[0:64]",
+          "p_top1_median_raw": 0.8115918040275574,
+          "p_top1_median_clamped": 0.8115918040275574,
+          "ece_calib": {
+            "ece": 0.20552800595760345,
+            "brier": 0.28331735730171204,
+            "n_bins": 10
+          },
+          "accounting": {
+            "N": 512,
+            "r": 32,
+            "D_eff": 1024,
+            "bits_U": 1048576,
+            "bits_Z": 524288,
+            "bits_mu": 32768,
+            "bits_U_plus_Z": 1572864,
+            "bits_U_plus_mu_plus_Z": 1605632,
+            "bits_dados": 16777216,
+            "ratio_uz": 0.09375,
+            "ratio_u_mu_z": 0.095703125,
+            "eff_slots": 0.25,
+            "kib_U": 128.0,
+            "kib_Z": 64.0,
+            "kib_mu": 4.0,
+            "kib_U_Z": 192.0,
+            "kib_U_mu_Z": 196.0,
+            "kib_dados": 2048.0,
+            "eff_uz_mu_at_99": 0.0,
+            "eff_uz_mu_at_50": 2.6122448979591835
+          },
+          "spectrum_PR": 21.24924654753524,
+          "spectrum_s_top8": [
+            7.283448219299316,
+            6.6613450050354,
+            6.490935325622559,
+            6.1683197021484375,
+            5.682568073272705,
+            5.597966194152832,
+            5.221721172332764,
+            4.113426208496094
+          ]
+        },
+        {
+          "r": 64,
+          "arm": "E1CANON1",
+          "noise_applied_to": "centered_unit",
+          "cos_in_eval": 0.7488528490066528,
+          "cos_out_eval": 0.8317307233810425,
+          "delta_cos": 0.08287787437438965,
+          "hit_uncond": 0.953125,
+          "coverage": 0.7890625,
+          "false_act": 3,
+          "false_act_breakdown": {
+            "eval_id": 3,
+            "recombo": 0,
+            "atoms": 0,
+            "iso": 0
+          },
+          "iso_heldout": {
+            "hit": 1.0,
+            "cos_in": 0.7500274181365967,
+            "cos_out": 0.18628747761249542,
+            "delta_cos": -0.5637399405241013,
+            "beats_iso": false
+          },
+          "ood_recombo": {
+            "kind": "recombo",
+            "N": 128,
+            "cos_in": 0.7505598068237305,
+            "cos_out": 0.6928414106369019,
+            "delta_cos": -0.05771839618682861,
+            "hit_at_1": 1.0,
+            "false_act_local": 0
+          },
+          "ood_atoms": {
+            "kind": "novel_atoms",
+            "N": 128,
+            "cos_in": 0.7539277076721191,
+            "cos_out": 0.6430776715278625,
+            "delta_cos": -0.11085003614425659,
+            "hit_at_1": 0.984375,
+            "false_act_local": 0
+          },
+          "confidence_formula": "p = clamp(max_j cos(cleaned_i, bank_j), 0, 1) after U-projection of noise-A(centered_unit); n_bins=10; calib=eval[0:64]",
+          "p_top1_median_raw": 0.8319113850593567,
+          "p_top1_median_clamped": 0.8319113850593567,
+          "ece_calib": {
+            "ece": 0.15230999886989594,
+            "brier": 0.05348001420497894,
+            "n_bins": 10
+          },
+          "accounting": {
+            "N": 512,
+            "r": 64,
+            "D_eff": 1024,
+            "bits_U": 2097152,
+            "bits_Z": 1048576,
+            "bits_mu": 32768,
+            "bits_U_plus_Z": 3145728,
+            "bits_U_plus_mu_plus_Z": 3178496,
+            "bits_dados": 16777216,
+            "ratio_uz": 0.1875,
+            "ratio_u_mu_z": 0.189453125,
+            "eff_slots": 0.25,
+            "kib_U": 256.0,
+            "kib_Z": 128.0,
+            "kib_mu": 4.0,
+            "kib_U_Z": 384.0,
+            "kib_U_mu_Z": 388.0,
+            "kib_dados": 2048.0,
+            "eff_uz_mu_at_99": 0.0,
+            "eff_uz_mu_at_50": 1.3195876288659794
+          },
+          "spectrum_PR": 21.24924654753524,
+          "spectrum_s_top8": [
+            7.283448219299316,
+            6.6613450050354,
+            6.490935325622559,
+            6.1683197021484375,
+            5.682568073272705,
+            5.597966194152832,
+            5.221721172332764,
+            4.113426208496094
+          ]
+        }
+      ]
+    },
+    "random_lex": {
+      "arm": "random_lex",
+      "mu_fit_norm": 22.395498275756836,
+      "spectrum": {
+        "s_top8": [
+          8.830482482910156,
+          6.604257583618164,
+          6.253256797790527,
+          5.453211307525635,
+          5.050511837005615,
+          4.8354387283325195,
+          4.299862384796143,
+          3.8018884658813477
+        ],
+        "explained_var_by_r": [
+          {
+            "r": 4,
+            "explained_var": 0.37194219791680705
+          },
+          {
+            "r": 8,
+            "explained_var": 0.5317709552034185
+          },
+          {
+            "r": 16,
+            "explained_var": 0.6682780819348164
+          },
+          {
+            "r": 32,
+            "explained_var": 0.820062459828724
+          },
+          {
+            "r": 64,
+            "explained_var": 0.9584767746603963
+          }
+        ],
+        "participation_ratio": 19.61417525808131,
+        "participation_ratio_without_s1": 25.859613440299924
+      },
+      "cells": [
+        {
+          "r": 8,
+          "arm": "random_lex",
+          "noise_applied_to": "centered_unit",
+          "cos_in_eval": 0.7519972920417786,
+          "cos_out_eval": 0.6973298192024231,
+          "delta_cos": -0.05466747283935547,
+          "hit_uncond": 0.17578125,
+          "coverage": 0.14453125,
+          "false_act": 28,
+          "false_act_breakdown": {
+            "eval_id": 23,
+            "recombo": 4,
+            "atoms": 0,
+            "iso": 1
+          },
+          "iso_heldout": {
+            "hit": 0.22265625,
+            "cos_in": 0.7495307922363281,
+            "cos_out": 0.06314541399478912,
+            "delta_cos": -0.686385378241539,
+            "beats_iso": false
+          },
+          "ood_recombo": {
+            "kind": "recombo",
+            "N": 128,
+            "cos_in": 0.7541097402572632,
+            "cos_out": 0.5475091934204102,
+            "delta_cos": -0.20660054683685303,
+            "hit_at_1": 0.1328125,
+            "false_act_local": 4
+          },
+          "ood_atoms": {
+            "kind": "novel_atoms",
+            "N": 128,
+            "cos_in": 0.7535611987113953,
+            "cos_out": 0.5973148941993713,
+            "delta_cos": -0.15624630451202393,
+            "hit_at_1": 0.0859375,
+            "false_act_local": 0
+          },
+          "confidence_formula": "p = clamp(max_j cos(cleaned_i, bank_j), 0, 1) after U-projection of noise-A(centered_unit); n_bins=10; calib=eval[0:64]",
+          "p_top1_median_raw": 0.7662096619606018,
+          "p_top1_median_clamped": 0.7662096619606018,
+          "ece_calib": {
+            "ece": 0.7509334087371826,
+            "brier": 0.5808427929878235,
+            "n_bins": 10
+          },
+          "accounting": {
+            "N": 512,
+            "r": 8,
+            "D_eff": 1024,
+            "bits_U": 262144,
+            "bits_Z": 131072,
+            "bits_mu": 32768,
+            "bits_U_plus_Z": 393216,
+            "bits_U_plus_mu_plus_Z": 425984,
+            "bits_dados": 16777216,
+            "ratio_uz": 0.0234375,
+            "ratio_u_mu_z": 0.025390625,
+            "eff_slots": 0.25,
+            "kib_U": 32.0,
+            "kib_Z": 16.0,
+            "kib_mu": 4.0,
+            "kib_U_Z": 48.0,
+            "kib_U_mu_Z": 52.0,
+            "kib_dados": 2048.0,
+            "eff_uz_mu_at_99": 0.0,
+            "eff_uz_mu_at_50": 0.0
+          },
+          "spectrum_PR": 19.61417525808131,
+          "spectrum_s_top8": [
+            8.830482482910156,
+            6.604257583618164,
+            6.253256797790527,
+            5.453211307525635,
+            5.050511837005615,
+            4.8354387283325195,
+            4.299862384796143,
+            3.8018884658813477
+          ]
+        },
+        {
+          "r": 16,
+          "arm": "random_lex",
+          "noise_applied_to": "centered_unit",
+          "cos_in_eval": 0.7528175115585327,
+          "cos_out_eval": 0.7387917637825012,
+          "delta_cos": -0.014025747776031494,
+          "hit_uncond": 0.37890625,
+          "coverage": 0.13671875,
+          "false_act": 17,
+          "false_act_breakdown": {
+            "eval_id": 14,
+            "recombo": 3,
+            "atoms": 0,
+            "iso": 0
+          },
+          "iso_heldout": {
+            "hit": 0.53515625,
+            "cos_in": 0.7539501190185547,
+            "cos_out": 0.09272658824920654,
+            "delta_cos": -0.6612235307693481,
+            "beats_iso": false
+          },
+          "ood_recombo": {
+            "kind": "recombo",
+            "N": 128,
+            "cos_in": 0.7493174076080322,
+            "cos_out": 0.5974128246307373,
+            "delta_cos": -0.15190458297729492,
+            "hit_at_1": 0.296875,
+            "false_act_local": 3
+          },
+          "ood_atoms": {
+            "kind": "novel_atoms",
+            "N": 128,
+            "cos_in": 0.7500923275947571,
+            "cos_out": 0.625982940196991,
+            "delta_cos": -0.12410938739776611,
+            "hit_at_1": 0.203125,
+            "false_act_local": 0
+          },
+          "confidence_formula": "p = clamp(max_j cos(cleaned_i, bank_j), 0, 1) after U-projection of noise-A(centered_unit); n_bins=10; calib=eval[0:64]",
+          "p_top1_median_raw": 0.7744344472885132,
+          "p_top1_median_clamped": 0.7744344472885132,
+          "ece_calib": {
+            "ece": 0.4909403920173645,
+            "brier": 0.4373094439506531,
+            "n_bins": 10
+          },
+          "accounting": {
+            "N": 512,
+            "r": 16,
+            "D_eff": 1024,
+            "bits_U": 524288,
+            "bits_Z": 262144,
+            "bits_mu": 32768,
+            "bits_U_plus_Z": 786432,
+            "bits_U_plus_mu_plus_Z": 819200,
+            "bits_dados": 16777216,
+            "ratio_uz": 0.046875,
+            "ratio_u_mu_z": 0.048828125,
+            "eff_slots": 0.25,
+            "kib_U": 64.0,
+            "kib_Z": 32.0,
+            "kib_mu": 4.0,
+            "kib_U_Z": 96.0,
+            "kib_U_mu_Z": 100.0,
+            "kib_dados": 2048.0,
+            "eff_uz_mu_at_99": 0.0,
+            "eff_uz_mu_at_50": 0.0
+          },
+          "spectrum_PR": 19.61417525808131,
+          "spectrum_s_top8": [
+            8.830482482910156,
+            6.604257583618164,
+            6.253256797790527,
+            5.453211307525635,
+            5.050511837005615,
+            4.8354387283325195,
+            4.299862384796143,
+            3.8018884658813477
+          ]
+        },
+        {
+          "r": 32,
+          "arm": "random_lex",
+          "noise_applied_to": "centered_unit",
+          "cos_in_eval": 0.7522875070571899,
+          "cos_out_eval": 0.758359432220459,
+          "delta_cos": 0.006071925163269043,
+          "hit_uncond": 0.63671875,
+          "coverage": 0.30859375,
+          "false_act": 12,
+          "false_act_breakdown": {
+            "eval_id": 11,
+            "recombo": 1,
+            "atoms": 0,
+            "iso": 0
+          },
+          "iso_heldout": {
+            "hit": 0.94140625,
+            "cos_in": 0.7514316439628601,
+            "cos_out": 0.1314336657524109,
+            "delta_cos": -0.6199979782104492,
+            "beats_iso": false
+          },
+          "ood_recombo": {
+            "kind": "recombo",
+            "N": 128,
+            "cos_in": 0.7501038908958435,
+            "cos_out": 0.6474265456199646,
+            "delta_cos": -0.1026773452758789,
+            "hit_at_1": 0.7421875,
+            "false_act_local": 1
+          },
+          "ood_atoms": {
+            "kind": "novel_atoms",
+            "N": 128,
+            "cos_in": 0.7475331425666809,
+            "cos_out": 0.6529249548912048,
+            "delta_cos": -0.09460818767547607,
+            "hit_at_1": 0.375,
+            "false_act_local": 0
+          },
+          "confidence_formula": "p = clamp(max_j cos(cleaned_i, bank_j), 0, 1) after U-projection of noise-A(centered_unit); n_bins=10; calib=eval[0:64]",
+          "p_top1_median_raw": 0.7709188461303711,
+          "p_top1_median_clamped": 0.7709188461303711,
+          "ece_calib": {
+            "ece": 0.2424302101135254,
+            "brier": 0.250248521566391,
+            "n_bins": 10
+          },
+          "accounting": {
+            "N": 512,
+            "r": 32,
+            "D_eff": 1024,
+            "bits_U": 1048576,
+            "bits_Z": 524288,
+            "bits_mu": 32768,
+            "bits_U_plus_Z": 1572864,
+            "bits_U_plus_mu_plus_Z": 1605632,
+            "bits_dados": 16777216,
+            "ratio_uz": 0.09375,
+            "ratio_u_mu_z": 0.095703125,
+            "eff_slots": 0.25,
+            "kib_U": 128.0,
+            "kib_Z": 64.0,
+            "kib_mu": 4.0,
+            "kib_U_Z": 192.0,
+            "kib_U_mu_Z": 196.0,
+            "kib_dados": 2048.0,
+            "eff_uz_mu_at_99": 0.0,
+            "eff_uz_mu_at_50": 2.6122448979591835
+          },
+          "spectrum_PR": 19.61417525808131,
+          "spectrum_s_top8": [
+            8.830482482910156,
+            6.604257583618164,
+            6.253256797790527,
+            5.453211307525635,
+            5.050511837005615,
+            4.8354387283325195,
+            4.299862384796143,
+            3.8018884658813477
+          ]
+        },
+        {
+          "r": 64,
+          "arm": "random_lex",
+          "noise_applied_to": "centered_unit",
+          "cos_in_eval": 0.7534136772155762,
+          "cos_out_eval": 0.7844282388687134,
+          "delta_cos": 0.031014561653137207,
+          "hit_uncond": 0.9140625,
+          "coverage": 0.671875,
+          "false_act": 1,
+          "false_act_breakdown": {
+            "eval_id": 1,
+            "recombo": 0,
+            "atoms": 0,
+            "iso": 0
+          },
+          "iso_heldout": {
+            "hit": 0.99609375,
+            "cos_in": 0.7533296346664429,
+            "cos_out": 0.18838131427764893,
+            "delta_cos": -0.564948320388794,
+            "beats_iso": false
+          },
+          "ood_recombo": {
+            "kind": "recombo",
+            "N": 128,
+            "cos_in": 0.7510546445846558,
+            "cos_out": 0.7136210799217224,
+            "delta_cos": -0.03743356466293335,
+            "hit_at_1": 0.9765625,
+            "false_act_local": 0
+          },
+          "ood_atoms": {
+            "kind": "novel_atoms",
+            "N": 128,
+            "cos_in": 0.7467055916786194,
+            "cos_out": 0.696111261844635,
+            "delta_cos": -0.050594329833984375,
+            "hit_at_1": 0.7578125,
+            "false_act_local": 0
+          },
+          "confidence_formula": "p = clamp(max_j cos(cleaned_i, bank_j), 0, 1) after U-projection of noise-A(centered_unit); n_bins=10; calib=eval[0:64]",
+          "p_top1_median_raw": 0.7844282984733582,
+          "p_top1_median_clamped": 0.7844282984733582,
+          "ece_calib": {
+            "ece": 0.12306604534387589,
+            "brier": 0.11857032775878906,
+            "n_bins": 10
+          },
+          "accounting": {
+            "N": 512,
+            "r": 64,
+            "D_eff": 1024,
+            "bits_U": 2097152,
+            "bits_Z": 1048576,
+            "bits_mu": 32768,
+            "bits_U_plus_Z": 3145728,
+            "bits_U_plus_mu_plus_Z": 3178496,
+            "bits_dados": 16777216,
+            "ratio_uz": 0.1875,
+            "ratio_u_mu_z": 0.189453125,
+            "eff_slots": 0.25,
+            "kib_U": 256.0,
+            "kib_Z": 128.0,
+            "kib_mu": 4.0,
+            "kib_U_Z": 384.0,
+            "kib_U_mu_Z": 388.0,
+            "kib_dados": 2048.0,
+            "eff_uz_mu_at_99": 0.0,
+            "eff_uz_mu_at_50": 1.3195876288659794
+          },
+          "spectrum_PR": 19.61417525808131,
+          "spectrum_s_top8": [
+            8.830482482910156,
+            6.604257583618164,
+            6.253256797790527,
+            5.453211307525635,
+            5.050511837005615,
+            4.8354387283325195,
+            4.299862384796143,
+            3.8018884658813477
+          ]
+        }
+      ]
+    }
+  },
+  "note": "LAB_EMBEDPORT_UZ_V2 — centered_unit noise; bits_mu; plain GO; lex control"
+}

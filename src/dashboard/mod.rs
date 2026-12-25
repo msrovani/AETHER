@@ -48,7 +48,8 @@ pub use hitl_view::{
 pub use host_probe::{host_report_path, load_host_report, probe_and_save, HostReport};
 pub use jobs::{JobKind, JobPhase, JobRunner, JobSnapshot};
 pub use lab_fork_view::{
-    lab_fork_detail, lab_fork_program_line, load_lab_fork_view, LabArtifactRow, LabForkView,
+    lab_fork_detail, lab_fork_program_line, load_lab_fork_view, try_load_lab_json, LabArtifactRow,
+    LabForkView,
 };
 pub use model::{
     load_scorecard, DimCard, ScorecardView, ThroughputRegime, ThroughputView,

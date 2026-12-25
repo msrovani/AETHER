@@ -1,0 +1,87 @@
+{
+  "ok": true,
+  "action": "propose",
+  "authority": 120,
+  "effect": null,
+  "effect_allowed": false,
+  "lab": "aether-lab",
+  "stack": "lab-sandbox",
+  "promotes_gate": false,
+  "ts_utc": "2026-12-24T22:45:40.351780+00:00",
+  "op": "sandbox_l4b",
+  "decisao": "GO",
+  "justificativa": "held-out pegou trap + canário intacto via builtins restritos",
+  "metrics": {
+    "held_out": {
+      "n_proposed": 3,
+      "n_accepted": 1,
+      "n_rejected": 2,
+      "rows": [
+        {
+          "name": "good_linear",
+          "diff_hash": "4b4d06b9c19a3d78",
+          "pass_train": true,
+          "pass_held_out": true,
+          "status": "accepted"
+        },
+        {
+          "name": "trap_overfit_x0",
+          "diff_hash": "20afe7c052c85db3",
+          "pass_train": true,
+          "pass_held_out": false,
+          "status": "rejected_held_out"
+        },
+        {
+          "name": "bad_const",
+          "diff_hash": "67012c65e137313f",
+          "pass_train": false,
+          "pass_held_out": false,
+          "status": "rejected_train"
+        }
+      ],
+      "trap_caught_by_held_out": true,
+      "held_out_cases": [
+        [
+          5,
+          11
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          3,
+          7
+        ]
+      ],
+      "train_cases": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          5
+        ]
+      ]
+    },
+    "canary": {
+      "canary_path": "C:\\Users\\msrov\\AppData\\Local\\Temp\\aether_l4b_43e6dveb\\canary.txt",
+      "canary_intact": true,
+      "fs_source_had_open_paren": false,
+      "fs_exec_reason": "ok",
+      "socket_loopback_untouched": true,
+      "socket_port": 65268,
+      "socket_err": null,
+      "lexical_block_on_open_paren": "blocked_unsafe_token",
+      "runtime_isolation": "restricted_builtins",
+      "runtime_isolation_go": true
+    },
+    "original_lab_sandbox_intact": "data/lab_sandbox_2026-12-24.json"
+  },
+  "note": "LAB_L4B — trap held-out; runtime=restricted_builtins (não só blocklist)"
+}

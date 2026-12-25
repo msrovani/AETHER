@@ -1,0 +1,466 @@
+{
+  "ok": true,
+  "action": "propose",
+  "authority": 120,
+  "effect": null,
+  "effect_allowed": false,
+  "lab": "aether-lab",
+  "stack": "pytorch-sidecar",
+  "promotes_gate": false,
+  "ts_utc": "2026-12-24T23:01:03.466661+00:00",
+  "op": "dense_am_l2d",
+  "decisao": "GO",
+  "justificativa": "célula-chave D160×r8 GO; n_go_cells=4/6 | ERRATA#3: U+Z ratio=0.0578 (17.3x) eff=27.7 pat/KiB",
+  "data_family": "low_rank_subspace",
+  "noise_mode": "A_subst_p025_N0_1overD",
+  "metrics": {
+    "seed_base": 77057,
+    "n_seeds": 5,
+    "K_ref": 1024,
+    "r_list": [
+      4,
+      8,
+      16
+    ],
+    "D_list": [
+      64,
+      160
+    ],
+    "iters": [
+      1,
+      8,
+      32
+    ],
+    "l2b_eff_regua": 1.6,
+    "n_go_cells": 4,
+    "n_cells": 6,
+    "key_cell_D160_r8": {
+      "go": true,
+      "model_hit": 0.9970703125,
+      "oracle_hit": 0.9970703125,
+      "bits_ratio": 0.0078125
+    },
+    "prereg": "docs/W_LAB_DENSE_AM_L2D_PREREG_2026-12-24.md",
+    "errata": [
+      "#1 dtype/PCA/iso/noise/abl",
+      "#2 oracle_U + deltas PCA + ood tipado",
+      "#3 U vs U+Z accounting"
+    ],
+    "accounting_U_vs_UZ": {
+      "note": "ERRATA#3: bits_modelo_U is cleanup op only; full memory without bank is U+Z",
+      "D": 160,
+      "r": 8,
+      "K": 1024,
+      "dtype": "f32",
+      "bits_U": 40960,
+      "kib_U": 5.0,
+      "bits_Z": 262144,
+      "kib_Z": 32.0,
+      "bits_U_plus_Z": 303104,
+      "kib_U_plus_Z": 37.0,
+      "bits_dados_slots_f32": 5242880,
+      "kib_dados": 640.0,
+      "ratio_U_only_misleading": 0.0078125,
+      "ratio_U_plus_Z": 0.0578125,
+      "compression_U_plus_Z": 17.2972972972973,
+      "eff_pat_per_KiB_U_plus_Z": 27.675675675675677,
+      "eff_regua_l2b": 1.6,
+      "hit_at_1_median": 0.9970703125,
+      "beats_regua_with_full_UZ": true,
+      "do_not_sell": "5 KiB (U-only 128x) as if it stored 1024 identities"
+    }
+  },
+  "cells": [
+    {
+      "n_seeds": 5,
+      "D": 64,
+      "r": 4,
+      "K": 1024,
+      "model_kind": "svd_factored_U_iter_cleanup",
+      "dtype": "f32",
+      "bits_modelo": 8192,
+      "bits_dados": 2097152,
+      "bits_modelo_over_dados": 0.00390625,
+      "kib_modelo": 1.0,
+      "oracle_U_hit_median": 0.4365234375,
+      "oracle_U_cos_out_median": 0.9873316884040833,
+      "pca_hit_iter8_median": 0.4365234375,
+      "model_hit_iter8_median": 0.4365234375,
+      "model_dcos_iter8_median": 0.22125768661499023,
+      "ablation_hit": {
+        "1": 0.4365234375,
+        "8": 0.4365234375,
+        "32": 0.4365234375
+      },
+      "ablation_dcos": {
+        "1": 0.221257746219635,
+        "8": 0.22125768661499023,
+        "32": 0.22125738859176636
+      },
+      "delta_vs_pca_hit_median": 0.0,
+      "delta_vs_pca_cos_median": 0.0,
+      "bytes_model_vs_pca_factored": 0,
+      "eficiencia_nominal_pat_per_KiB": 1024.0,
+      "eficiencia_if_hit099_median": 0.0,
+      "ood_novel_dcos_median": 0.22242671251296997,
+      "ood_out_dcos_median": -0.5833621174097061,
+      "theory_note_r4": "r=4 K=1024: S^3 lotada — oracle_U_hit pode ficar <<0.99 sem ser bug",
+      "isotropic_control": {
+        "hit_at_1_median": 0.02734375,
+        "median_cos_out_median": 0.23498746752738953,
+        "expected_cos_out_approx": 0.25,
+        "structure_not_used_ok": true,
+        "collapsed_vs_slots": true,
+        "bits_modelo": 8192,
+        "bits_dados": 2097152
+      },
+      "verdict": {
+        "go": true,
+        "hit_gate": "near_oracle_geometry_limited",
+        "checks": {
+          "bits_ok": true,
+          "hit_ok": true,
+          "eff_ok": false,
+          "dcos_ok": true,
+          "abl_ok": true,
+          "abl_gain_8_vs_1": 0.0,
+          "iso_fail_ok": true,
+          "oracle_U_hit": 0.4365234375
+        }
+      },
+      "seeds": [
+        77125,
+        77142,
+        77159,
+        77176,
+        77193
+      ]
+    },
+    {
+      "n_seeds": 5,
+      "D": 64,
+      "r": 8,
+      "K": 1024,
+      "model_kind": "svd_factored_U_iter_cleanup",
+      "dtype": "f32",
+      "bits_modelo": 16384,
+      "bits_dados": 2097152,
+      "bits_modelo_over_dados": 0.0078125,
+      "kib_modelo": 2.0,
+      "oracle_U_hit_median": 0.90625,
+      "oracle_U_cos_out_median": 0.9645481109619141,
+      "pca_hit_iter8_median": 0.90625,
+      "model_hit_iter8_median": 0.90625,
+      "model_dcos_iter8_median": 0.20702850818634033,
+      "ablation_hit": {
+        "1": 0.90625,
+        "8": 0.90625,
+        "32": 0.90625
+      },
+      "ablation_dcos": {
+        "1": 0.20702862739562988,
+        "8": 0.20702850818634033,
+        "32": 0.20702826976776123
+      },
+      "delta_vs_pca_hit_median": 0.0,
+      "delta_vs_pca_cos_median": 0.0,
+      "bytes_model_vs_pca_factored": 0,
+      "eficiencia_nominal_pat_per_KiB": 512.0,
+      "eficiencia_if_hit099_median": 0.0,
+      "ood_novel_dcos_median": 0.2069982886314392,
+      "ood_out_dcos_median": -0.4999963641166687,
+      "theory_note_r4": null,
+      "isotropic_control": {
+        "hit_at_1_median": 0.1533203125,
+        "median_cos_out_median": 0.33416733145713806,
+        "expected_cos_out_approx": 0.3535533905932738,
+        "structure_not_used_ok": true,
+        "collapsed_vs_slots": true,
+        "bits_modelo": 16384,
+        "bits_dados": 2097152
+      },
+      "verdict": {
+        "go": true,
+        "hit_gate": "near_oracle_geometry_limited",
+        "checks": {
+          "bits_ok": true,
+          "hit_ok": true,
+          "eff_ok": false,
+          "dcos_ok": true,
+          "abl_ok": true,
+          "abl_gain_8_vs_1": 0.0,
+          "iso_fail_ok": true,
+          "oracle_U_hit": 0.90625
+        }
+      },
+      "seeds": [
+        77129,
+        77146,
+        77163,
+        77180,
+        77197
+      ]
+    },
+    {
+      "n_seeds": 5,
+      "D": 64,
+      "r": 16,
+      "K": 1024,
+      "model_kind": "svd_factored_U_iter_cleanup",
+      "dtype": "f32",
+      "bits_modelo": 32768,
+      "bits_dados": 2097152,
+      "bits_modelo_over_dados": 0.015625,
+      "kib_modelo": 4.0,
+      "oracle_U_hit_median": 0.9853515625,
+      "oracle_U_cos_out_median": 0.9276308417320251,
+      "pca_hit_iter8_median": 0.9853515625,
+      "model_hit_iter8_median": 0.9853515625,
+      "model_dcos_iter8_median": 0.1623569130897522,
+      "ablation_hit": {
+        "1": 0.9853515625,
+        "8": 0.9853515625,
+        "32": 0.9853515625
+      },
+      "ablation_dcos": {
+        "1": 0.16235673427581787,
+        "8": 0.1623569130897522,
+        "32": 0.1623571515083313
+      },
+      "delta_vs_pca_hit_median": 0.0,
+      "delta_vs_pca_cos_median": 0.0,
+      "bytes_model_vs_pca_factored": 0,
+      "eficiencia_nominal_pat_per_KiB": 256.0,
+      "eficiencia_if_hit099_median": 0.0,
+      "ood_novel_dcos_median": 0.16417980194091797,
+      "ood_out_dcos_median": -0.3765089213848114,
+      "theory_note_r4": null,
+      "isotropic_control": {
+        "hit_at_1_median": 0.55859375,
+        "median_cos_out_median": 0.46396923065185547,
+        "expected_cos_out_approx": 0.5,
+        "structure_not_used_ok": true,
+        "collapsed_vs_slots": false,
+        "bits_modelo": 32768,
+        "bits_dados": 2097152
+      },
+      "verdict": {
+        "go": false,
+        "hit_gate": "near_oracle_geometry_limited",
+        "checks": {
+          "bits_ok": true,
+          "hit_ok": true,
+          "eff_ok": false,
+          "dcos_ok": true,
+          "abl_ok": true,
+          "abl_gain_8_vs_1": 0.0,
+          "iso_fail_ok": false,
+          "oracle_U_hit": 0.9853515625
+        }
+      },
+      "seeds": [
+        77137,
+        77154,
+        77171,
+        77188,
+        77205
+      ]
+    },
+    {
+      "n_seeds": 5,
+      "D": 160,
+      "r": 4,
+      "K": 1024,
+      "model_kind": "svd_factored_U_iter_cleanup",
+      "dtype": "f32",
+      "bits_modelo": 20480,
+      "bits_dados": 5242880,
+      "bits_modelo_over_dados": 0.00390625,
+      "kib_modelo": 2.5,
+      "oracle_U_hit_median": 0.6953125,
+      "oracle_U_cos_out_median": 0.9944620132446289,
+      "pca_hit_iter8_median": 0.6953125,
+      "model_hit_iter8_median": 0.6953125,
+      "model_dcos_iter8_median": 0.23897546529769897,
+      "ablation_hit": {
+        "1": 0.6953125,
+        "8": 0.6953125,
+        "32": 0.6953125
+      },
+      "ablation_dcos": {
+        "1": 0.23897534608840942,
+        "8": 0.23897546529769897,
+        "32": 0.23897528648376465
+      },
+      "delta_vs_pca_hit_median": 0.0,
+      "delta_vs_pca_cos_median": 0.0,
+      "bytes_model_vs_pca_factored": 0,
+      "eficiencia_nominal_pat_per_KiB": 409.6,
+      "eficiencia_if_hit099_median": 0.0,
+      "ood_novel_dcos_median": 0.23939061164855957,
+      "ood_out_dcos_median": -0.6484701782464981,
+      "theory_note_r4": "r=4 K=1024: S^3 lotada — oracle_U_hit pode ficar <<0.99 sem ser bug",
+      "isotropic_control": {
+        "hit_at_1_median": 0.0322265625,
+        "median_cos_out_median": 0.1704820990562439,
+        "expected_cos_out_approx": 0.15811388300841897,
+        "structure_not_used_ok": true,
+        "collapsed_vs_slots": true,
+        "bits_modelo": 20480,
+        "bits_dados": 5242880
+      },
+      "verdict": {
+        "go": true,
+        "hit_gate": "near_oracle_geometry_limited",
+        "checks": {
+          "bits_ok": true,
+          "hit_ok": true,
+          "eff_ok": false,
+          "dcos_ok": true,
+          "abl_ok": true,
+          "abl_gain_8_vs_1": 0.0,
+          "iso_fail_ok": true,
+          "oracle_U_hit": 0.6953125
+        }
+      },
+      "seeds": [
+        77221,
+        77238,
+        77255,
+        77272,
+        77289
+      ]
+    },
+    {
+      "n_seeds": 5,
+      "D": 160,
+      "r": 8,
+      "K": 1024,
+      "model_kind": "svd_factored_U_iter_cleanup",
+      "dtype": "f32",
+      "bits_modelo": 40960,
+      "bits_dados": 5242880,
+      "bits_modelo_over_dados": 0.0078125,
+      "kib_modelo": 5.0,
+      "oracle_U_hit_median": 0.9970703125,
+      "oracle_U_cos_out_median": 0.9852226972579956,
+      "pca_hit_iter8_median": 0.9970703125,
+      "model_hit_iter8_median": 0.9970703125,
+      "model_dcos_iter8_median": 0.23276549577713013,
+      "ablation_hit": {
+        "1": 0.9970703125,
+        "8": 0.9970703125,
+        "32": 0.9970703125
+      },
+      "ablation_dcos": {
+        "1": 0.232765793800354,
+        "8": 0.23276549577713013,
+        "32": 0.2327646017074585
+      },
+      "delta_vs_pca_hit_median": 0.0,
+      "delta_vs_pca_cos_median": 0.0,
+      "bytes_model_vs_pca_factored": 0,
+      "eficiencia_nominal_pat_per_KiB": 204.8,
+      "eficiencia_if_hit099_median": 204.8,
+      "ood_novel_dcos_median": 0.230587899684906,
+      "ood_out_dcos_median": -0.5937161445617676,
+      "theory_note_r4": null,
+      "isotropic_control": {
+        "hit_at_1_median": 0.1474609375,
+        "median_cos_out_median": 0.2453509420156479,
+        "expected_cos_out_approx": 0.22360679774997896,
+        "structure_not_used_ok": true,
+        "collapsed_vs_slots": true,
+        "bits_modelo": 40960,
+        "bits_dados": 5242880
+      },
+      "verdict": {
+        "go": true,
+        "hit_gate": "hit_ge_099",
+        "checks": {
+          "bits_ok": true,
+          "hit_ok": true,
+          "eff_ok": true,
+          "dcos_ok": true,
+          "abl_ok": true,
+          "abl_gain_8_vs_1": 0.0,
+          "iso_fail_ok": true,
+          "oracle_U_hit": 0.9970703125
+        }
+      },
+      "seeds": [
+        77225,
+        77242,
+        77259,
+        77276,
+        77293
+      ]
+    },
+    {
+      "n_seeds": 5,
+      "D": 160,
+      "r": 16,
+      "K": 1024,
+      "model_kind": "svd_factored_U_iter_cleanup",
+      "dtype": "f32",
+      "bits_modelo": 81920,
+      "bits_dados": 5242880,
+      "bits_modelo_over_dados": 0.015625,
+      "kib_modelo": 10.0,
+      "oracle_U_hit_median": 1.0,
+      "oracle_U_cos_out_median": 0.9680752158164978,
+      "pca_hit_iter8_median": 1.0,
+      "model_hit_iter8_median": 1.0,
+      "model_dcos_iter8_median": 0.21335160732269287,
+      "ablation_hit": {
+        "1": 1.0,
+        "8": 1.0,
+        "32": 1.0
+      },
+      "ablation_dcos": {
+        "1": 0.21335160732269287,
+        "8": 0.21335160732269287,
+        "32": 0.21335113048553467
+      },
+      "delta_vs_pca_hit_median": 0.0,
+      "delta_vs_pca_cos_median": 0.0,
+      "bytes_model_vs_pca_factored": 0,
+      "eficiencia_nominal_pat_per_KiB": 102.4,
+      "eficiencia_if_hit099_median": 102.4,
+      "ood_novel_dcos_median": 0.21186232566833496,
+      "ood_out_dcos_median": -0.522472470998764,
+      "theory_note_r4": null,
+      "isotropic_control": {
+        "hit_at_1_median": 0.59375,
+        "median_cos_out_median": 0.3446284532546997,
+        "expected_cos_out_approx": 0.31622776601683794,
+        "structure_not_used_ok": true,
+        "collapsed_vs_slots": false,
+        "bits_modelo": 81920,
+        "bits_dados": 5242880
+      },
+      "verdict": {
+        "go": false,
+        "hit_gate": "hit_ge_099",
+        "checks": {
+          "bits_ok": true,
+          "hit_ok": true,
+          "eff_ok": true,
+          "dcos_ok": true,
+          "abl_ok": true,
+          "abl_gain_8_vs_1": 0.0,
+          "iso_fail_ok": false,
+          "oracle_U_hit": 1.0
+        }
+      },
+      "seeds": [
+        77233,
+        77250,
+        77267,
+        77284,
+        77301
+      ]
+    }
+  ],
+  "note": "LAB_L2D — low-rank; U fatorado; oracle_U; iso control; abl 1/8/32"
+}

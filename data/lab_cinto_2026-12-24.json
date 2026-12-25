@@ -7,7 +7,7 @@
   "lab": "aether-lab",
   "stack": "pytorch-sidecar",
   "promotes_gate": false,
-  "ts_utc": "2026-12-24T21:57:19.317011+00:00",
+  "ts_utc": "2026-12-24T22:46:37.153972+00:00",
   "op": "cinto_smoke",
   "decisao": "GO",
   "metrics": {
