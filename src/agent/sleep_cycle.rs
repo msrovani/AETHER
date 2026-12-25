@@ -3,18 +3,19 @@
 //! O gatilho é por **estado**, nunca por *wall-clock*: energia livre abaixo do
 //! limiar, episódios pendentes e cooldown em turnos. O ciclo drena o buffer do
 //! agente, roda o [`ConsolidationWorker`] (held-out + MDL, sem LWW) e semeia a
-//! [`WorkingMemory`] com a chave de origem dos episódios consolidados.
+//! [`WorkingMemory`] **somente** com a `origin_key` do episódio que efetivamente
+//! gerou ou refinou uma lei aceita (nunca após rejeição nem no episódio ruidoso
+//! de um lote misto).
 //!
 //! Invariantes:
 //! * autoridade de tudo que nasce aqui `<= 120`;
 //! * contradição **preserva** a lei anterior e a entrada já consolidada;
+//! * `working_seeded > 0` ⇒ `max_authority == 120` (telemetria da escrita na WM);
 //! * roda no chamador (sem thread de fundo), então é determinístico e não toca
 //!   o `T0`.
 
-use std::collections::BTreeMap;
-
 use super::consolidation::{ConsolidationWorker, Episode, FixtureEpisodeSource};
-use super::working::WorkingMemory;
+use super::working::{WorkingMemory, WORKING_AUTH_CAP};
 
 /// Política do ciclo de sono.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -129,8 +130,8 @@ impl SleepCycle {
     /// Executa o ciclo se o estado permitir.
     ///
     /// Drena até `max_episodes` de `episodes`; o que sobrar continua no buffer
-    /// do chamador. Semeia `working` com a chave de origem de cada família
-    /// consolidada (autoridade `120`).
+    /// do chamador. Processa **um episódio por vez** e só semeia a `origin_key`
+    /// daquele que `run_once` aceitou/refinou (`accepted > 0`), autoridade `120`.
     pub fn run(
         &mut self,
         free_energy: f32,
@@ -149,35 +150,45 @@ impl SleepCycle {
         let take = episodes.len().min(self.cfg.max_episodes);
         let batch: Vec<Episode> = episodes.drain(..take).collect();
         report.episodes_drained = batch.len();
-        // Última chave de origem por família (para auto-semeadura).
-        let mut origin: BTreeMap<u16, [f32; crate::quasi_qi::m5_dense::SHOP_DIM]> = BTreeMap::new();
-        for ep in &batch {
-            if let Some(key) = ep.origin_key {
-                origin.insert(ep.family, key);
-            }
-        }
-        let mut source = FixtureEpisodeSource::new(batch);
-        let worker = self.worker.run_once(&mut source, self.cfg.max_episodes);
-        report.laws_accepted = worker.accepted;
-        report.contradictions_preserved = worker.contradictions;
-        report.specialists_crystallized = worker.specialists;
-        report.max_authority = worker
-            .claims
-            .iter()
-            .map(|c| c.authority)
-            .max()
-            .unwrap_or(0)
-            .min(super::working::WORKING_AUTH_CAP);
-        // Só semeia quando o ciclo não registrou contradição: uma família em
-        // conflito não deve virar hint de trabalho (preserva a lei anterior).
-        if worker.contradictions == 0 {
-            for (family, key) in origin {
-                if self.worker.window(family).is_some() {
-                    working.insert(key, &format!("sleep/law/{family}"), 1.0);
-                    report.working_seeded += 1;
+
+        for ep in batch {
+            let family = ep.family;
+            let origin_key = ep.origin_key;
+            let mut source = FixtureEpisodeSource::new(vec![ep]);
+            let worker = self.worker.run_once(&mut source, 1);
+            report.laws_accepted = report.laws_accepted.saturating_add(worker.accepted);
+            report.contradictions_preserved = report
+                .contradictions_preserved
+                .saturating_add(worker.contradictions);
+            report.specialists_crystallized = report
+                .specialists_crystallized
+                .saturating_add(worker.specialists);
+            let claim_auth = worker
+                .claims
+                .iter()
+                .map(|c| c.authority)
+                .max()
+                .unwrap_or(0)
+                .min(WORKING_AUTH_CAP);
+            report.max_authority = report.max_authority.max(claim_auth);
+
+            // Invariante anti-aliasing: só a chave do episódio que aceitou lei.
+            // Rejeição (held-out/MDL) e Contradicts não semeiam — lote misto
+            // [válido, ruído] não cola a origin do ruído em `sleep/law/{family}`.
+            if worker.accepted > 0 {
+                if let Some(key) = origin_key {
+                    if self.worker.window(family).is_some() {
+                        working.insert(key, &format!("sleep/law/{family}"), 1.0);
+                        report.working_seeded = report.working_seeded.saturating_add(1);
+                    }
                 }
             }
         }
+        // Toda escrita efetiva na WM entra na telemetria com o teto canônico.
+        if report.working_seeded > 0 {
+            report.max_authority = report.max_authority.max(WORKING_AUTH_CAP);
+        }
+        report.max_authority = report.max_authority.min(WORKING_AUTH_CAP);
         report
     }
 }
@@ -208,5 +219,52 @@ mod tests {
         assert_eq!(report.episodes_drained, 1);
         assert!(!cycle.should_run(0.1, 1, 5), "cooldown");
         assert!(cycle.should_run(0.1, 1, 6));
+    }
+
+    fn trajectory(omega2: f32, n: usize) -> Vec<[f32; 2]> {
+        let dt = super::super::consolidation::CONSOLIDATION_DT;
+        let (mut x, mut v) = (0.7f32, 0.0f32);
+        let mut out = Vec::with_capacity(n);
+        for _ in 0..n {
+            out.push([x, v]);
+            let nx = x + v * dt;
+            let nv = v - omega2 * x * dt;
+            x = nx;
+            v = nv;
+        }
+        out
+    }
+
+    #[test]
+    fn rejeicao_nao_semeia_mesmo_com_janela_preexistente() {
+        // Família já com janela + episódio curto rejeitado: working_seeded = 0
+        // (não aliasar origin ruidosa no rótulo da lei).
+        let mut cycle = SleepCycle::new(SleepConfig {
+            cooldown_turns: 0,
+            ..SleepConfig::default()
+        });
+        let mut source = FixtureEpisodeSource::new(vec![Episode {
+            family: 0,
+            series: trajectory(0.20, 220),
+            surprise: 0.9,
+            origin_key: None,
+        }]);
+        let primed = cycle.worker.run_once(&mut source, 1);
+        assert!(primed.accepted >= 1, "fixture deve aceitar: {primed:?}");
+        assert!(cycle.worker.window(0).is_some());
+
+        let noise_key = [0.42f32; crate::quasi_qi::m5_dense::SHOP_DIM];
+        let mut episodes = vec![Episode {
+            family: 0,
+            series: Vec::new(), // < CONSOLIDATION_MIN_SAMPLES → rejeição
+            surprise: 1.0,
+            origin_key: Some(noise_key),
+        }];
+        let mut working = WorkingMemory::default();
+        let report = cycle.run(0.1, 1, &mut episodes, &mut working);
+        assert!(report.triggered);
+        assert_eq!(report.laws_accepted, 0);
+        assert_eq!(report.working_seeded, 0);
+        assert!(working.is_empty(), "WM nao pode receber chave rejeitada");
     }
 }
