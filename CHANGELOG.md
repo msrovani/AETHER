@@ -5,6 +5,19 @@ Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando a
 
 ## [Unreleased]
 
+## [0.9.17] — 2026-12-30
+
+### Adicionado
+
+- **Adequação Symthaea→AETHER (F0–F2 lab):** Evidence Table canônica
+  (`docs/EVIDENCE_TABLE.md`), plano
+  (`docs/ADAPTATION_SYMTHAEA_AETHER_2026-12-30.md`), gate
+  `t0_no_sgdb_io_gate`, `scripts/evidence_table_check.ps1`, harness lab
+  HDC↔FHRR e commitment F2 (`lab/sim/zkp_transition_attest.py`; ZK real =
+  F2b + allowlist HITL). Cascata: CI `symthaea-adapt`, Onda 0 G6+check soft,
+  hub `lab_fork_view`, `scripts/symthaea_adapt_smoke.ps1`,
+  `docs/OPERATOR_SHORTHAND.md` (`a/mm/d/v/c/p`).
+
 ## [0.9.16] — 2026-12-25
 
 ### Corrigido

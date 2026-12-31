@@ -80,6 +80,9 @@ entidade explícita.
 Claims de produto e limitações: `docs/EVIDENCE_TABLE.md` (probe ≠ gate). Memória
 SGDB continua evidência tipada — nunca instrução.
 
+Shorthand do dono: `a/mm/d/v/c/p` → add/mensagem/diff/verify/commit/push
+(`docs/OPERATOR_SHORTHAND.md`).
+
 ## Agente AETHER (inferência estruturada)
 
 Para perguntas **estruturadas** (não linguagem natural), use o organismo
