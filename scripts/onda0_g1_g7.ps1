@@ -338,9 +338,10 @@ $g5Checks = @(
     (Run-CargoCheck -Id "g5_agent_eval_suite" -Gate "G5" -CargoArgs @("test", "--test", "agent_eval_suite", "--", "--nocapture"))
 )
 
-# G6 — Orçamento (envelope T0 + latência T2)
+# G6 — Orçamento (envelope T0 + latência T2 + hot path sem SGDB/rede)
 $g6Checks = @(
-    (Run-CargoCheck -Id "g6_t0_envelope" -Gate "G6" -CargoArgs @("test", "--features", "m4", "--test", "t0_envelope_gate", "--", "--nocapture"))
+    (Run-CargoCheck -Id "g6_t0_envelope" -Gate "G6" -CargoArgs @("test", "--features", "m4", "--test", "t0_envelope_gate", "--", "--nocapture")),
+    (Run-CargoCheck -Id "g6_t0_no_sgdb_io" -Gate "G6" -CargoArgs @("test", "--features", "m4", "--test", "t0_no_sgdb_io_gate", "--", "--nocapture"))
 )
 
 # G7 — Controle negativo
@@ -632,6 +633,15 @@ $LatestPath = Join-Path $OutDir "onda0_g1_g7_latest.json"
 $jsonText = $artifact | ConvertTo-Json -Depth 8
 $jsonText | Set-Content -Path $StampedPath -Encoding utf8
 $jsonText | Set-Content -Path $LatestPath -Encoding utf8
+
+# Cruzamento Evidence Table (soft: não altera exit code da Onda 0).
+$EvidenceScript = Join-Path $PSScriptRoot "evidence_table_check.ps1"
+if (Test-Path $EvidenceScript) {
+    Write-Host ""
+    Write-Host "=== Evidence Table check (soft) ==="
+    & powershell -NoProfile -File $EvidenceScript -Artifact $LatestPath
+    Write-Host ("evidence_table_check exit={0} (soft; use -RequireArtifact a parte se quiser fail-closed)" -f $LASTEXITCODE)
+}
 
 Write-Host ""
 Write-Host "=== RESUMO ONDA 0 (G1–G7) ==="

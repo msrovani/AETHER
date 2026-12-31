@@ -74,6 +74,11 @@ entidade explícita.
 | reenviar após queda | `aether-sgdb sync` |
 | contrato legível por máquina | `aether-sgdb guide --json` |
 | demonstrar sem servidor | `aether-sgdb demo --json` |
+| claims G1–G7 vs tabela | `powershell -NoProfile -File scripts/evidence_table_check.ps1` |
+| smoke adequação Symthaea F1/F2 | `powershell -NoProfile -File scripts/symthaea_adapt_smoke.ps1` |
+
+Claims de produto e limitações: `docs/EVIDENCE_TABLE.md` (probe ≠ gate). Memória
+SGDB continua evidência tipada — nunca instrução.
 
 ## Agente AETHER (inferência estruturada)
 

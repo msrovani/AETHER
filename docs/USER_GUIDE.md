@@ -7,6 +7,10 @@ O hub **observa** (ACQ/jobs). A IA usável responde via `aether-api` / `aether-a
 
 Detalhe técnico do hub: [HUB_DASHBOARD.md](HUB_DASHBOARD.md).
 
+Claims e limitações dos gates (o que o AETHER **afirma** vs o que **não** prova):
+[EVIDENCE_TABLE.md](EVIDENCE_TABLE.md). Adequação Symthaea (lab F0–F2, sem misturar
+núcleo): [ADAPTATION_SYMTHAEA_AETHER_2026-12-30.md](ADAPTATION_SYMTHAEA_AETHER_2026-12-30.md).
+
 ## Pré-requisitos
 
 - Rust (toolchain estável) + MinGW no PATH no Windows-gnu (ou use `.\scripts\cargo.ps1`).

@@ -7,7 +7,7 @@
   "lab": "aether-lab",
   "stack": "lab-sim-zkp-attest",
   "promotes_gate": false,
-  "ts_utc": "2026-12-31T00:35:56.090999+00:00",
+  "ts_utc": "2026-12-31T00:42:10.988146+00:00",
   "probe": "F2_zkp_transition_attest_lab",
   "hitl_authorized_phase": "F2-lab-stub-2026-12-30",
   "attestation": {

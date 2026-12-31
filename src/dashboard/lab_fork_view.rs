@@ -50,6 +50,17 @@ struct RawLab {
     metrics: serde_json::Value,
     #[serde(default)]
     note: String,
+    /// Sonda Symthaea-adapt / SPIKE (ex.: SPIKE_05, F2 commitment).
+    #[serde(default)]
+    probe: String,
+    #[serde(default)]
+    top1_agree_rate: Option<f64>,
+    #[serde(default)]
+    go_probe: Option<bool>,
+    #[serde(default)]
+    verify_ok: Option<bool>,
+    #[serde(default)]
+    tamper_detect_ok: Option<bool>,
     /// Células densas (L2b corr / L2c) — opcional no envelope.
     #[serde(default)]
     cells: serde_json::Value,
@@ -70,6 +81,9 @@ const ARTIFACTS: &[&str] = &[
     "data/lab_sandbox_l4b_2026-12-24.json",
     "data/lab_bridge_2026-12-24.json",
     "data/lab_fork_l6_crosscheck_2026-12-24.json",
+    // Adequação Symthaea F1/F2 (propose-only; não promove gate)
+    "data/lab_hdc_fhrr_interop.json",
+    "data/lab_zkp_transition_attest.json",
 ];
 
 fn workspace_root() -> PathBuf {
@@ -108,13 +122,19 @@ fn load_one(path: &Path) -> Result<LabArtifactRow, String> {
     let summary = summarize(&raw);
     Ok(LabArtifactRow {
         path: path.to_path_buf(),
-        op: if raw.op.is_empty() {
-            "unknown".into()
-        } else {
+        op: if !raw.op.is_empty() {
             raw.op
+        } else if !raw.probe.is_empty() {
+            raw.probe.clone()
+        } else {
+            "unknown".into()
         },
         decisao: if raw.decisao.is_empty() {
-            "UNKNOWN".into()
+            if raw.promotes_gate {
+                "GATE?".into()
+            } else {
+                "PROBE".into()
+            }
         } else {
             raw.decisao
         },
@@ -144,6 +164,23 @@ fn summarize(raw: &RawLab) -> String {
     }
     if let Some(anchor) = l2c_eff_anchor(raw) {
         return anchor;
+    }
+    if !raw.probe.is_empty() {
+        let mut parts = vec![format!("probe={}", raw.probe)];
+        if let Some(r) = raw.top1_agree_rate {
+            parts.push(format!("top1_agree={r}"));
+        }
+        if let Some(g) = raw.go_probe {
+            parts.push(format!("go_probe={g}"));
+        }
+        if let Some(v) = raw.verify_ok {
+            parts.push(format!("verify_ok={v}"));
+        }
+        if let Some(t) = raw.tamper_detect_ok {
+            parts.push(format!("tamper_ok={t}"));
+        }
+        parts.push(format!("promotes_gate={}", raw.promotes_gate));
+        return parts.join(" ");
     }
     if !raw.note.is_empty() {
         return raw.note.clone();

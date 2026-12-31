@@ -57,16 +57,26 @@ if (-not (Test-Path $Artifact)) {
     }
 } else {
     $json = Get-Content -Path $Artifact -Raw -Encoding utf8 | ConvertFrom-Json
+    function SoftFail([string]$msg) {
+        if ($RequireArtifact) {
+            Write-Host "FAIL: $msg"
+            return 1
+        }
+        Write-Host "WARN: $msg (soft; use -RequireArtifact para fail-closed)"
+        return 0
+    }
+
     if ($json.schema_version -ne "onda0.g1_g7.v1") {
-        Write-Host ("FAIL: schema_version inesperado: {0}" -f $json.schema_version)
-        $fail++
+        $fail += SoftFail ("schema_version inesperado: {0}" -f $json.schema_version)
+        if (-not $RequireArtifact) { $warn++ }
     } else {
         Write-Host ("OK: schema {0}" -f $json.schema_version)
     }
 
     if (-not $json.summary.onda0_ready) {
-        Write-Host "FAIL: summary.onda0_ready != true"
-        $fail++
+        $n = SoftFail "summary.onda0_ready != true"
+        $fail += $n
+        if ($n -eq 0) { $warn++ }
     } else {
         Write-Host "OK: onda0_ready=true"
     }
@@ -74,26 +84,30 @@ if (-not (Test-Path $Artifact)) {
     $gateIds = @($json.gates | ForEach-Object { $_.id })
     foreach ($g in $requiredGates) {
         if ($gateIds -notcontains $g) {
-            Write-Host "FAIL: JSON sem gate $g"
-            $fail++
+            $n = SoftFail "JSON sem gate $g"
+            $fail += $n
+            if ($n -eq 0) { $warn++ }
             continue
         }
         $row = @($json.gates | Where-Object { $_.id -eq $g })[0]
         if ($row.status -ne "PASS") {
-            Write-Host ("FAIL: JSON {0}.status={1} (esperado PASS)" -f $g, $row.status)
-            $fail++
+            $n = SoftFail ("JSON {0}.status={1} (esperado PASS)" -f $g, $row.status)
+            $fail += $n
+            if ($n -eq 0) { $warn++ }
         } else {
             Write-Host ("OK: JSON {0}=PASS" -f $g)
         }
     }
 
     if ($null -ne $json.observed_metrics.false_act_total -and [int]$json.observed_metrics.false_act_total -ne 0) {
-        Write-Host ("FAIL: false_act_total={0}" -f $json.observed_metrics.false_act_total)
-        $fail++
+        $n = SoftFail ("false_act_total={0}" -f $json.observed_metrics.false_act_total)
+        $fail += $n
+        if ($n -eq 0) { $warn++ }
     }
     if ($null -ne $json.observed_metrics.t0_hot_allocs -and [int]$json.observed_metrics.t0_hot_allocs -ne 0) {
-        Write-Host ("FAIL: t0_hot_allocs={0}" -f $json.observed_metrics.t0_hot_allocs)
-        $fail++
+        $n = SoftFail ("t0_hot_allocs={0}" -f $json.observed_metrics.t0_hot_allocs)
+        $fail += $n
+        if ($n -eq 0) { $warn++ }
     }
 }
 

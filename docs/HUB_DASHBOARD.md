@@ -53,6 +53,11 @@ Tema: slate + teal (lab). Host report é relido do JSON após o job (sem re-sond
 | Botão | Efeito |
 |---|---|
 | Rodar Demo Q3 notoken | `cargo test --test onda0_q3_roteiro_gate --features agent` → `target/onda0/onda0_q3_roteiro_report.json` (veredito, `false_act`, cobertura T1/T2/T3, certificados SAT/QUBO, escopo e item de quarentena na fila `T-HITL`, sem LLM) |
+
+Artefatos lab Symthaea-adapt (Propose-only, aba Lab / painel lab-fork):
+`data/lab_hdc_fhrr_interop.json`, `data/lab_zkp_transition_attest.json` — ver
+[`ADAPTATION_SYMTHAEA_AETHER_2026-12-30.md`](ADAPTATION_SYMTHAEA_AETHER_2026-12-30.md).
+Não promovem gate; claims oficiais em [`EVIDENCE_TABLE.md`](EVIDENCE_TABLE.md).
 | Regenerar USO | `python tools/transplant_uso.py` → `target/aether_transplant_uso.json` |
 | Usabilidade API | `cargo test --release --features api --test api_eval` → `target/aether_api_eval.json` |
 | Test drive agente | `aether-agent ask` Brasil/capital + Atlântida/capital → `target/aether_agent_drive.json`. Abstain da CLI sai com código 1; o job grava o JSON mesmo assim. |

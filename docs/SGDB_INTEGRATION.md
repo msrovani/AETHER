@@ -95,6 +95,11 @@ Três camadas, como o Vol. III §4 exige:
 | `T1` | thread do worker, drenagem | pode alocar; não bloqueia o ciclo |
 | `T2` | MCP, JSON, disco, auditoria | latência livre; nunca decide |
 
+Checklist hot vs durable (adequação Symthaea / F1): ver
+[`T0_ENVELOPE.md`](T0_ENVELOPE.md) § Falsificabilidade e gate
+`tests/t0_no_sgdb_io_gate.rs`. Hits SGDB = evidência (`docs/EVIDENCE_TABLE.md`),
+nunca system prompt.
+
 ### Por que a thread do worker é obrigatória
 
 `recall`/`remember` custam de ~1 ms a dezenas de ms; o ciclo custa ~146 µs.

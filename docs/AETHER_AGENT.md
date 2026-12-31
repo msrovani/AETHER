@@ -14,6 +14,7 @@ visão/speech): **`docs/CORE_TOMADAS.md`**. Escadas:
 `docs/PROSA_FLUENTE.md`, `docs/ACOES_AGENTICAS.md`, `docs/CODER_AETHER.md`,
 `docs/MOE_ETL_PACK.md`, `docs/VISAO_AETHER.md`, `docs/SPEECH_AETHER.md`,
 `docs/TOMADAS_FUTURO.md`, `docs/LANGUAGE_PORT.md`, `docs/AETHER_AGENT_ROADMAP.md`.
+Claims de produto / limitações: **`docs/EVIDENCE_TABLE.md`** (probe ≠ gate).
 
 ## Premissas → implementação
 

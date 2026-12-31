@@ -164,6 +164,29 @@ jobs:
       - name: python deps gate
         run: python3 tools/deps_gate.py
 
+  # Adequação Symthaea: Evidence Table (soft) + T0 sem SGDB/rede + lab F1/F2 stubs.
+  # Não exige artefato Onda 0 (`-RequireArtifact`); não promove gates.
+  symthaea-adapt:
+    name: symthaea-adapt (evidence + T0 + lab stubs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: toolchain (stable)
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: symthaea-adapt
+      - name: evidence table (soft)
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/evidence_table_check.ps1
+      - name: t0 no SGDB/rede I/O
+        run: cargo test --locked --features m4 --test t0_no_sgdb_io_gate
+      - name: lab HDC↔FHRR + F2 commitment stubs
+        run: |
+          python3 lab/sim/hdc_fhrr_interop.py --out data/lab_hdc_fhrr_interop.json
+          python3 lab/sim/zkp_transition_attest.py --out data/lab_zkp_transition_attest.json
+
   # R8 (auditoria 2026-11-27): segurança de dependências — RUSTSEC no lock.
   # RustSec: crossbeam 0.5.17/rand 0.8.8/pyo3 0.30.1 já patched; o job fixa o
   # contrato para o futuro (10+ crates maliciosos removidos em 2026).

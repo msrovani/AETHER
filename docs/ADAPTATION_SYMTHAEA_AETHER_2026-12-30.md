@@ -73,6 +73,16 @@ python lab/sim/hdc_fhrr_interop.py --out data/lab_hdc_fhrr_interop.json
 python lab/sim/zkp_transition_attest.py --out data/lab_zkp_transition_attest.json
 ```
 
+## Cascata no restante do AETHER
+
+| Superfície | Encaixe |
+|---|---|
+| README / AGENTS / USER_GUIDE / HUB / ESTRELA / SGDB / AETHER_AGENT | Links Evidence Table + ADAPTATION |
+| `scripts/onda0_g1_g7.ps1` | G6 também roda `t0_no_sgdb_io_gate`; Evidence Table check soft no fim |
+| `scripts/symthaea_adapt_smoke.ps1` | Smoke F1/F2 local |
+| CI `symthaea-adapt` | Evidence soft + T0 gate + lab stubs |
+| Hub `lab_fork_view` | Lê `data/lab_hdc_fhrr_interop.json` e `data/lab_zkp_transition_attest.json` |
+
 ## Verificação
 
 - F0 docs; F1 script/teste/lab HDC; F2 lab commitment (sem crate ZK).

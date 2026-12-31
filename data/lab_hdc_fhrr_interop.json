@@ -7,7 +7,7 @@
   "lab": "aether-lab",
   "stack": "lab-sim-hdc-fhrr",
   "promotes_gate": false,
-  "ts_utc": "2026-12-31T00:33:30.769391+00:00",
+  "ts_utc": "2026-12-31T00:42:10.908359+00:00",
   "probe": "SPIKE_05_hdc_fhrr_interop",
   "dim_hdc": 256,
   "dim_fhrr": 64,

@@ -66,6 +66,9 @@ API: [docs/EXTERNAL_API.md](docs/EXTERNAL_API.md). O hub **observa** (ACQ); a IA
 * **docs/V01_DELIVERY_PLAN.md** — freeze v0.1: IA usável (coerência act/cite/abstain + gates F1–F7).
 * **docs/O_PROBLEMA_DOS_3_CORPOS_NAO.md** (+ `_VOL2`, `_VOL3`) — dossiê dos três "NÃO" (linguagem, lógica, self): tese, preço em hardware e gestão do conhecimento. Registro mestre no Vol. III §11.
 * **docs/SGDB_INTEGRATION.md** — encaixe operacional do `neural-sgdb` (`T2`): MCP, outbox, leitura de fase e gates F4.
+* **docs/EVIDENCE_TABLE.md** — claims G1–G7 + limitações (disciplina Evidence Table; probe ≠ gate).
+* **docs/ADAPTATION_SYMTHAEA_AETHER_2026-12-30.md** — adequação Symthaea→AETHER (F0–F2 lab; sem AGPL/Φ no núcleo).
+* **docs/F2_ZKP_LAB_STUB_2026-12-30.md** — F2 commitment de transição (lab; ZK real = F2b HITL).
 * **docs/AETHER_AGENT.md** — organismo agêntico: inferência, MoE, coerência e autoaprendizado (`aether-agent`).
 * **docs/AETHER_AGENT_ROADMAP.md** - plano v0.1→v1.0: autonomia (autoescolha EFE/UCB), transplante em escala e híbrido LLM; tiers e gates.
 * **docs/ADR_AGENT.md** — decisões (T2, sem gradiente, memória=prior, feedback verificado, linguagem na borda).
