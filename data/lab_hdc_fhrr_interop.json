@@ -1,0 +1,85 @@
+{
+  "ok": true,
+  "action": "propose",
+  "authority": 120,
+  "effect": null,
+  "effect_allowed": false,
+  "lab": "aether-lab",
+  "stack": "lab-sim-hdc-fhrr",
+  "promotes_gate": false,
+  "ts_utc": "2026-12-31T00:33:30.769391+00:00",
+  "probe": "SPIKE_05_hdc_fhrr_interop",
+  "dim_hdc": 256,
+  "dim_fhrr": 64,
+  "n_facts": 6,
+  "top1_agree_count": 6,
+  "top1_agree_rate": 1.0,
+  "go_probe": true,
+  "rows": [
+    {
+      "subject": "brasil",
+      "relation": "capital",
+      "value_true": "brasilia",
+      "hdc_pred": "brasilia",
+      "fhrr_pred": "brasilia",
+      "hdc_ok": true,
+      "fhrr_ok": true,
+      "top1_agree": true
+    },
+    {
+      "subject": "aether",
+      "relation": "proibe",
+      "value_true": "backpropagation",
+      "hdc_pred": "backpropagation",
+      "fhrr_pred": "backpropagation",
+      "hdc_ok": true,
+      "fhrr_ok": true,
+      "top1_agree": true
+    },
+    {
+      "subject": "agente",
+      "relation": "usa",
+      "value_true": "exp3",
+      "hdc_pred": "exp3",
+      "fhrr_pred": "exp3",
+      "hdc_ok": true,
+      "fhrr_ok": true,
+      "top1_agree": true
+    },
+    {
+      "subject": "sgdb",
+      "relation": "e",
+      "value_true": "evidencia",
+      "hdc_pred": "evidencia",
+      "fhrr_pred": "evidencia",
+      "hdc_ok": true,
+      "fhrr_ok": true,
+      "top1_agree": true
+    },
+    {
+      "subject": "t0",
+      "relation": "proibe",
+      "value_true": "io",
+      "hdc_pred": "io",
+      "fhrr_pred": "io",
+      "hdc_ok": true,
+      "fhrr_ok": true,
+      "top1_agree": true
+    },
+    {
+      "subject": "hitl",
+      "relation": "authority",
+      "value_true": "255",
+      "hdc_pred": "255",
+      "fhrr_pred": "255",
+      "hdc_ok": true,
+      "fhrr_ok": true,
+      "top1_agree": true
+    }
+  ],
+  "limitations": [
+    "toy dims; not Symthaea BinaryHV 16384",
+    "no AGPL path-dep",
+    "does not touch T0 / CapGate"
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "ok": true,
+  "action": "propose",
+  "authority": 120,
+  "effect": null,
+  "effect_allowed": false,
+  "lab": "aether-lab",
+  "stack": "lab-sim-zkp-attest",
+  "promotes_gate": false,
+  "ts_utc": "2026-12-31T00:35:56.090999+00:00",
+  "probe": "F2_zkp_transition_attest_lab",
+  "hitl_authorized_phase": "F2-lab-stub-2026-12-30",
+  "attestation": {
+    "scheme": "aether.lab.transition_commit/v1",
+    "commitment": "5324ebe24883f6d853b0688f1117ee34445943d443020cf3d3a5891e7db70e04",
+    "claim": "transition:propose->abstain under typed contradiction; false_act=0",
+    "scope": "org:1/run:0/app:AETHER",
+    "before_digest": "ba7303218af6bb0f085a11fd5b9b2418d1620c7bba4d238d38aae2c3cad9b66a",
+    "after_digest": "975a034d87bc2ded961a52e510f87d6e7534a56022327c735ad0e1ecdb7d0e9a",
+    "verified_locally": true,
+    "zk_proof": null,
+    "zk_backend": null,
+    "limitations": [
+      "not zero-knowledge",
+      "not Binius/Winterfell/RISC0",
+      "no AGPL dependency",
+      "does not run in T0",
+      "F2b real prover requires separate HITL + dependency allowlist"
+    ]
+  },
+  "verify_ok": true,
+  "tamper_detect_ok": true,
+  "f2b_blocked": {
+    "reason": "real ZK prover crate not on allowlist; AGPL Symthaea path forbidden in engine",
+    "next": "HITL propose MIT/Apache prover or external sidecar; update DEPENDENCY_POLICY"
+  }
+}

@@ -33,6 +33,22 @@ p50 pareado.
 `tests/alloc_invariants.rs` continua válido como banco de provas de `T1/T2`
 (solver, onda, ponte, codec, multi-batch) — não é mais o contrato do `T0`.
 
+## Falsificabilidade do hot path (checklist)
+
+Inspirado no padrão Symthaea “ciclo cognitivo não requer read de DB”
+(`STORAGE_ARCHITECTURE`), sem importar runtime AGPL. Adequação:
+[`ADAPTATION_SYMTHAEA_AETHER_2026-12-30.md`](ADAPTATION_SYMTHAEA_AETHER_2026-12-30.md).
+
+| Invariante | Onde prova | Falha se |
+|---|---|---|
+| `step_into` sem alocação e sem I/O | `tests/t0_envelope_gate.rs` (feature `m4`) | qualquer alloc / socket / disco no T0 |
+| Working set ≤ 1,25 MB; 0 B crescimento em 200 quadros | mesmo gate | teto estourado ou drift vivo |
+| Persistência fora do quadro (write-behind) | worker SGDB + outbox — [`SGDB_INTEGRATION.md`](SGDB_INTEGRATION.md) (T0 anel → T1 drain → T2 MCP) | `remember`/`recall` no caminho quente |
+| T2 nunca decide o núcleo | contrato T0/T1/T2 neste doc + agente/SGDB | hit de memória ou HTTP como ordem de `act` |
+
+Esta checklist **não** altera os números do envelope nem o gate; só torna o contrato
+hot vs durable explícito e citável na [`EVIDENCE_TABLE.md`](EVIDENCE_TABLE.md) (G6).
+
 ## O que continua proibido
 
 - alocar em `step_into`;
