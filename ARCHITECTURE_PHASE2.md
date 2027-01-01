@@ -110,7 +110,7 @@ $$a_i(t) = a_{\text{base}}(t) \cdot \left(1.0 - \beta_{\text{chaos}}
 **Dois regimes cognitivos na mesma equação:**
 
 1. **Ação ($T \to 0$):** colapso rápido e determinístico para decisão motora.
-2. **Imaginação ($T > 0$):** $K$ trajetórias paralelas via `rayon`, amostrando
+2. **Imaginação ($T > 0$):** $K$ trajetórias paralelas (spec original via `rayon`; removido do crate — ver `Cargo.toml`), amostrando
    $\{\mathbf{s}^{(k)}\} \sim P(\mathbf{s}) \propto e^{-H(\mathbf{s})/T}$.
 
 **Estruturas obrigatórias:**

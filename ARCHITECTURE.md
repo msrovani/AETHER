@@ -5,6 +5,24 @@
 > A matemática e os invariantes físicos são idênticos aos da especificação original; muda o
 > substrato de execução, o modelo de concorrência e as garantias de tempo.
 
+> **NOTA DE ESTADO (2027-01-01, crate `0.9.18`)** — este documento é a **spec original das
+> Fases 1–2**; as seções de stack, diretórios e "estado atual (2026-12-13)" abaixo são
+> registro histórico e **não** descrevem o repositório de hoje. Estado real:
+> - `src/lib.rs:28` usa `#![deny(unsafe_code)]` com exceções **por função/item** nos 7 módulos
+>   listados em `src/lib.rs:18-27` (mais `src/platform/priority.rs` e `src/platform/s0_mmap.rs`);
+>   o codec de 40 B em `src/core/kuramoto_field.rs` é **zero `unsafe`**, sem `bytemuck`.
+> - `mio` e `rayon` foram **removidos** (`Cargo.toml:163-164`); `ratatui 0.30`; `bytemuck` só
+>   opcional sob `gpu` (`wgpu`); não existem features `cuda`, `simd`, `mmsg`, `faer`,
+>   `spectral-reparam` nem `plasticity`.
+> - As 8 constraints valem no **fio entre nós** (`PhasePacket` 40 B, `EdgeFrame` 48 B);
+>   a borda usa JSON (`api`, `sgdb`, `target/aether_edge.json`).
+> - Fase 5+ entregue: `src/core/multi_agent.rs`, `src/platform/edge_bridge.rs`,
+>   `src/dashboard/edge_view.rs` (aba `Edge 5+`) e `src/bin/aether_edge.rs` —
+>   ver `docs/RELEASE_v0.9.18.md`.
+> - PLH e `SelfField` estão ligados a caminhos de produção (`src/agent/`, `src/api/mod.rs`);
+>   os contratos de divergência em §"Divergência" permanecem corretos.
+> - Neste host, compile/teste com `cargo +stable-x86_64-pc-windows-gnu` (MSVC sem `link.exe`).
+
 ---
 
 ## 1. Diretriz Arquitetural e Restrições Rígidas (Leia Antes de Codificar)
@@ -91,7 +109,7 @@ aether_engine/
 │   │   ├── closed_loop_organism.rs   # Módulo 4 — integração em tempo real
 │   │   └── panel.rs                  # painel ratatui (60 Hz)
 │   └── bin/
-│       └── organism.rs               # entrypoint: `cargo run --release --bin organism`
+│       └── organism.rs               # entrypoint: `cargo run --release --bin aether-organism`
 ├── tests/
 │   ├── physical_invariants.rs        # os 3 invariantes obrigatórios
 │   └── alloc_invariants.rs           # alocação zero no hot path (allocator contador)

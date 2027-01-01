@@ -118,6 +118,10 @@ pub mod wave_interference;
 #[cfg(feature = "m3")]
 pub mod kuramoto_field;
 
+/// Fase 5: agentes multi-P2P UDP com sincronização Kuramoto.
+#[cfg(feature = "multi_agent")]
+pub mod multi_agent;
+
 #[cfg(feature = "m5")]
 pub mod fhrr;
 pub mod sha256;

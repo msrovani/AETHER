@@ -25,8 +25,14 @@
 
 Fonte de fechamento: [`ONDA0_FECHAMENTO_2026-12-18.md`](ONDA0_FECHAMENTO_2026-12-18.md),
 [`ESTRELA_NORTE_NOTOKEN.md`](ESTRELA_NORTE_NOTOKEN.md).  
-Bateria: `scripts/onda0_g1_g7.ps1 -StrictFloors` → `target/onda0/onda0_g1_g7_latest.json`
-(`onda0_ready = true`, 20/20 checks, 19/19 pisos B).
+Bateria: `scripts/onda0_g1_g7.ps1 -StrictFloors` → `target/onda0/onda0_g1_g7_latest.json`.
+Estado do artefato mais recente (crate `0.9.16`, corrida 2026-12-31):
+`onda0_ready = false`, `checks_pass = 19/20`, `floors_pass = 18/19`
+(`q3_candidate_reduction_g4 = 0.3333 < 0.50`, `G4 FAIL`, `G5 FAIL` por check q3 —
+regressão pré-existente do roteiro Q3, não introduzida por Fase 5+; ver linha `PARTIAL`
+em Spikes/sondas e `scripts/evidence_table_check.ps1`). As linhas G1–G7 abaixo registram
+os critérios congelados e as provas unitárias/integration dos gates; o artefato agregado
+não está `ready` nesta revisão.
 
 | Claim | Status | Evidence | Limitations | Gate? |
 |---|---|---|---|---|

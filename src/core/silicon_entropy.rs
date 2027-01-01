@@ -65,9 +65,7 @@ pub fn read_cycle_counter(epoch: &Instant) -> u64 {
     {
         let _ = epoch;
         // Em toolchains novos `_rdtsc` é segura; em antigos exige `unsafe`.
-        unsafe {
-            std::arch::x86_64::_rdtsc()
-        }
+        unsafe { std::arch::x86_64::_rdtsc() }
     }
     #[cfg(not(target_arch = "x86_64"))]
     {
@@ -245,7 +243,7 @@ impl Default for SiliconEntropy {
     }
 }
 
-//! Banho de Langevin sobre-amortecido: `dx = f(x)·dt + √(2·T·dt)·ξ`.
+/// Banho de Langevin sobre-amortecido: `dx = f(x)·dt + √(2·T·dt)·ξ`.
 //
 // Euler–Maruyama; `ξ ~ N(0,1)` do [`SiliconEntropy`] do próprio banho.
 #[derive(Debug)]
@@ -267,7 +265,10 @@ impl LangevinBath {
         } else {
             0.0
         };
-        Self { entropy, temperature }
+        Self {
+            entropy,
+            temperature,
+        }
     }
 
     /// Temperatura atual.

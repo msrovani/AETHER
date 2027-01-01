@@ -12,6 +12,7 @@ mod catalog;
 mod console;
 mod dec_view;
 mod demo_trace;
+mod edge_view;
 mod f4_view;
 mod fmt;
 mod gaps;
@@ -38,6 +39,7 @@ pub use dec_view::{
     upgrade_job_pending, DecView,
 };
 pub use demo_trace::{DemoSample, DemoTrace};
+pub use edge_view::{edge_detail, edge_program_line, edge_view_path, load_edge_view, EdgeView};
 pub use f4_view::{f4_detail, f4_program_line, load_f4_view, F4View};
 pub use fmt::fmt_compact;
 pub use gaps::{Gap, GapSeverity};

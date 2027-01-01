@@ -649,6 +649,8 @@ pub struct AgentConfig {
     pub policy: Option<PolicyMemory>,
     /// Codebook semântico do PLH (JSON). `None` = codebook aleatório.
     pub plh_codebook_path: Option<PathBuf>,
+    /// Caminho do doador JEPA (feature `jepa_donor`). `None` = desligado.
+    pub jepa_donor_path: Option<PathBuf>,
 }
 
 /// Política de acesso ao mundo (sandbox / HTTP / MCP). Deny-default.
@@ -697,6 +699,7 @@ impl Default for AgentConfig {
             sleep: SleepConfig::default(),
             policy: None,
             plh_codebook_path: None,
+            jepa_donor_path: None,
         }
     }
 }
@@ -757,6 +760,9 @@ pub struct AetherAgent {
     episodes: Vec<ConsolidationEpisode>,
     /// Ciclo de consolidação em ócio.
     sleep: SleepCycle,
+    /// Doador JEPA (feature `jepa_donor`). Vetores determinísticos na borda.
+    #[cfg(feature = "jepa_donor")]
+    donor: Option<crate::agent::jepa::HashDonor>,
 }
 
 impl std::fmt::Debug for AetherAgent {
@@ -788,6 +794,15 @@ impl AetherAgent {
                 crate::agent::epistemic_budget::TOOL_PROBE_BUDGET_DEFAULT,
             ));
         }
+        #[cfg(feature = "jepa_donor")]
+        let donor = if cfg.jepa_donor_path.is_some() {
+            // Stub determinístico na borda; hash sem tokenização nem gradiente.
+            Some(crate::agent::jepa::HashDonor::new(
+                crate::agent::embed::EmbedEra::bge_m3_1024(),
+            ))
+        } else {
+            None
+        };
         Self {
             experts,
             router,
@@ -800,12 +815,20 @@ impl AetherAgent {
             working: WorkingMemory::default(),
             episodes: Vec::new(),
             sleep,
+            #[cfg(feature = "jepa_donor")]
+            donor,
         }
     }
 
     /// Configuração.
     pub fn config(&self) -> &AgentConfig {
         &self.cfg
+    }
+
+    /// Doador JEPA determinístico na borda (feature `jepa_donor`).
+    #[cfg(feature = "jepa_donor")]
+    pub fn donor(&self) -> Option<&crate::agent::jepa::HashDonor> {
+        self.donor.as_ref()
     }
 
     /// Métricas.

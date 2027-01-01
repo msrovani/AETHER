@@ -45,7 +45,7 @@ USO
 COMANDOS
   doctor                 diagnóstico de conexão, escopo e outbox
   ping                   health do servidor (view=status)
-  put <texto>            grava um fato textual (L3, autoridade 255; `-` = stdin)
+  put <texto>            grava um fato textual (L3, autoridade 120 default; `-` = stdin)
   recall <consulta>      busca fatos (fase e texto)
   context <consulta>     pacote de memória pronto para prompt (evidência)
   guide                  contrato de uso em texto ou JSON (para agentes)

@@ -95,37 +95,37 @@ impl CorePlan {
             .collect();
         Self::from_cores(&cores)
     }
-}
 
-/// Detecta a topologia da máquina (vazio se pinning indisponível).
-pub fn detect() -> Self {
-    #[cfg(feature = "affinity")]
-    {
-        let ids: Vec<usize> = core_affinity::get_core_ids()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|c| c.id)
-            .collect();
-        if ids.is_empty() {
-            return Self::default();
-        }
-        match os_physical_cores() {
-            Some(cores) => {
-                let allowed: Vec<PhysicalCore> = cores
-                    .into_iter()
-                    .map(|c| PhysicalCore {
-                        logical: c.logical.into_iter().filter(|i| ids.contains(i)).collect(),
-                        efficiency: c.efficiency,
-                    })
-                    .collect();
-                Self::from_cores(&allowed)
+    /// Detecta a topologia da máquina (vazio se pinning indisponível).
+    pub fn detect() -> Self {
+        #[cfg(feature = "affinity")]
+        {
+            let ids: Vec<usize> = core_affinity::get_core_ids()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
+            if ids.is_empty() {
+                return Self::default();
             }
-            None => Self::from_topology(&ids, num_cpus::get_physical()),
+            match os_physical_cores() {
+                Some(cores) => {
+                    let allowed: Vec<PhysicalCore> = cores
+                        .into_iter()
+                        .map(|c| PhysicalCore {
+                            logical: c.logical.into_iter().filter(|i| ids.contains(i)).collect(),
+                            efficiency: c.efficiency,
+                        })
+                        .collect();
+                    Self::from_cores(&allowed)
+                }
+                None => Self::from_topology(&ids, num_cpus::get_physical()),
+            }
         }
-    }
-    #[cfg(not(feature = "affinity"))]
-    {
-        Self::default()
+        #[cfg(not(feature = "affinity"))]
+        {
+            Self::default()
+        }
     }
 }
 
@@ -178,9 +178,10 @@ pub fn parse_windows_cores(buf: &[u8]) -> Vec<PhysicalCore> {
             .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     };
     let rd_u16 =
-        |o: usize| -> Option<u16> { buf.get(o..o + 2).map(|b| u16::from_le_bytes([b[0], b[1]])} ];
+        |o: usize| -> Option<u16> { buf.get(o..o + 2).map(|b| u16::from_le_bytes([b[0], b[1]])) };
     let rd_mask = |o: usize| -> Option<u64> {
-        buf.get(o..o + 8).map(|b| u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
+        buf.get(o..o + 8)
+            .map(|b| u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
     };
     while let (Some(rel), Some(size)) = (rd_u32(off), rd_u32(off + 4)) {
         if size < 8 {

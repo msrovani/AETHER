@@ -1,9 +1,44 @@
 ﻿# Changelog
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
-Versionamento: semântico; ciclo automático ainda gera patches `0.1.x` quando aplicável.
+Versionamento: semântico; linha ativa `0.9.x` (ver `Cargo.toml`). `1.0.0` só com sanção HITL explícita.
 
 ## [Unreleased]
+
+## [0.9.18] — 2027-01-01
+
+### Adicionado
+
+- **Fase 5+ (sensores reais + dashboard tempo real + integração edge):** módulo
+  `src/core/multi_agent.rs` (P2P UDP com `PhasePacket` de 40 B, `SensorPhaseSample`,
+  `KuramotoAgentNode`, `MultiAgentP2P`, slots fixos de peers, `drain_rx` até
+  `WouldBlock`), `src/platform/edge_bridge.rs` (`EdgeFrame` de 48 B com magic
+  `AEDE` + CRC-32 IEEE, `EdgeBridge` com `HostTransducer` calibrado e publicação
+  atômica de `target/aether_edge.bin`/`.json` a cada 250 ms),
+  `src/dashboard/edge_view.rs` + aba `Edge 5+`, CLI `src/bin/aether_edge.rs`,
+  feature `multi_agent` e bin `aether-edge`.
+- Documentação de release: `docs/RELEASE_v0.9.18.md`.
+
+### Corrigido
+
+- **~30 erros de compilação pré-existentes** revelados pela toolchain
+  `stable-x86_64-pc-windows-gnu` (antes mascarados pela ausência de `link.exe`
+  MSVC): `core_topology.rs`, `gpu/mod.rs`, `spsc_ring.rs`,
+  `wave_interference.rs`, `silicon_entropy.rs`, `sindy_jit.rs`,
+  `task_parser.rs`, `agent/mod.rs`, `working.rs`, `transport.rs`,
+  `job_object.rs`, `seq_lock.rs`, `platform/mod.rs`, `core/mod.rs`,
+  `dashboard/mod.rs`, `bin/aether_dashboard.rs`.
+- `MultiAgentP2P::drain_rx` trata `ConnectionReset`/`ConnectionRefused`
+  (ICMP UDP `WSAECONNRESET`) como não-fatal; `seq_lock.rs` evita estrelamento
+  do leitor no teste concorrente.
+
+### Verificado
+
+- `check --lib --bins --tests` e `check --all-targets --features "jepa_donor dashboard multi_agent"` → exit 0.
+- `test --lib` → 710 passed; `test --lib --features ...` → 756 passed.
+- P2P real (2 nós, 3 s, 60 Hz): `order_parameter ≈ 0,99915`, `sync_achieved=true`, 177 ticks.
+- `e8_reservoir_gate` em release: 1.000.000 amostras, NRMSE 0,00002429, pps=220643 → PASS.
+- As 8 constraints permanecem intactas; versão permanece `0.9.x` (1.0.0 só com sanção HITL).
 
 ## [0.9.17] — 2026-12-30
 

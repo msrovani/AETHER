@@ -182,11 +182,11 @@ impl FftPlans {
             // Mover entrada encontrada para o fim (FIFO: reordenar para manter
             // as mais recentes no final, removendo a mais antiga do início).
             if let Some(idx) = k_idx {
-                let (len, k) = self.kernels.remove(idx);
+                let (_len, k) = self.kernels.remove(idx);
                 self.kernels.push((n, k));
             }
             if let Some(idx) = inv_idx {
-                let (len, inv) = self.inverses.remove(idx);
+                let (_len, inv) = self.inverses.remove(idx);
                 self.inverses.push((n, inv));
             }
             (found_k.unwrap(), found_inv.unwrap())
@@ -210,7 +210,10 @@ impl FftPlans {
 impl fmt::Debug for FftPlans {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("FftPlans")
-            .field("lengths", &self.kernels.keys().collect::<Vec<_>>())
+            .field(
+                "lengths",
+                &self.kernels.iter().map(|(len, _)| *len).collect::<Vec<_>>(),
+            )
             .finish()
     }
 }

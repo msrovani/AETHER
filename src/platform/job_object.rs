@@ -6,9 +6,9 @@
 // Em sistemas não-Windows ou se a criação/associação falhar, devolve `None`
 // para que o chamador caia no fallback (`taskkill` / `child.kill()`).
 
-//! Módulo Windows com FFI para Job Object. Contém `unsafe` para chamadas
-//! ao kernel32, mas é isolado atrás de #[allow(unsafe_code)] para que o
-//! módulo pai não exiba a violação de "zero unsafe outside codec".
+/// Módulo Windows com FFI para Job Object. Contém `unsafe` para chamadas
+/// ao kernel32, mas é isolado atrás de #[allow(unsafe_code)] para que o
+/// módulo pai não exiba a violação de "zero unsafe outside codec".
 #[allow(unsafe_code)]
 #[cfg(windows)]
 mod win {
@@ -126,6 +126,16 @@ mod win {
             }
         }
     }
+}
+
+use std::process::Child;
+
+/// Handle de um Job Object Win32 associado a um processo filho.
+/// `Drop` fecha o handle; com `KILL_ON_JOB_CLOSE`, o kernel encerra a árvore.
+#[derive(Debug)]
+pub struct ChildJob {
+    #[cfg(windows)]
+    handle: std::os::windows::io::RawHandle,
 }
 
 impl ChildJob {

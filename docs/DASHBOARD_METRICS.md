@@ -1,6 +1,7 @@
 # Métricas do dashboard AETHER (canônico)
 
-Fonte de verdade textual alinhada a `src/dashboard/catalog.rs`. UI e docs devem citar a mesma narrativa.
+Fonte de verdade textual alinhada a `src/dashboard/host_probe.rs`, `src/dashboard/ai_view.rs` e
+`src/dashboard/edge_view.rs` (glossário/fichas em `src/dashboard/catalog.rs`). UI e docs devem citar a mesma narrativa.
 
 | Métrica | Significado | Unidade | Bom | Ruim / atenção |
 |---|---|---|---|---|
@@ -18,7 +19,7 @@ Fonte de verdade textual alinhada a `src/dashboard/catalog.rs`. UI e docs devem 
 | **T08** | Resposta multimodal | score | pipeline composto preciso | elo quebrado |
 | **T09** | Matemática descoberta (SINDy/bSB) | score | leis esparsas úteis | descoberta fraca |
 | **T10** | Resistência a alucinações | score | confiança→0 sem warrant | afirma sem chave |
-| **T11** | Imunidade a desvio de intenção | score | meta estável sob ruído | drift |
+| **T11** | Imunidade a desvio de pensamento | score | meta estável sob ruído | drift |
 | **T12** | RAG holográfico (BAM/FHRR) | score + µs | Recall@1 alto, latência baixa | esquece / lento |
 | **p50** | Latência mediana do ciclo | µs | fluidez (~1/cycles) | — |
 | **p99.9** | Cauda quase extrema | µs | máquina quieta ~centenas µs | > 1000 µs Basal → contenção SO |
@@ -50,8 +51,23 @@ A linha v3 cita a sanção MSG 1088 e os artefatos `target/embed_eval_*.json`. M
 | `TAIL_LATENCY_HIGH` | aviso | Máquina quieta + affinity |
 | `L1D_PRESSURE` | info | Esperado (BAM ~52 KB > L1d 32 KB) |
 | `AFFINITY_OFF` | info | `--features affinity` se quiser pin |
-| `TOOLCHAIN_PATH` | crítico/aviso | PATH MinGW / `scripts/cargo.ps1` |
-| `NO_LAN_PEERS` | info | Segundo nó na LAN para R(LAN) |
+| `TOOLCHAIN_PATH` | crítico/aviso | Usar `cargo +stable-x86_64-pc-windows-gnu` (MSVC default sem `link.exe`) |
+| `ROUND_B1_MISSING` | info | Rodada B1 ausente; loader usa fallback `data/manifest.json` |
+| `SGDB_STDIO_UNSET` | info | Definir `AETHER_SGDB_STDIO` ou `AETHER_SGDB_URL` para memória durável |
+| `ESCRIBA_READY_OFFLINE` | info | Baixar/ativar escriba local (`AETHER_SCRIBE=gemma`) |
+| `API_FEATURE_OFF` | info | Compilar `aether-api` com `--features api` |
+
+## Edge 5+ (`EdgeView`, `src/dashboard/edge_view.rs`)
+
+Lido de `target/aether_edge.json` (espelho de `target/aether_edge.bin`, 48 B, magic `AEDE` + CRC-32 IEEE), publicado pelo nó `aether-edge` a cada 250 ms:
+
+| Medidor | Campo | Leitura |
+|---|---|---|
+| **order_parameter** | `order_parameter` | 0–1; `> 0,95` = sincronia Kuramoto (R ≈ 0,99915 em P2P 2 nós) |
+| **peers** | `active_peers` / `configured_peers` | peers ativos vs configurados |
+| **rx_packets** | `rx_packets` | datagramas válidos recebidos |
+| **sensores** | `sensor_jitter_ns`, `sensor_load`, `sensor_dt_us`, `sensor_identity` | sinais reais do `HostTransducer` acoplados à fase |
+| **sync_achieved** | `sync_achieved` | latch de sincronia global alcançada |
 
 ## Arquivos gerados
 

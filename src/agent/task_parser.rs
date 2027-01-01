@@ -10,7 +10,7 @@
 //! Recall: "lembre-se de <cue>" (já em formato de phases)
 //! Unknown: qualquer outra coisa → erro com sugestão
 
-use crate::json::Json;
+use crate::agent::Task;
 
 /// Resultado do parser: tarefa reconhecida ou erro legível.
 #[derive(Debug, Clone)]
@@ -77,8 +77,8 @@ impl ParseError {
     pub fn suggestion(&self) -> String {
         match self {
             ParseError::EmptyInput => "digite uma pergunta como 'qual a capital do Brasil?'".into(),
-            ParseError::UnknownSyntax(s) => format!("Tente: 'qual a capital do Brasil?', 'resolva 3x + 2 = 11' ou 'classifique este texto como positivo'").into(),
-            ParseError::InvalidFormat { expected, found } => {
+            ParseError::UnknownSyntax(_s) => "Tente: 'qual a capital do Brasil?', 'resolva 3x + 2 = 11' ou 'classifique este texto como positivo'".into(),
+            ParseError::InvalidFormat { expected, found: _ } => {
                 format!("Tente o formato: {}", expected)
             }
         }
@@ -152,34 +152,38 @@ fn try_parse_fact(s: &str) -> Result<ParsedTask, ParseError> {
 
     // Padrão: "o que é X de Y" ou "qual X de Y"
     // Remover prefixos "o que é" ou "qual"
-    let rest = if lower.starts_with("o que é ") {
-        &s["o que é ".len()..]
+    let (rest, is_qual) = if lower.starts_with("o que é ") {
+        (&s["o que é ".len()..], false)
     } else if lower.starts_with("qual ") {
-        &s["qual ".len()..]
+        (&s["qual ".len()..], true)
     } else {
         return Err(ParseError::UnknownSyntax(s.into()));
     };
 
-    // Procurar "de" separator
-    if let Some(de_pos) = rest
-        .to_lowercase()
-        .splitn(2, "de")
-        .next_back()
-        .map(|s| s.len())
-        .or_else(|| rest.rfind("de"))
-    {
-        // Usar splitn para pegar o último "de"
-        let parts: Vec<&str> = rest.splitn(2, "de").collect();
-        if parts.len() == 2 {
-            let subject = trim_spaces(parts[0]);
-            let relation = trim_spaces(parts[1]);
-
-            if !subject.is_empty() && !relation.is_empty() {
-                return Ok(ParsedTask::Fact {
-                    subject: subject.to_string(),
-                    relation: relation.to_string(),
-                });
+    // Procurar o último separador relacional delimitado por espaços.
+    let lower_rest = rest.to_lowercase();
+    let mut split: Option<(usize, usize)> = None;
+    for delim in [" de ", " do ", " da ", " dos ", " das "] {
+        if let Some(pos) = lower_rest.rfind(delim) {
+            if split.map_or(true, |(best, _)| pos >= best) {
+                split = Some((pos, delim.len()));
             }
+        }
+    }
+    if let Some((pos, len)) = split {
+        let left = trim_spaces(strip_article(trim_spaces(&rest[..pos])));
+        let right = trim_spaces(strip_article(trim_spaces(&rest[pos + len..])));
+        if !left.is_empty() && !right.is_empty() {
+            // "qual <relação> de <subject>" inverte; "o que é <subject> de <relação>" não.
+            let (subject, relation) = if is_qual {
+                (right, left)
+            } else {
+                (left, right)
+            };
+            return Ok(ParsedTask::Fact {
+                subject: subject.to_string(),
+                relation: relation.to_string(),
+            });
         }
     }
 
@@ -230,9 +234,9 @@ fn try_parse_classification(s: &str) -> Result<ParsedTask, ParseError> {
     let parts: Vec<&str> = rest.splitn(2, "como").collect();
     if parts.len() == 2 {
         let features = trim_spaces(parts[0]);
-        let labels_str = trim_spaces(parts[1]);
+        let labels_str = trim_spaces(parts[1]).replace(" ou ", "/");
 
-        // Parsear labels (separated by "/" ou ",")
+        // Parsear labels (separados por "/", "," ou "ou")
         let labels: Vec<String> = labels_str
             .split('/')
             .map(|l| l.trim().to_string())
@@ -292,6 +296,17 @@ fn try_parse_recall(s: &str) -> Result<ParsedTask, ParseError> {
     }
 }
 
+/// Remove artigo definido inicial ("a", "o", "as", "os"), se presente.
+fn strip_article(s: &str) -> &str {
+    let lower = s.to_lowercase();
+    for art in ["as ", "os ", "a ", "o "] {
+        if lower.starts_with(art) {
+            return &s[art.len()..];
+        }
+    }
+    s
+}
+
 /// Remove espaços extras de ambos os lados
 fn trim_spaces(s: &str) -> &str {
     let start = s
@@ -328,14 +343,14 @@ mod tests {
     #[test]
     fn test_math_parser_simple() {
         let result = parse("resolva 3x + 2 = 11");
-        assert!(matches!(result, Ok(ParsedTask::Math { expression })));
+        assert!(matches!(result, Ok(ParsedTask::Math { .. })));
     }
 
     #[test]
     fn test_classification_parser() {
         let result = parse("classifique este texto como positivo ou negativo");
         assert!(
-            matches!(result, Ok(ParsedTask::Classification { features: _, labels }) if labels.contains(&"positivo".to_string()) || labels.contains(&"negativo".to_string()))
+            matches!(result, Ok(ParsedTask::Classification { labels, .. }) if labels.contains(&"positivo".to_string()) || labels.contains(&"negativo".to_string()))
         );
     }
 

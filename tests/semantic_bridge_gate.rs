@@ -56,7 +56,7 @@ fn ponte_projeta_e_acha_o_vizinho() {
     for c in 0..8 {
         let mut emb = vec![0.0f32; 2 * SHOP_DIM];
         for j in 0..SHOP_DIM {
-            let (s, co) = ((c as f32 * 0.7 + j as f32 * 0.11).sin_cos());
+            let (s, co) = (c as f32 * 0.7 + j as f32 * 0.11).sin_cos();
             emb[2 * j] = co;
             emb[2 * j + 1] = s;
         }

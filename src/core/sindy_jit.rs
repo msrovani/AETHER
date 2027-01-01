@@ -91,12 +91,12 @@ pub const TERM_EXPONENTS: [(u8, u8); SINDY_TERMS] = [
 /// Número de coeficientes (`2 × 10`).
 const NCOEF: usize = 2 * SINDY_TERMS;
 
-//! `true` se o crate foi compilado com o backend Cranelift.
+/// `true` se o crate foi compilado com o backend Cranelift.
 pub const fn jit_compiled_in() -> bool {
     cfg!(feature = "jit")
 }
 
-//! Estado compartilhado entre publicador e avaliador (sem `Mutex`).
+/// Estado compartilhado entre publicador e avaliador (sem `Mutex`).
 struct Shared {
     /// Endereço do kernel nativo (`0` = usar interpretador).
     kernel: AtomicUsize,
@@ -154,7 +154,7 @@ impl Shared {
     }
 }
 
-//! Avalia `dx = Θ(x)·Ξ` por interpretação (referência e *fallback*).
+/// Avalia `dx = Θ(x)·Ξ` por interpretação (referência e *fallback*).
 #[inline]
 pub fn eval_interpreted(xi: &[f32; NCOEF], x: &[f32; 2], dx: &mut [f32; 2]) {
     let (x1, x2) = (x[0], x[1]);
@@ -172,7 +172,7 @@ pub fn eval_interpreted(xi: &[f32; NCOEF], x: &[f32; 2], dx: &mut [f32; 2]) {
     }
 }
 
-//! Lado do avaliador (laço cognitivo): lê o ponteiro atômico a cada chamada.
+/// Lado do avaliador (laço cognitivo): lê o ponteiro atômico a cada chamada.
 #[derive(Debug)]
 pub struct SindyIntegrator {
     shared: Arc<Shared>,
@@ -245,7 +245,7 @@ impl SindyIntegrator {
     }
 }
 
-//! Estatísticas do publicador.
+/// Estatísticas do publicador.
 #[derive(Clone, Debug, Default)]
 pub struct JitStats {
     /// Versões publicadas (JIT ou interpretadas).
@@ -323,7 +323,10 @@ mod backend {
 
     /// `x^n` com cache (`n ∈ 1..=3`).
     fn power(
-        b: &mut FunctionBuilder<'_>, base: Value, cache: &mut [Option<Value>; 4], n: u8
+        b: &mut FunctionBuilder<'_>,
+        base: Value,
+        cache: &mut [Option<Value>; 4],
+        n: u8,
     ) -> Value {
         cache[1] = Some(base);
         for k in 2..=n as usize {
@@ -446,7 +449,7 @@ mod backend {
 
 use backend::JitCode;
 
-//! Lado do publicador (thread Koopman-SINDy).
+/// Lado do publicador (thread Koopman-SINDy).
 pub struct SindyJit {
     shared: Arc<Shared>,
     current: Option<JitCode>,
@@ -636,12 +639,10 @@ mod tests {
     fn jit_e_interpretador_coincidem() {
         let (mut jit, integ) = SindyJit::new();
         let out = jit.publish_coefficients(&xi_exemplo()).expect("publish");
-        assert!(
-            matches!(
-                out,
-                PublishOutcome::Jitted { .. } | PublishOutcome::Interpreted { .. }
-            )
-        );
+        assert!(matches!(
+            out,
+            PublishOutcome::Jitted { .. } | PublishOutcome::Interpreted { .. }
+        ));
         assert_eq!(integ.is_jit_active(), jit_compiled_in());
         let mut flat = [0.0f32; NCOEF];
         for c in 0..2 {

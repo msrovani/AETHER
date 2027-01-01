@@ -13,17 +13,19 @@ núcleo): [ADAPTATION_SYMTHAEA_AETHER_2026-12-30.md](ADAPTATION_SYMTHAEA_AETHER_
 
 ## Pré-requisitos
 
-- Rust (toolchain estável) + MinGW no PATH no Windows-gnu (ou use `.\scripts\cargo.ps1`).
+- Rust com toolchain **`stable-x86_64-pc-windows-gnu`** (mingw gcc). O default MSVC
+  não tem `link.exe` neste host; prefixe os comandos com `+stable-x86_64-pc-windows-gnu`
+  (`.\scripts\cargo.ps1` só ajusta o PATH do MinGW, não troca a toolchain).
 - Repositório clonado; preferir build `--release`.
 
 ## 1) Abrir o hub
 
 ```powershell
 cd C:\Users\msrov\Documents\AETHER
-.\scripts\cargo.ps1 run --release --bin aether-dashboard --features dashboard
+cargo +stable-x86_64-pc-windows-gnu run --release --bin aether-dashboard --features dashboard
 ```
 
-Layout: abas **Lab** | **Testes IA** | **Console IA**; **centro** = medidores da aba (ou chat na Console); **direita** = Detalhe (chip glossário/hover/ficha + gráficos). Ficha T0x fica fixa até **Limpar ficha** ou outro clique.
+Layout: abas **Lab** | **Testes IA** | **Console IA** | **Edge 5+**; **centro** = medidores da aba (ou chat na Console); **direita** = Detalhe (chip glossário/hover/ficha + gráficos). Ficha T0x fica fixa até **Limpar ficha** ou outro clique. A aba **Edge 5+** lê `target/aether_edge.json` publicado por `aether-edge` (ver `docs/RELEASE_v0.9.18.md`).
 
 ## 2) Rodar a auditoria cognitiva
 
@@ -80,7 +82,7 @@ Artefatos: `target/aether_transplant_uso.json`, `target/aether_api_eval.json`, `
 
 Na aba **Console IA**: digite uma pergunta e **Enviar**. O hub chama a API local (`POST /v1/chat/completions`) e mostra o verdict **cite / act / abstain** com evidência — não é chatbot LLM.
 
-Pré-requisito: `cargo run --profile release-unwind --bin aether-api --features api` (URL default `http://127.0.0.1:8787`, ou `AETHER_API_URL`).
+Pré-requisito: `cargo +stable-x86_64-pc-windows-gnu run --profile release-unwind --bin aether-api --features api` (URL default `http://127.0.0.1:8787`, ou `AETHER_API_URL`).
 
 ## 7c) T-DEC — o AETHER **não** fica preso a um único modelo
 
@@ -108,7 +110,7 @@ Leia assim:
 ## 8) Produto C — escudo de host (fora do hub)
 
 ```powershell
-.\scripts\cargo.ps1 run --release --bin aether-daemon -- --duration 15s --human
+cargo +stable-x86_64-pc-windows-gnu run --release --bin aether-daemon -- --duration 15s --human
 # ou zip: .\scripts\package-daemon.ps1 → target\aether-daemon-win.zip
 .\scripts\produto-c-smoke.ps1
 ```
@@ -125,7 +127,7 @@ Estados: **CALMO / ALERTA / SONHANDO**. Guia: [PRODUTO_C.md](PRODUTO_C.md).
 .\scripts\v01_freeze_smoke.ps1
 
 # CLI
-.\scripts\cargo.ps1 run --release --bin aether-agent -- ask `
+cargo +stable-x86_64-pc-windows-gnu run --release --bin aether-agent -- ask `
   --facts data/agent_facts.jsonl --subject AETHER --relation proibe --json
 ```
 

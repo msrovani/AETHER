@@ -77,6 +77,13 @@ F5: fechamento, depende de tudo
 
 ## Regra de build canônico (achada na corrida do F1_CHAT_SMOKE, 2026-11-20)
 
+> **NOTA DE ESTADO (2027-01-01, crate 0.9.18):** regra **histórica** do smoke
+> F1_CHAT_SMOKE. Na linha atual, `decision-pyo3` é **opt-in**
+> (`Cargo.toml:66,140`), não está no default, e o toolchain de build neste host
+> é `cargo +stable-x86_64-pc-windows-gnu` (MSVC default sem `link.exe`).
+> Use `CARGO_TARGET_DIR` próprio quando combinar features distintas; para o nó
+> edge Fase 5+ veja `docs/RELEASE_v0.9.18.md`.
+
 **`target/debug` é o binário canônico e SEMPRE contém `--features decision-pyo3`**
 — é a build que o daemon e o chat `--vega` exigem. Consequências:
 

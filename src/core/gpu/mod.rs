@@ -317,7 +317,7 @@ pub fn status() -> GpuStatus {
         available: false,
         adapter: None,
         off: Some(
-            if std::env::var("AETHER_GPU").as_deref() == Ok("0") | Ok("off") {
+            if matches!(std::env::var("AETHER_GPU").as_deref(), Ok("0") | Ok("off")) {
                 GpuOff::Disabled
             } else {
                 GpuOff::NoFeature
@@ -330,6 +330,12 @@ pub fn status() -> GpuStatus {
 #[cfg(feature = "gpu")]
 pub fn status_with(force_off: bool) -> GpuStatus {
     backend::status_with(force_off)
+}
+
+// Sem a feature: `force_off` é no-op (sempre CPU-only).
+#[cfg(not(feature = "gpu"))]
+pub fn status_with(_force_off: bool) -> GpuStatus {
+    status()
 }
 
 // Sem a feature: capacidades reportam `CpuOnly` (`cuda_capable = false`).
@@ -354,12 +360,6 @@ pub fn caps() -> HardwareCaps {
 #[cfg(feature = "gpu")]
 pub fn caps_with(force_off: bool) -> HardwareCaps {
     backend::caps_with(force_off)
-}
-
-// Sem a feature: sempre CPU-only, com motivo explícito.
-#[cfg(not(feature = "gpu"))]
-pub fn caps_with(_force_off: bool) -> HardwareCaps {
-    HardwareCaps::cpu_only()
 }
 
 // Device compartilhado (só com a feature).

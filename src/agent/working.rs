@@ -138,6 +138,11 @@ pub fn task_key(task: &Task) -> [f32; SHOP_DIM] {
                 .count();
             format!("predict|{}|{horizon}|{mean:.2}|{crossings}", series.len())
         }
+        Task::Math { expression } => format!("math|{}", expression.len()),
+        Task::Classification { features, labels } => {
+            format!("classify|{}|{}", features.len(), labels.len())
+        }
+        Task::Generation { cue, max_len } => format!("gen|{}|{max_len}", cue.len()),
     };
     let phases = symbol_phases(&label, SHOP_DIM);
     let mut key = [0.0f32; SHOP_DIM];

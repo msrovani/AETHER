@@ -29,8 +29,8 @@ domina).
 # 1. o banco responde? (mock não precisa de servidor)
 cargo run --bin aether-sgdb -- doctor --mock
 
-# 2. gravar um fato durável (autoridade 255 = aprovado por humano)
-cargo run --bin aether-sgdb -- \
+# 2. gravar um fato durável (autoridade 120 = quarentena/aprendizado; 255 só com HITL)
+cargo +stable-x86_64-pc-windows-gnu run --bin aether-sgdb -- \
   put "gate F4 verde em 2026-11-16" --entity aether/f4
 
 # 3. recuperar (texto e fase no mesmo escopo)
@@ -50,7 +50,9 @@ AETHER_SGDB_URL=http://127.0.0.1:8090/mcp cargo run --bin aether-sgdb -- doctor
 
 `aether-sgdb --help` mostra todos os comandos, flags e variáveis. Sem
 `--mock`/`--url`/`--stdio`, o comando usa `AETHER_SGDB_URL` ou
-`AETHER_SGDB_STDIO`; se nada estiver configurado, explica como configurar.
+`AETHER_SGDB_STDIO`; se nada estiver configurado, autodescobre o launcher
+`neural-sgdb` irmão com stdio e DB dedicado em `.nsgdb/memory.db`
+(`src/knowledge/sgdb/cli.rs:290-315`).
 
 ## O que mudou
 
@@ -201,9 +203,10 @@ próximo commit → flush() → replay → Outbox (rewrite vazio)
 
 - O diário é JSONL (um `PhaseDoc` por linha), fora do caminho quente.
 - O replay é idempotente por `(scope, key)` com `if_exists=reinforce`.
-- Sem `outbox`, a fila fica em memória (`pending`) e o processo ainda tenta de
-  novo no próximo commit — mas reinício perde a fila; use `--sgdb-outbox` para
-  durabilidade real.
+- No **daemon** sem `outbox`, a fila fica em memória (`pending`) e o processo
+  ainda tenta de novo no próximo commit — mas reinício perde a fila; use
+  `--sgdb-outbox` para durabilidade real. Na **CLI** `aether-sgdb`, o outbox
+  tem default `target/aether_sgdb.jsonl` (`AETHER_SGDB_OUTBOX` / `--outbox`).
 
 ## Matriz 2D (`autoridade × factibilidade`)
 
@@ -234,7 +237,7 @@ aceita `--json`, todo erro traz uma dica, e o código de saída distingue uso
 |---|---|---|
 | `doctor` | conexão, escopo, outbox e latências em uma tela | `aether-sgdb doctor` |
 | `ping` | `health` do banco (`--view era`) | `aether-sgdb ping --view era` |
-| `put` | grava fato textual (L3, autoridade 255) | `aether-sgdb put "decisão X"` |
+| `put` | grava fato textual (L3, autoridade 120; `--authority 255` só com HITL) | `aether-sgdb put "decisão X"` |
 | `recall` | busca texto **e** fase no escopo | `aether-sgdb recall "gate" --k 5` |
 | `context` | pacote de memória pronto para prompt | `aether-sgdb context "gate" --json` |
 | `guide` | contrato de uso para agentes (texto/JSON) | `aether-sgdb guide --json` |
@@ -257,7 +260,7 @@ Precedência: flag > ambiente > erro explicativo.
 | `--url URL` | `AETHER_SGDB_URL` | — |
 | `--stdio "cmd args"` | `AETHER_SGDB_STDIO` | — |
 | `--token T` | `AETHER_SGDB_TOKEN` | — |
-| `--outbox PATH` | `AETHER_SGDB_OUTBOX` | desligado |
+| `--outbox PATH` | `AETHER_SGDB_OUTBOX` | `target/aether_sgdb.jsonl` |
 | `--scope-app NOME` | `AETHER_SGDB_SCOPE_APP` | `AETHER` |
 | `--scope-agent NOME` | `AETHER_SGDB_SCOPE_AGENT` | `aether-engine` |
 | `--organism N` | `AETHER_SGDB_ORGANISM` | `1` |
@@ -268,7 +271,7 @@ Precedência: flag > ambiente > erro explicativo.
 | `--retries N` | `AETHER_SGDB_RETRIES` | `2` |
 | `--timeout-ms N` | `AETHER_SGDB_TIMEOUT_MS` | `2000` |
 | `--layer L3` | — | `L3` |
-| `--authority N` | — | `255` (HITL) |
+| `--authority N` | — | `120` (quarentena/aprendizado; `255` exige sanção HITL) |
 | `--entity NOME` (repetível) | — | — |
 | `--entities a,b` | — | atalho para várias entidades |
 

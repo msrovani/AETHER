@@ -34,10 +34,12 @@ struct Inner<T, const N: usize> {
 // SAFETY: cada slot é escrito por exatamente uma thread (produtor) antes da
 // publicação via `tail.store(Release)` e lido por exatamente uma (consumidor)
 // após `tail.load(Acquire)`; `T: Send` garante a transferência entre threads.
+#[allow(unsafe_code)]
 unsafe impl<T: Send, const N: usize> Sync for Inner<T, N> {}
 // SAFETY: cada slot é escrito por exatamente uma thread (produtor) antes da
 // publicação via `tail.store(Release)` e lido por exatamente uma (consumidor)
 // após `tail.load(Acquire)`; `T: Send` garante a transferência entre threads.
+#[allow(unsafe_code)]
 unsafe impl<T: Send, const N: usize> Send for Inner<T, N> {}
 
 #[allow(unsafe_code)]

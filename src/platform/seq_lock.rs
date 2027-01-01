@@ -117,6 +117,11 @@ mod tests {
                     } else {
                         publish(&seq, &data, &frame_b);
                     }
+                    // Cede o escalonador periodicamente para que o leitor
+                    // concorrente tenha progresso garantido sob carga paralela.
+                    if i % 64 == 0 {
+                        std::thread::yield_now();
+                    }
                 }
                 done.store(true, Ordering::Release);
             })

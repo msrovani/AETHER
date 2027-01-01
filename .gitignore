@@ -20,6 +20,7 @@ desktop.ini
 
 # Logs locais
 *.log
+/check_output.txt
 FORUM.txt
 FORUM.txt.lock
 

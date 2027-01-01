@@ -29,15 +29,16 @@ mod aether_dashboard_win {
     use aether_engine::dashboard::{
         agent_ask_detail, agent_scorecard_line, api_case_detail, collect_wave_gaps, dec_detail,
         dec_lamps_line, dec_program_line, dest_detail, dimension_ficha, dimension_tooltip,
-        draw_console, f4_detail, fmt_compact, gates_detail, global_tooltip, glossary_entries,
-        hitl_detail, hitl_program_line, lab_fork_detail, lab_fork_program_line, load_agent_drive,
-        load_agent_scorecard, load_api_eval, load_dec_view, load_f4_view, load_hitl_view,
-        load_host_report, load_lab_fork_view, load_q3_roteiro_report, load_scorecard,
-        load_transplant_view, origin_detail, q3_roteiro_detail, request_revert, request_upgrade,
-        throughput_tooltip, upgrade_job_pending, AgentDriveReport, AgentScorecardView,
-        ApiEvalReport, ConsolePane, DecView, DimFicha, F4View, Gap, GapSeverity, HitlBand,
-        HitlView, HostReport, JobKind, JobPhase, JobRunner, LabForkView, Q3RoteiroReport,
-        ScorecardView, TransplantView, Q3_HITL_SUBJECT, SCORECARD_EXPECTED_DIMS,
+        draw_console, edge_detail, edge_program_line, f4_detail, fmt_compact, gates_detail,
+        global_tooltip, glossary_entries, hitl_detail, hitl_program_line, lab_fork_detail,
+        lab_fork_program_line, load_agent_drive, load_agent_scorecard, load_api_eval,
+        load_dec_view, load_edge_view, load_f4_view, load_hitl_view, load_host_report,
+        load_lab_fork_view, load_q3_roteiro_report, load_scorecard, load_transplant_view,
+        origin_detail, q3_roteiro_detail, request_revert, request_upgrade, throughput_tooltip,
+        upgrade_job_pending, AgentDriveReport, AgentScorecardView, ApiEvalReport, ConsolePane,
+        DecView, DimFicha, EdgeView, F4View, Gap, GapSeverity, HitlBand, HitlView, HostReport,
+        JobKind, JobPhase, JobRunner, LabForkView, Q3RoteiroReport, ScorecardView, TransplantView,
+        Q3_HITL_SUBJECT, SCORECARD_EXPECTED_DIMS,
     };
 
     /// Aba superior do hub.
@@ -47,6 +48,8 @@ mod aether_dashboard_win {
         AiTests,
         /// Acionamento manual estilo chat (cite/act/abstain via API local).
         Console,
+        /// Fase 5+: telemetria viva de sensores reais + malha Kuramoto P2P.
+        Edge,
     }
 
     /// Contrato humano de usabilidade (MSG 0449): TESTE | AETHER | LLM.
@@ -237,6 +240,7 @@ mod aether_dashboard_win {
         last_job_done: bool,
         theme_ready: bool,
         console: ConsolePane,
+        edge: EdgeView,
     }
 
     impl DashboardApp {
@@ -479,6 +483,9 @@ mod aether_dashboard_win {
                             }
                             HubTab::Console => {
                                 draw_console(ui, &mut self.console);
+                            }
+                            HubTab::Edge => {
+                                self.draw_edge(ui);
                             }
                         }
                     });
@@ -930,6 +937,13 @@ mod aether_dashboard_win {
                             "Console IA",
                             "cite · act · abstain",
                         );
+                        hub_tab_btn(
+                            ui,
+                            &mut self.tab,
+                            HubTab::Edge,
+                            "Edge 5+",
+                            "sensores · Kuramoto P2P",
+                        );
                     });
                 });
             ui.add_space(8.0);
@@ -1028,6 +1042,13 @@ mod aether_dashboard_win {
                         )
                         .small()
                         .color(theme::MUTED),
+                    );
+                }
+                HubTab::Edge => {
+                    ui.label(
+                        RichText::new(edge_program_line(&self.edge))
+                            .small()
+                            .color(theme::MUTED),
                     );
                 }
             }
@@ -2223,7 +2244,10 @@ mod aether_dashboard_win {
                 .rows
                 .iter()
                 .filter(|r| {
-                    r.effect_allowed || r.action != "propose" || r.authority > 120 || r.promotes_gate
+                    r.effect_allowed
+                        || r.action != "propose"
+                        || r.authority > 120
+                        || r.promotes_gate
                 })
                 .count();
             let color = if unsafe_n > 0 {
@@ -2233,9 +2257,8 @@ mod aether_dashboard_win {
             } else {
                 theme::MUTED
             };
-            let r = ui.add(
-                egui::Label::new(RichText::new(line).color(color)).sense(Sense::click()),
-            );
+            let r =
+                ui.add(egui::Label::new(RichText::new(line).color(color)).sense(Sense::click()));
             if r.hovered() {
                 self.note_hover("aether-lab", detail.clone());
             }
@@ -2875,6 +2898,64 @@ mod aether_dashboard_win {
             }
         }
 
+        /// Fase 5+: telemetria viva de sensores reais + malha Kuramoto P2P.
+        fn draw_edge(&mut self, ui: &mut egui::Ui) {
+            self.edge = load_edge_view(None);
+            self.section_header(
+                ui,
+                "Edge 5+ · sensores reais → Kuramoto P2P",
+                "UDP binário 40 B · jitter/carga/cadência reais · frame 48 B CRC-32 · zero unsafe · zero async",
+            );
+            if !self.edge.present {
+                ui.label(RichText::new(edge_detail(&self.edge)).color(theme::MUTED));
+                return;
+            }
+            let e = self.edge.clone();
+            ui.horizontal_wrapped(|ui| {
+                meter_card(
+                    ui,
+                    "Ordem R",
+                    format!("{:.4}", e.order_parameter),
+                    if e.sync_achieved {
+                        theme::OK
+                    } else {
+                        theme::RUN
+                    },
+                );
+                meter_card(
+                    ui,
+                    "Peers ativos",
+                    format!("{}/{}", e.active_peers, e.configured_peers),
+                    theme::ACCENT,
+                );
+                meter_card(
+                    ui,
+                    "Pacotes 40 B",
+                    format!("{}", e.rx_packets),
+                    theme::ACCENT,
+                );
+                meter_card(ui, "Carga CPU", format!("{:.3}", e.sensor_load), theme::RUN);
+                meter_card(
+                    ui,
+                    "Jitter (ns)",
+                    format!("{:.0}", e.sensor_jitter_ns),
+                    theme::MUTED,
+                );
+                meter_card(
+                    ui,
+                    "Cadência (µs)",
+                    format!("{:.0}", e.sensor_dt_us),
+                    theme::MUTED,
+                );
+            });
+            ui.add_space(10.0);
+            ui.label(
+                RichText::new(edge_detail(&self.edge))
+                    .small()
+                    .color(theme::MUTED),
+            );
+        }
+
         fn draw_host(&mut self, ui: &mut egui::Ui) {
             self.section_header(ui, "Máquina hospedeira",
                 "CPU / RAM / features da última sonda. Números de laudo, não relógio ao vivo — use «Sondar hardware» para atualizar.");
@@ -3029,7 +3110,12 @@ mod aether_dashboard_win {
         );
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 3.0, theme::BG);
-        painter.rect_stroke(rect, 3.0, Stroke::new(1.0_f32, theme::STROKE), egui::StrokeKind::Inside);
+        painter.rect_stroke(
+            rect,
+            3.0,
+            Stroke::new(1.0_f32, theme::STROKE),
+            egui::StrokeKind::Inside,
+        );
 
         let min = ys.iter().copied().fold(f32::INFINITY, f32::min);
         let max = ys.iter().copied().fold(f32::NEG_INFINITY, f32::max);
@@ -3139,8 +3225,12 @@ mod aether_dashboard_win {
         let size = Vec2::new(168.0, 52.0);
         let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
         ui.painter().rect_filled(rect, 4.0, fill);
-        ui.painter()
-            .rect_stroke(rect, 4.0, Stroke::new(1.5_f32, stroke), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            rect,
+            4.0,
+            Stroke::new(1.5_f32, stroke),
+            egui::StrokeKind::Inside,
+        );
         if selected {
             let bar = egui::Rect::from_min_max(
                 egui::Pos2::new(rect.left() + 8.0, rect.bottom() - 4.0),
@@ -3163,8 +3253,12 @@ mod aether_dashboard_win {
             theme::MUTED,
         );
         if resp.hovered() && !selected {
-            ui.painter()
-                .rect_stroke(rect, 4.0, Stroke::new(1.5_f32, theme::BRAND), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                rect,
+                4.0,
+                Stroke::new(1.5_f32, theme::BRAND),
+                egui::StrokeKind::Inside,
+            );
         }
         if resp.clicked() {
             *current = tab;
@@ -3203,8 +3297,12 @@ mod aether_dashboard_win {
             None => theme::STROKE,
         };
         ui.painter().rect_filled(rect, 3.0, fill);
-        ui.painter()
-            .rect_stroke(rect, 3.0, Stroke::new(1.5_f32, stroke_c), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            rect,
+            3.0,
+            Stroke::new(1.5_f32, stroke_c),
+            egui::StrokeKind::Inside,
+        );
         let bar = egui::Rect::from_min_size(rect.min, Vec2::new(4.0, rect.height()));
         ui.painter().rect_filled(bar, 0.0, accent);
         ui.painter().text(
@@ -3253,7 +3351,8 @@ mod aether_dashboard_win {
             Stroke::new(1.0_f32, theme::STROKE)
         };
         ui.painter().rect_filled(rect, 4.0, fill);
-        ui.painter().rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Inside);
+        ui.painter()
+            .rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Inside);
         // Barra de score na base.
         let frac = (score / 100.0).clamp(0.0, 1.0) as f32;
         let score_bar = egui::Rect::from_min_max(
@@ -3344,6 +3443,7 @@ mod aether_dashboard_win {
             last_job_done: true,
             theme_ready: false,
             console: ConsolePane::default(),
+            edge: load_edge_view(None),
         };
         app.reload();
         app.try_load_host();

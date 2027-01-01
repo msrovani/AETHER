@@ -24,5 +24,9 @@ pub mod host_transducer;
 #[cfg(all(feature = "m2", feature = "m5"))]
 pub mod transducer_pump;
 
+/// Fase 5+: ponte de sensores reais → malha Kuramoto P2P → telemetria viva.
+#[cfg(all(feature = "m2", feature = "m5", feature = "multi_agent"))]
+pub mod edge_bridge;
+
 #[cfg(feature = "m3")]
 pub mod lan;

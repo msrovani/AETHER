@@ -4,7 +4,7 @@ resolver = "2"
 
 [package]
 name = "aether_engine"
-version = "0.9.17"
+version = "0.9.18"
 edition = "2021"
 rust-version = "1.78"
 description = "AETHER — motor de computação pós-token baseado em física contínua (Ising contínuo, interferência espectral, Kuramoto UDP)"
@@ -54,10 +54,16 @@ name = "aether-governor"
 path = "src/bin/aether_governor.rs"
 required-features = ["m1", "m2", "m3", "m5"]
 
+# Fase 5+: nó edge (sensores reais → malha Kuramoto P2P → telemetria viva).
+[[bin]]
+name = "aether-edge"
+path = "src/bin/aether_edge.rs"
+required-features = ["m1", "m2", "m3", "m5", "multi_agent"]
+
 # Features de modulo: permitem build isolado de cada pilar (paralelismo de agentes
 # sem colisao de codigo) e compilacao enxuta quando so um pilar e necessario.
 [features]
-default = ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "sgdb", "agent"]
+default = ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "sgdb", "agent", "multi_agent"]
 m1 = []
 m2 = []
 m3 = []
@@ -99,6 +105,9 @@ sgdb = ["m1"]
 agent = ["m1", "m5", "sgdb", "dep:serde_json"]
 # JEPA donor/good-view research (edge only, no new crate). Off by default.
 jepa_donor = ["agent"]
+# Fase 5: multi-agente P2P UDP com sincronização Kuramoto.
+# Comunicação ponto-a-ponto entre agentes AETHER via UDP binário.
+multi_agent = ["agent"]
 # A4 T-CLIP: clipboard do SO opt-in (arboard 3.7). Sem a feature, stdin é o
 # default e nenhum código de clipboard do SO é compilado.
 clip = ["dep:arboard"]

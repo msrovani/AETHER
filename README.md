@@ -89,29 +89,34 @@ API: [docs/EXTERNAL_API.md](docs/EXTERNAL_API.md). O hub **observa** (ACQ); a IA
 | 5 | `m5` | `src/phase_memory.rs` | Memória associativa oscilatória com acoplamento complexo (atratores de fase) |
 | 6 | `m6` | `src/thermodynamic_dreamer.rs` | GSB na borda do caos + Langevin (amostragem de Boltzmann, incerteza epistêmica) |
 | 7 | `m7` | `src/morphogenesis.rs` | Plasticidade topológica por energia livre (crescimento hebbiano + poda metabólica) |
-| 8 | `m8` | `src/bin/aether_daemon.rs` | Transdutor físico real + enxame UDP multicast `239.255.42.99:7777` |
+| 8 | `m8` | `src/bin/aether_daemon.rs`, `src/transducer_io.rs`, `src/transducer_host.rs` | Transdutor físico real + enxame UDP multicast `239.255.42.99:7777` |
+| 5+ | `multi_agent` | `src/core/multi_agent.rs`, `src/platform/edge_bridge.rs` | P2P UDP entre agentes (`PhasePacket` 40 B), sensores reais e `EdgeFrame` 48 B (`AEDE` + CRC-32) |
 | — | `sgdb` | `src/knowledge/sgdb/` | `T2` do `neural-sgdb`: MCP (mock/HTTP/stdio), outbox, recall→fase |
 | — | `sgdb` | `src/bin/aether_sgdb.rs` | CLI `aether-sgdb`: doctor, put, recall, sync, export/import |
 | — | `agent` | `src/agent/` | organismo agêntico: FHRR/SAT/QUBO/fase/SGDB + MoE + coerência + EXP3 |
 
 ## Build
 
+Neste host a toolchain funcional é **`stable-x86_64-pc-windows-gnu`** (mingw gcc);
+o toolchain MSVC padrão não tem `link.exe` instalado e falha no link (limitação
+ambiental, não de código). Prefixe os comandos com `+stable-x86_64-pc-windows-gnu`:
+
 ```bash
-cargo test --release          # suíte completa: fase 1 + fase 2 + gates E/F/M + invariantes
-cargo clippy --all-targets -- -D warnings
-cargo run --release --bin aether-organism   # Fase 1: painel em tempo real
-cargo run --release --bin aether-daemon     # Fase 2: organismo encarnado
-# Windows — hub de métricas (detalhe à direita + gráficos dos demos):
+cargo +stable-x86_64-pc-windows-gnu test --release   # suíte completa: fase 1 + fase 2 + gates E/F/M + invariantes
+cargo +stable-x86_64-pc-windows-gnu check --all-targets --features "jepa_donor dashboard multi_agent"
+cargo +stable-x86_64-pc-windows-gnu run --release --bin aether-organism   # Fase 1: painel em tempo real
+cargo +stable-x86_64-pc-windows-gnu run --release --bin aether-daemon     # Fase 2: organismo encarnado
+cargo +stable-x86_64-pc-windows-gnu run --release --bin aether-edge       # Fase 5+: edge P2P + sensores reais
+# Windows — hub de métricas (detalhe à direita + gráficos dos demos, aba "Edge 5+"):
 # docs/USER_GUIDE.md · docs/HUB_DASHBOARD.md · docs/DASHBOARD_METRICS.md
-cargo test --release --test cognitive_audit
-cargo run --release --bin aether-dashboard --features dashboard
+cargo +stable-x86_64-pc-windows-gnu test --release --test cognitive_audit
+cargo +stable-x86_64-pc-windows-gnu run --release --bin aether-dashboard --features dashboard
 ```
 
-
-No Windows com a toolchain `x86_64-pc-windows-gnu`, use o wrapper
-`.\scripts\cargo.ps1` (ajusta o PATH para os binutils do MinGW) ou coloque
-`C:\Users\msrov\Tools\mingw64\mingw64\bin` no PATH (necessário porque os crates
-`windows-sys ≥ 0.52` usam *raw-dylib*, que exige `dlltool` + `as`).
+Outros binários opt-in: `aether-api` (`api`), `aether-sgdb` (`sgdb`),
+`aether-agent` / `aether-governor` (`agent`), `aether-edge`
+(`m1,m2,m3,m5,multi_agent`). Detalhes da ponte edge em
+[`docs/RELEASE_v0.9.18.md`](docs/RELEASE_v0.9.18.md).
 
 ## Agente (`aether-agent`)
 
@@ -218,16 +223,27 @@ frames rasgados sem lock. O mesmo frame é validado pelo teste
 7. **Engenharia** — `relax_into`/`forward_into` com zero alocação, codec de
    40 bytes com round-trip e rejeição de tamanho, determinismo bit-a-bit.
 
-## Status (2026-12-07)
+## Status (2027-01-01)
 
-- Versão do crate: **0.6.9** (lab cognitivo: **ACQ 100 · 12/12 MEASURED · 0 B** hot-path; organismo a ~81 µs/quadro).
-- **Verde e medido:** invariantes do núcleo; B1 10k (recall@10 1,000 · 0 alocações/consulta · RSS 18,8 MB);
-  B2 FULL 100k em banco local (recall@10 1,000 · p99 481 µs · RSS 137 MB, banco acima da capacidade E1B);
-  probe B-G0 com doador real (gato/gata, paráfrase, 1 caractere).
-- **Aberto, com número:** G3b (simbólico ~6,3 µs contra orçamento de 4,07 µs → FAIL ~1,55×);
-  capacidade do M5 (~4–8 padrões em D=160); borda semântica ainda hash (só melhora com doador,
-  cuja era não está sancionada); o 100k monolítico fica acima da capacidade E1B, então o piso
-  de recall 0,90 **não** vale nele.
-- Superfície de usuário: ainda **demo/lab** (`aether-organism`, `aether-daemon`, `aether-dashboard`) — plano em [`docs/USER_DELIVERY_PLAN.md`](docs/USER_DELIVERY_PLAN.md).
-- Regra que vale repetir: **certificado é de factibilidade, não de verdade**; ACQ 100 é a suíte própria, não QI.
+- Versão do crate: **0.9.18** (linha `0.9.x`; `1.0.0` só com sanção HITL explícita).
+  `T0` é envelope de 10 ms com `0 B` em `step_into` e working set `≤ 1,25 MB`;
+  `81,3 µs` é orçamento de referência, **não** medida universal.
+- **Verde e medido (toolchain GNU):** `check --lib --bins --tests` e
+  `check --all-targets --features "jepa_donor dashboard multi_agent"` → exit 0;
+  `test --lib` → 710 passed; com features → 756 passed; Fase 5+ P2P real entre
+  2 nós (`18761↔18762`, 60 Hz) → `order_parameter ≈ 0,99915`, `sync_achieved=true`;
+  gate E8 em release → 1.000.000 amostras, NRMSE 0,00002429, pps=220643 → PASS.
+- **Aberto, com número:** `e8_reservoir_gate` em **debug** falha apenas no piso de
+  throughput (13979/s ≤ 20000/s calibrado para hardware mais rápido; o mesmo gate
+  passa em release); capacidade do M5 (~4–8 padrões em D=160); o 100k monolítico
+  fica acima da capacidade E1B, então o piso de recall 0,90 **não** vale nele.
+- Superfície de usuário: 9 binários (`aether-organism`, `aether-daemon`,
+  `aether-api`, `aether-dashboard`, `aether-sgdb`, `aether-agent`,
+  `aether-governor`, `aether-edge` e utilitários) — Fase 5+ entregue em
+  [`docs/RELEASE_v0.9.18.md`](docs/RELEASE_v0.9.18.md); plano de entrega em
+  [`docs/USER_DELIVERY_PLAN.md`](docs/USER_DELIVERY_PLAN.md).
+- Regra que vale repetir: **o core não decide** (devolve fase/energia/evidência);
+  **certificado é de factibilidade, não de verdade**; a régua de progresso é a
+  métrica de aquisição (cobertura útil, `Pass@K → Pass@1`, tarefas por sonda),
+  não `ACQ 100`.
 - Detalhes de hardening/arquitetura: `docs/HARDENING_REPORT.md`, `ARCHITECTURE_PHASE2.md` §6, `docs/COGNITIVE_AUDIT_REPORT.md`.
