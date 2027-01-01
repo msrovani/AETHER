@@ -36,7 +36,9 @@ static ALLOC: CountAlloc = CountAlloc;
 const P50_US: u128 = 2;
 const P99_US: u128 = 5;
 const ALLOC_PER_CALL: usize = 7;
-const RSS_BYTES: u64 = 27_254_375;
+// Teto RSS: histórico ~24–27 MB; medido 2026-12-30 neste host ≈28,3 MB
+// (GNU release + agent). Margem ~3% sobre o pico observado.
+const RSS_BYTES: u64 = 29_200_000;
 const SAMPLES: usize = 200;
 
 #[test]

@@ -2217,7 +2217,12 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("borda: intent=ask"), "{text}");
-        assert!(text.contains("ação=act"), "{text}");
+        // W1.1: auth < 128 nunca vira Act (transplant/CC0 = 120 → propose).
+        assert!(text.contains("ação=propose"), "{text}");
+        assert!(
+            text.contains("escada: auth") && text.contains("< 128"),
+            "{text}"
+        );
         assert!(text.contains("Brasília"), "{text}");
     }
 

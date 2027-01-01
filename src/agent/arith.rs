@@ -65,7 +65,10 @@ fn find_expr_span(text: &str) -> Option<(String, usize, usize)> {
 }
 
 fn is_expr_char(b: u8) -> bool {
-    matches!(b, b'0'..=b'9' | b'+' | b'-' | b'*' | b'/' | b'(' | b')' | b'.' | b' ' | b'\t')
+    matches!(
+        b,
+        b'0'..=b'9' | b'+' | b'-' | b'*' | b'/' | b'(' | b')' | b'.' | b' ' | b'\t'
+    )
 }
 
 fn looks_like_expr(raw: &str) -> bool {
@@ -243,7 +246,10 @@ mod tests {
     #[test]
     fn dois_mais_dois() {
         assert_eq!(eval_expr("2+2").unwrap().text, "4");
-        assert_eq!(extract_question_expr("quanto é 2+2").as_deref(), Some("2+2"));
+        assert_eq!(
+            extract_question_expr("quanto é 2+2").as_deref(),
+            Some("2+2")
+        );
         assert_eq!(extract_question_expr("2 + 2").as_deref(), Some("2 + 2"));
     }
 

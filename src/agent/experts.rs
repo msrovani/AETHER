@@ -990,30 +990,36 @@ impl MemoryCitations {
 
     /// Enriquece a autoridade dos hits que voltaram sem ela.
     ///
-    /// Medido: o `recall` do servidor devolve `authority: 0` para todo hit,
-    /// mesmo com o fato gravado em 120 ou 255 (conferido com `explain`).
-    /// Uma citação que mostra `auth=0` mente sobre a proveniência — e a
-    /// doutrina do projeto é justamente que 255 = sancionado por humano.
-    /// Então, para os hits sem autoridade, o port pergunta ao banco
-    /// (`explain`) e usa a autoridade gravada. Se o banco não responder,
-    /// fica 0 — desconhecido é desconhecido.
+    /// Estratégia:
+    /// 1. Se `cached_authority > 0` (preenchido na gravação/remember), usa-se
+    ///    diretamente — elimina calls ao `explain`.
+    /// 2. Se `cached_authority == 0`, chama-se `explain` no máximo 3 vezes
+    ///    (comportamento anterior), para recuperar autoridade do servidor.
     ///
-    /// O custo é uma ida ao banco por citação; por isso o teto (as três
-    /// primeiras, que são as que o chat mostra).
+    /// O teto máximo de autoridade é 120 (UA-01): valores lidos de 121..255
+    /// são tratados como não confiáveis e corrompidos para 120.
     fn enrich_authority(&mut self, hits: &mut [TextHit]) {
         const MAX_ASKS: usize = 3;
         let mut asks = 0;
         for h in hits.iter_mut() {
-            if h.authority != 0 || asks >= MAX_ASKS {
+            // Passo 1: usar cached_authority se disponível (elimina explain)
+            if h.cached_authority > 0 {
+                // Teto UA-01: nunca acima de 120 sem HITL explícita.
+                h.authority = h.cached_authority.min(120);
                 continue;
             }
+            // Passo 2: cached_authority == 0, tentar recuperar via explain
+            if asks >= MAX_ASKS {
+                continue;
+            }
+            asks += 1;
             let Some(key) = h.storage_key.clone() else {
                 continue;
             };
-            asks += 1;
             if let Ok(json) = self.client.explain(&key) {
                 if let Some(a) = authority_from_explain(&json) {
-                    h.authority = a;
+                    // Aplicar teto UA-01: 120 é o máximo confiável sem HITL.
+                    h.authority = a.min(120);
                 }
             }
         }
