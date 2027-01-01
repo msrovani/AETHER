@@ -16,9 +16,9 @@
 //!
 //! `R_phi` é indexado **apenas** por bin (`0..modes`); nenhum parâmetro depende
 //! de `L`. A mesma instância processa `L = 128`, `512`, `2048`, `4096`, ... com
-//! pesos bit-a-bit idênticos: o plano FFT de cada `L` novo entra no cache
-//! (`HashMap<usize, Arc<dyn RealToComplex<f32>>>`) na primeira chamada, e é
-//! isso — somente isso — que muda.
+//! pesos bit-a-bit idênticos: o plano FFT de cada `L` novo é garantido pelo
+//! cache de planos (estrutura FIFO de tamanho fixo, no máximo 16 entradas);
+//! somente o plano muda.
 //!
 //! # Comprimento ímpar / "ruim"
 //!
@@ -53,7 +53,6 @@
 //! Nada aqui usa `unsafe`, `Vec<Vec<_>>`, `serde` ou alocação no laço quente.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -123,46 +122,88 @@ fn normal_unit(rng: &mut ChaCha8Rng) -> f32 {
     (-2.0 * u1.ln()).sqrt() * (TAU * u2).cos()
 }
 
+/// Limite máximo de entradas no cache de planos FFT.
+///
+/// Evita crescimento indefinido do HashMap: quando atingido, o entrada
+/// mais antiga é removido (LRU simples por ordem de inserção).
+const MAX_FFT_PLAN_CACHE_ENTRIES: usize = 16;
+
 /// Planos FFT cacheados por comprimento (frente e inverso).
 ///
 /// Vive atrás de um `RefCell` porque a API canônica expõe
 /// `compute_spectral_entropy(&self, ..)`: o cache de planos precisa poder
 /// crescer mesmo sem `&mut self` (a entropia usa o mesmo transformador real).
+/// O cache tem tamanho fixo MAX_FFT_PLAN_CACHE_ENTRIES; entradas além deste
+/// limite são removidas pela política FIFO simples.
 struct FftPlans {
     planner: RealFftPlanner<f32>,
-    kernels: HashMap<usize, Arc<dyn RealToComplex<f32>>>,
-    inverses: HashMap<usize, Arc<dyn ComplexToReal<f32>>>,
+    kernels: Vec<(usize, Arc<dyn RealToComplex<f32>>)>,
+    inverses: Vec<(usize, Arc<dyn ComplexToReal<f32>>)>,
 }
 
 impl FftPlans {
     fn new() -> Self {
         Self {
             planner: RealFftPlanner::new(),
-            kernels: HashMap::new(),
-            inverses: HashMap::new(),
+            kernels: Vec::new(),
+            inverses: Vec::new(),
         }
     }
 
     /// Garante os planos para `n` e devolve cópias `Arc` (contagem de
-    /// referência, sem alocação de heap).
+    /// referência, sem alocação de heap no laço quente).
+    ///
+    /// Se `n` já estiver no cache, retorna o `Arc` existente.
+    /// Se o cache estiver cheio (MAX entries), remove a primeira (mais antiga)
+    /// entrada antes de inserir a nova.
     fn ensure(&mut self, n: usize) -> (Arc<dyn RealToComplex<f32>>, Arc<dyn ComplexToReal<f32>>) {
-        let fwd = match self.kernels.get(&n) {
-            Some(k) => Arc::clone(k),
-            None => {
-                let k = self.planner.plan_fft_forward(n);
-                self.kernels.insert(n, Arc::clone(&k));
-                k
+        // Verificar cache existente (busca linear, cache pequeno ≤ 16)
+        let mut found_k = None;
+        let mut found_inv = None;
+        let mut k_idx = None;
+        let mut inv_idx = None;
+
+        for (i, (len, k)) in self.kernels.iter().enumerate() {
+            if *len == n {
+                found_k = Some(Arc::clone(k));
+                k_idx = Some(i);
+                break;
             }
-        };
-        let inv = match self.inverses.get(&n) {
-            Some(k) => Arc::clone(k),
-            None => {
-                let k = self.planner.plan_fft_inverse(n);
-                self.inverses.insert(n, Arc::clone(&k));
-                k
+        }
+        for (i, (len, inv)) in self.inverses.iter().enumerate() {
+            if *len == n {
+                found_inv = Some(Arc::clone(inv));
+                inv_idx = Some(i);
+                break;
             }
-        };
-        (fwd, inv)
+        }
+
+        if found_k.is_some() && found_inv.is_some() {
+            // Mover entrada encontrada para o fim (FIFO: reordenar para manter
+            // as mais recentes no final, removendo a mais antiga do início).
+            if let Some(idx) = k_idx {
+                let (len, k) = self.kernels.remove(idx);
+                self.kernels.push((n, k));
+            }
+            if let Some(idx) = inv_idx {
+                let (len, inv) = self.inverses.remove(idx);
+                self.inverses.push((n, inv));
+            }
+            (found_k.unwrap(), found_inv.unwrap())
+        } else {
+            // Cache miss: inserir novo, respeitando o limite FIFO.
+            if self.kernels.len() >= MAX_FFT_PLAN_CACHE_ENTRIES {
+                self.kernels.remove(0);
+            }
+            if self.inverses.len() >= MAX_FFT_PLAN_CACHE_ENTRIES {
+                self.inverses.remove(0);
+            }
+            let k = self.planner.plan_fft_forward(n);
+            let inv = self.planner.plan_fft_inverse(n);
+            self.kernels.push((n, Arc::clone(&k)));
+            self.inverses.push((n, Arc::clone(&inv)));
+            (Arc::clone(&k), Arc::clone(&inv))
+        }
     }
 }
 

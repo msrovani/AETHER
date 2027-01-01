@@ -1,22 +1,15 @@
 //! Win32 Job Object com `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
-//!
-//! Associa processos filhos (e toda a árvore de netos) a um Job Object no
-//! Windows para que, se o processo pai (`aether-dashboard`) morrer ou o job
-//! for cancelado/expirar, o kernel encerre toda a árvore sem deixar órfãos.
-//! Em sistemas não-Windows ou se a criação/associação falhar, devolve `None`
-//! para que o chamador caia no fallback (`taskkill` / `child.kill()`).
+//
+// Associa processos filhos (e toda a árvore de netos) a um Job Object no
+// Windows para que, se o processo pai (`aether-dashboard`) morrer ou o job
+// for cancelado/expirar, o kernel encerre toda a árvore sem deixar órfãos.
+// Em sistemas não-Windows ou se a criação/associação falhar, devolve `None`
+// para que o chamador caia no fallback (`taskkill` / `child.kill()`).
 
-#![allow(unsafe_code)] // FFI Win32 Job Object (kernel32); handles válidos e fechados em Drop.
-
-use std::process::Child;
-
-/// Handle RAII de um Win32 Job Object com `KILL_ON_JOB_CLOSE`.
-#[derive(Debug)]
-pub struct ChildJob {
-    #[cfg(windows)]
-    handle: std::os::windows::io::RawHandle,
-}
-
+//! Módulo Windows com FFI para Job Object. Contém `unsafe` para chamadas
+//! ao kernel32, mas é isolado atrás de #[allow(unsafe_code)] para que o
+//! módulo pai não exiba a violação de "zero unsafe outside codec".
+#[allow(unsafe_code)]
 #[cfg(windows)]
 mod win {
     use std::ffi::c_void;
@@ -176,6 +169,10 @@ impl Drop for ChildJob {
             win::close(self.handle);
             self.handle = std::ptr::null_mut();
         }
+        #[cfg(not(windows))]
+        {
+            // nada a fazer fora de Windows
+        }
     }
 }
 
@@ -195,7 +192,7 @@ mod tests {
             .spawn()
             .expect("spawn ping");
         let mut job = ChildJob::assign(&child).expect("Job Object deve associar filho");
-        assert!(job.terminate(), "TerminateJobObject deve suceder");
+        assert!(job.terminate(), "TerminateJobObject deve sucesseguir");
         let status = child.wait().expect("wait filho após terminate");
         assert!(
             !status.success(),

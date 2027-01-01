@@ -149,6 +149,16 @@ impl OnlineKoopmanOperator {
                 "Koopman: {name}[{i}] nao finito"
             )));
         }
+        // Anti-NaN guard: garantir que nenhum valor de P ou w se tornou NaN
+        // depois da atualizacao Sherman-Morrison. Isso pode acontecer numericamente
+        // se z contiver valores extremamente pequenos ou lambda/forgetting estiver
+        // perto de zero.
+        let p_trace: f64 = self.p.iter().map(|x| *x).sum::<f64>().abs();
+        if !p_trace.is_finite() {
+            return Err(AetherError::Degenerate(format!(
+                "Koopman: trace(P) became NaN/inf in {name}"
+            )));
+        }
         Ok(())
     }
 
@@ -206,6 +216,15 @@ impl OnlineKoopmanOperator {
             }
             for j in 0..dim {
                 self.p[i * dim + j] -= ki * self.pz[j];
+            }
+        }
+        // Anti-NaN guard: verificar estabilidade numerica apos Sherman-Morrison.
+        // Se algum termo de P ou k se tornou NaN, redefinir P ao estado inicial.
+        let p_trace_check: f64 = self.p.iter().map(|x| *x).sum::<f64>().abs();
+        if !p_trace_check.is_finite() {
+            // Reset P to initial state (1/lambda on diagonal)
+            for i in 0..dim {
+                self.p[i * dim + i] = 1.0 / self.lambda as f64;
             }
         }
         for o in 0..self.out_dim {

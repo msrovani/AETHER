@@ -12,8 +12,6 @@
 //! * O tipo expõe **apenas** [`SpscProducer`] e [`SpscConsumer`] (cada um
 //!   `Send`, nenhum `Clone`): a restrição SPSC é imposta pelo sistema de tipos.
 
-#![allow(unsafe_code)] // UnsafeCell/MaybeUninit do buffer; invariantes abaixo.
-
 use std::cell::UnsafeCell;
 use std::mem::MaybeUninit;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -37,8 +35,12 @@ struct Inner<T, const N: usize> {
 // publicação via `tail.store(Release)` e lido por exatamente uma (consumidor)
 // após `tail.load(Acquire)`; `T: Send` garante a transferência entre threads.
 unsafe impl<T: Send, const N: usize> Sync for Inner<T, N> {}
+// SAFETY: cada slot é escrito por exatamente uma thread (produtor) antes da
+// publicação via `tail.store(Release)` e lido por exatamente uma (consumidor)
+// após `tail.load(Acquire)`; `T: Send` garante a transferência entre threads.
 unsafe impl<T: Send, const N: usize> Send for Inner<T, N> {}
 
+#[allow(unsafe_code)]
 impl<T, const N: usize> std::fmt::Debug for Inner<T, N> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SpscInner")
@@ -107,6 +109,7 @@ pub struct SpscConsumer<T: Copy + Send, const N: usize> {
 
 impl<T: Copy + Send, const N: usize> SpscProducer<T, N> {
     /// Enfileira `value`; devolve `Err(value)` se a fila estiver cheia.
+    #[allow(unsafe_code)]
     #[inline]
     pub fn try_push(&mut self, value: T) -> Result<(), T> {
         let inner = &*self.inner;
@@ -144,6 +147,7 @@ impl<T: Copy + Send, const N: usize> SpscProducer<T, N> {
 
 impl<T: Copy + Send, const N: usize> SpscConsumer<T, N> {
     /// Desenfileira o próximo elemento, se houver.
+    #[allow(unsafe_code)]
     #[inline]
     pub fn try_pop(&mut self) -> Option<T> {
         let inner = &*self.inner;

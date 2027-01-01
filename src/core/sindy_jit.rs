@@ -1,62 +1,58 @@
 //! JIT Cranelift para as equações SINDy descobertas.
-//!
-//! Quando o [`SindyEquationDiscoverer`] sintetiza uma matriz esparsa `Ξ`
-//! nova, este módulo compila **apenas os termos ativos** (`Ξ_ct ≠ 0`) em
-//! código de máquina nativo
-//!
-//! ```text
-//! extern "C" fn(x: *const f32, dx: *mut f32)   // dx = Θ(x)·Ξ,  x,dx ∈ R²
-//! ```
-//!
-//! e publica o ponteiro com um **único `store` atômico** que o integrador
-//! ([`SindyIntegrator`]) lê a cada avaliação — o laço cognitivo nunca é
-//! interrompido, bloqueado ou serializado com o compilador.
-//!
-//! ## Arquitetura
-//!
-//! ```text
-//!  thread Koopman-SINDy (núcleo secundário)        thread reflexiva (RT)
-//!  ┌──────────────────────────────┐                ┌────────────────────┐
-//!  │ discoverer.fit_window()      │                │ SindyIntegrator    │
-//!  │ SindyJit::publish(&disc)     │  AtomicUsize   │  eval / rk4_step   │
-//!  │   ├ seqlock(Ξ f32)  ─────────┼───────────────►│  kernel? JIT : interp
-//!  │   └ Cranelift → ptr ─────────┼── store(Rel) ─►│  calls += 1 (Rel)  │
-//!  └──────────────────────────────┘                └────────────────────┘
-//! ```
-//!
-//! * **Sem JIT** (feature `jit` desligada, ou Cranelift falhou): o
-//!   integrador avalia os mesmos coeficientes por um interpretador nativo
-//!   (leitura *seqlock*, sem alocação) — resultado numericamente equivalente,
-//!   apenas mais lento; [`JitStats::last_error`] registra o motivo.
-//! * **Reclamação de código**: versões aposentadas só são liberadas quando o
-//!   contador `calls` (incrementado *depois* de cada avaliação) avança além do
-//!   valor registrado na troca ⇒ nenhuma avaliação em voo usa o código
-//!   liberado. **Contrato**: um único avaliador por `SindyJit`
-//!   ([`SindyJit::new`] devolve exatamente um [`SindyIntegrator`], não
-//!   `Clone`).
-//! * Ao descartar o [`SindyJit`], o ponteiro é zerado (o integrador cai no
-//!   interpretador) e o código restante é **vazado** de propósito (um
-//!   avaliador pode estar em voo); custo: uma arena pequena por instância.
-//!
-//! ## Limites
-//!
-//! * Precisão `f32` nos coeficientes/termos (o descobridor ajusta em `f64`).
-//! * Só o *RHS* de 2 variáveis (`SINDY_TERMS = 10`, grau ≤ 3).
-//! * Verificado neste ambiente: `x86_64-pc-windows-gnu`, Cranelift 0.113.
-
-#![allow(unsafe_code)] // transmute usize→fn e free_memory; invariantes acima.
-
+//
+// Quando o [`SindyEquationDiscoverer`] sintetiza uma matriz esparsa `Ξ`
+// nova, este módulo compila **apenas os termos ativos** (`Ξ_ct ≠ 0`) em
+// código de máquina nativo
+//
+// ```text
+// extern "C" fn(x: *const f32, dx: *mut f32)   // dx = Θ(x)·Ξ,  x,dx ∈ R²
+// ```
+//
+// e publica o ponteiro com um **único `store` atômico** que o integrador
+// ([`SindyIntegrator`]) lê a cada avaliação — o laço cognitivo nunca é
+// interrompido, bloqueado ou serializado com o compilador.
+//
+// ## Arquitetura
+//
+// ```text
+//  thread Koopman-SINDy (núcleo secundário)        thread reflexiva (RT)
+//  ┌──────────────────────────────┐                ┌────────────────────┐
+//  │ discoverer.fit_window()      │                │ SindyIntegrator    │
+//  │ SindyJit::publish(&disc)     │  AtomicUsize   │  eval / rk4_step   │
+//  │   ├ seqlock(Ξ f32)  ─────────┼───────────────►│  kernel? JIT : interp
+//  │   └ Cranelift → ptr ─────────┼── store(Rel) ─►│  calls += 1 (Rel)  │
+//  └──────────────────────────────┘                └────────────────────┘
+// ```
+//
+// * **Sem JIT** (feature `jit` desligada, ou Cranelift falhou): o
+//   integrador avalia os mesmos coeficientes por um interpretador nativo
+//   (leitura *seqlock*, sem alocação) — resultado numericamente equivalente,
+//   apenas mais lento; [`JitStats::last_error`] registra o motivo.
+// * **Reclamação de código**: versões aposentadas só são liberadas quando o
+//   contador `calls` (incrementado *depois* de cada avaliação) avança além do
+//   valor registrado na troca ⇒ nenhuma avaliação em voo usa o código
+//   liberado. **Contrato**: um único avaliador por `SindyJit`
+//   ([`SindyJit::new`] devolve exatamente um [`SindyIntegrator`], não
+//   `Clone`).
+// * Ao descartar o [`SindyJit`], o ponteiro é zerado (o integrador cai no
+//   interpretador) e o código restante é **vazado** de propósito (um
+//   avaliador pode estar em voo); custo: uma arena pequena por instância.
+//
+// ## Limites
+//
+// * Precisão `f32` nos coeficientes/termos (o descobridor ajusta em `f64`).
+// * Só o *RHS* de 2 variáveis (`SINDY_TERMS = 10`, grau ≤ 3).
+// * Verificado neste ambiente: `x86_64-pc-windows-gnu`, Cranelift 0.113.
 use std::sync::atomic::{fence, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
 /// Guarda de leitura: impede que o módulo JIT seja liberado durante a chamada.
-///
 /// Hazard/epoch simples: o publicador só libera um módulo aposentado quando
 /// `in_flight == 0`. Todas as operações são `SeqCst` para que a ordem total
 /// entre `kernel.store` e `in_flight.load` (publicador) e `in_flight.fetch_add`
 /// e `kernel.load` (leitor) seja a do padrão Dekker: ou o leitor vê o kernel
-/// novo, ou o publicador vê o leitor e não libera.
+// novo, ou o publicador vê o leitor e não libera.
 struct InFlight<'a>(&'a Shared);
 
 impl<'a> InFlight<'a> {
@@ -78,7 +74,7 @@ use crate::error::{AetherError, Result};
 /// Assinatura do kernel gerado: `dx = f(x)`, com `x`/`dx` de 2 `f32`.
 pub type SindyKernelFn = extern "C" fn(*const f32, *mut f32);
 
-/// Expoentes `(a, b)` de `x1^a · x2^b` por termo da biblioteca.
+// Exponentes `(a, b)` de `x1^a · x2^b` por termo da biblioteca.
 pub const TERM_EXPONENTS: [(u8, u8); SINDY_TERMS] = [
     (0, 0),
     (1, 0),
@@ -95,12 +91,12 @@ pub const TERM_EXPONENTS: [(u8, u8); SINDY_TERMS] = [
 /// Número de coeficientes (`2 × 10`).
 const NCOEF: usize = 2 * SINDY_TERMS;
 
-/// `true` se o crate foi compilado com o backend Cranelift.
+//! `true` se o crate foi compilado com o backend Cranelift.
 pub const fn jit_compiled_in() -> bool {
     cfg!(feature = "jit")
 }
 
-/// Estado compartilhado entre publicador e avaliador (sem `Mutex`).
+//! Estado compartilhado entre publicador e avaliador (sem `Mutex`).
 struct Shared {
     /// Endereço do kernel nativo (`0` = usar interpretador).
     kernel: AtomicUsize,
@@ -158,7 +154,7 @@ impl Shared {
     }
 }
 
-/// Avalia `dx = Θ(x)·Ξ` por interpretação (referência e *fallback*).
+//! Avalia `dx = Θ(x)·Ξ` por interpretação (referência e *fallback*).
 #[inline]
 pub fn eval_interpreted(xi: &[f32; NCOEF], x: &[f32; 2], dx: &mut [f32; 2]) {
     let (x1, x2) = (x[0], x[1]);
@@ -176,7 +172,7 @@ pub fn eval_interpreted(xi: &[f32; NCOEF], x: &[f32; 2], dx: &mut [f32; 2]) {
     }
 }
 
-/// Lado do avaliador (laço cognitivo): lê o ponteiro atômico a cada chamada.
+//! Lado do avaliador (laço cognitivo): lê o ponteiro atômico a cada chamada.
 #[derive(Debug)]
 pub struct SindyIntegrator {
     shared: Arc<Shared>,
@@ -193,6 +189,7 @@ impl std::fmt::Debug for Shared {
 
 impl SindyIntegrator {
     /// `dx = f(x)` — JIT se publicado, senão interpretador (zero alocação).
+    #[allow(unsafe_code)]
     #[inline]
     pub fn eval(&self, x: &[f32; 2], dx: &mut [f32; 2]) {
         // Hazard guard ANTES de ler o kernel: impede que um reclaim concorrente
@@ -248,7 +245,7 @@ impl SindyIntegrator {
     }
 }
 
-/// Estatísticas do publicador.
+//! Estatísticas do publicador.
 #[derive(Clone, Debug, Default)]
 pub struct JitStats {
     /// Versões publicadas (JIT ou interpretadas).
@@ -313,6 +310,7 @@ mod backend {
         ///
         /// # Safety
         /// Nenhuma thread pode estar executando (nem chamar depois) o kernel.
+        #[allow(unsafe_code)]
         pub(super) unsafe fn free(self) {
             // SAFETY: contrato repassado ao chamador.
             unsafe { self.module.free_memory() }
@@ -325,10 +323,7 @@ mod backend {
 
     /// `x^n` com cache (`n ∈ 1..=3`).
     fn power(
-        b: &mut FunctionBuilder<'_>,
-        base: Value,
-        cache: &mut [Option<Value>; 4],
-        n: u8,
+        b: &mut FunctionBuilder<'_>, base: Value, cache: &mut [Option<Value>; 4], n: u8
     ) -> Value {
         cache[1] = Some(base);
         for k in 2..=n as usize {
@@ -351,10 +346,8 @@ mod backend {
             .map_err(|e| cfg_err("is_pic", e))?;
         let isa = cranelift_native::builder()
             .map_err(|e| cfg_err("isa nativa", e))?
-            .finish(settings::Flags::new(flags))
-            .map_err(|e| cfg_err("isa finish", e))?;
+            .finish(settings::Flags::new(flags));
         let mut module = JITModule::new(JITBuilder::with_isa(isa, default_libcall_names()));
-
         let ptr_ty = module.target_config().pointer_type();
         let mut sig = module.make_signature();
         sig.params.push(AbiParam::new(ptr_ty));
@@ -362,7 +355,6 @@ mod backend {
         let id = module
             .declare_function("aether_sindy_rhs", Linkage::Export, &sig)
             .map_err(|e| cfg_err("declare", e))?;
-
         let mut ctx = module.make_context();
         ctx.func.signature = sig;
         ctx.func.name = UserFuncName::user(0, id.as_u32());
@@ -441,6 +433,7 @@ mod backend {
 
         /// # Safety
         /// Sem efeito (stub).
+        #[allow(unsafe_code)]
         pub(super) unsafe fn free(self) {}
     }
 
@@ -453,7 +446,7 @@ mod backend {
 
 use backend::JitCode;
 
-/// Lado do publicador (thread Koopman-SINDy).
+//! Lado do publicador (thread Koopman-SINDy).
 pub struct SindyJit {
     shared: Arc<Shared>,
     current: Option<JitCode>,
@@ -595,6 +588,7 @@ impl SindyJit {
     /// O contador `in_flight` cobre o intervalo entre o load do ponteiro e o
     /// fim da chamada; `SeqCst` nos dois lados garante que ou o leitor vê o
     /// kernel novo, ou o publicador vê o leitor (e não libera).
+    #[allow(unsafe_code)]
     pub fn reclaim(&mut self) {
         if self.shared.in_flight.load(Ordering::SeqCst) != 0 {
             return;
@@ -642,10 +636,12 @@ mod tests {
     fn jit_e_interpretador_coincidem() {
         let (mut jit, integ) = SindyJit::new();
         let out = jit.publish_coefficients(&xi_exemplo()).expect("publish");
-        assert!(matches!(
-            out,
-            PublishOutcome::Jitted { .. } | PublishOutcome::Interpreted { .. }
-        ));
+        assert!(
+            matches!(
+                out,
+                PublishOutcome::Jitted { .. } | PublishOutcome::Interpreted { .. }
+            )
+        );
         assert_eq!(integ.is_jit_active(), jit_compiled_in());
         let mut flat = [0.0f32; NCOEF];
         for c in 0..2 {

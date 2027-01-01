@@ -571,6 +571,8 @@ impl MockTransport {
                 for text in self.texts.iter_mut() {
                     if text.storage_key == key {
                         text.authority = authority;
+                        // Também cachear a authority para evitar explains futuros.
+                        text.cached_authority = authority.min(120);
                     }
                 }
                 Ok(Json::obj([

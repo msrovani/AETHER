@@ -101,14 +101,19 @@ impl MoERouter {
     /// Seleciona até `k` especialistas (sem repetir `used`).
     ///
     /// Registra a probabilidade de cada escolha para o update EXP3.
+    ///
+    /// Otimização: pré-calcula `probe * weight + 0.05*weight` como scores
+    /// ajustados para evitar multiplicação inline no loop de sorteio.
     pub fn select(&mut self, probes: &[f32], k: usize, used: &[ExpertId]) -> Vec<usize> {
+        // Pré-calcular scores ajustados: w_i * (p_i + 0.05)
+        let adjusted: Vec<f64> = probes.iter().map(|p| f64::from(*p) + 0.05).collect();
         let mut pool: Vec<(usize, f64)> = probes
             .iter()
             .enumerate()
             .filter(|(i, p)| **p > 0.01 && !used.iter().any(|id| id.code() as usize == *i))
-            .map(|(i, probe)| {
+            .map(|(i, _)| {
                 let w = self.weights[i];
-                (i, w * (f64::from(*probe) + 0.05))
+                (i, w * adjusted[i])
             })
             .collect();
         if pool.is_empty() {

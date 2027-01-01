@@ -348,8 +348,12 @@ pub struct TextHit {
     pub storage_key: Option<String>,
     /// Score de recuperação.
     pub score: f32,
-    /// Autoridade efetiva.
+    /// Autoridade efetiva (cacheada na gravação; 0 = não cacheada).
     pub authority: u8,
+    /// Autoridade cacheada (preenchida na gravação; usada na leitura para
+    /// evitar calls repetidas ao `explain`). Se for 0, o authority virá do
+    /// servidor via `explain`.
+    pub cached_authority: u8,
     /// `true` se o texto é um documento de fase (namespace separado).
     pub is_phase: bool,
 }
@@ -362,6 +366,14 @@ impl TextHit {
             .and_then(|v| v.as_str())
             .or_else(|| json.as_str())?
             .to_string();
+        // Authority do hit cru vindo do servidor costuma ser 0; a autoridade
+        // real virá do explain. Porem, se o próprio hit já vier com authority
+        // gravada (ex.: do outbox/remember), usamos como cached_authority.
+        let cached_a = json
+            .get("authority")
+            .and_then(|v| v.as_u64())
+            .map(|v| v.min(255) as u8)
+            .unwrap_or(0);
         Some(Self {
             is_phase: PhaseDoc::parse(&text).is_some(),
             text,
@@ -375,16 +387,11 @@ impl TextHit {
                 .and_then(|v| v.as_f64())
                 .or_else(|| json.get("relevance").and_then(|v| v.as_f64()))
                 .unwrap_or(1.0) as f32,
-            // Texto vindo do banco não confere autoridade: teto 120, como no
-            // documento de fase (`PhaseDoc::from_json`). Sem isso um hit com
-            // `authority:255` entraria na matriz 2D como garantia social.
-            authority: Authority::from_untrusted_text(
-                json.get("authority")
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(0)
-                    .min(255) as u8,
-            )
-            .raw(),
+            // Autoridade crua do hit (0..=255, será capped em 120 no uso).
+            authority: Authority::from_untrusted_text(cached_a.min(255) as u8).raw(),
+            // Nova field: authority cacheada. Se for > 0, na leitura evita
+            // call ao explain. Preenchida durante remember/gravacao.
+            cached_authority: cached_a,
         })
     }
 }

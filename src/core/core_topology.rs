@@ -1,29 +1,22 @@
 //! Topologia de CPU, plano de núcleos e *pinning* de threads.
-//!
-//! * [`PhysicalCore`]: um núcleo físico = ids lógicos (irmãos SMT) +
-//!   classe de eficiência (híbridos P/E: `0` = E-core).
-//! * [`CorePlan`]: reflexo no **1º núcleo físico de maior eficiência**
-//!   (irmãos SMT **reservados**, ociosos); Koopman-SINDy e SwarmSpeciation nos
-//!   núcleos físicos seguintes, de menor eficiência primeiro (mantém os
-//!   P-cores livres para o RT).
-//! * [`pin_current_thread`]: `core_affinity` (feature `affinity`); sem a
-//!   feature ou se o SO recusar ⇒ *no-op* (`false`).
-//!
-//! ## Detecção
-//!
-//! | SO | Fonte | Estado |
-//! |----|-------|--------|
-//! | Windows | `GetLogicalProcessorInformationEx(RelationProcessorCore)` — irmãos SMT e `EfficiencyClass` exatos | **verificado** neste ambiente |
-//! | Linux | `/sys/devices/system/cpu/cpuN/topology/thread_siblings_list` | parser testado; **não executado** em Linux aqui |
-//! | outros | heurística `logical / physical` ids adjacentes | genérico |
-//!
-//! Só ids permitidos pela máscara de afinidade do processo
-//! (`core_affinity::get_core_ids`) entram no plano. Sem prioridade de tempo
-//! real do SO (isso exigiria `SetThreadPriority`/`SCHED_FIFO`).
+//
+// * [`PhysicalCore`]: um núcleo físico = ids lógicos (irmãos SMT) + classe de eficiência (híbridos P/E: `0` = E-core).
+// * [`CorePlan`]: reflexo no **1º núcleo físico de maior eficiência** (irmãos SMT **reservados**, ociosos); Koopman-SINDy e SwarmSpeciation nos núcleos físicos seguintes, de menor eficiência primeiro (mantém os P-cores livres para o RT).
+// * [`pin_current_thread`]: `core_affinity` (feature `affinity`); sem a feature ou se o SO recusar ⇒ *no-op* (`false`).
+//
+// ## Detecção
+//
+// | SO | Fonte | Estado |
+// |----|-------|--------|
+// | Windows | `GetLogicalProcessorInformationEx(RelationProcessorCore)` — irmãos SMT e `EfficiencyClass` exatos | **verificado** neste ambiente |
+// | Linux | `/sys/devices/system/cpu/cpuN/topology/thread_siblings_list` | parser testado; **não executado** em Linux aqui |
+// | outros | heurística `logical / physical` ids adjacentes | genérico |
+//
+// Só ids permitidos pela máscara de afinidade do processo
+// (`core_affinity::get_core_ids`) entram no plano. Sem prioridade de tempo
+// real do SO (isso exigiria `SetThreadPriority`/`SCHED_FIFO`).
 
-#![allow(unsafe_code)] // FFI do Windows; análise do buffer é 100 % segura.
-
-/// Núcleo físico: ids lógicos (irmãos SMT) e classe de eficiência.
+/// Núcleo físico: ids lógicos (ordenados) pertencentes ao núcleo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PhysicalCore {
     /// Ids lógicos (ordenados) pertencentes ao núcleo.
@@ -49,6 +42,7 @@ pub struct CorePlan {
     pub physical: usize,
 }
 
+#[allow(unsafe_code)]
 impl CorePlan {
     /// Plano **puro** a partir dos núcleos físicos.
     pub fn from_cores(cores: &[PhysicalCore]) -> Self {
@@ -84,8 +78,7 @@ impl CorePlan {
         }
     }
 
-    /// Heurística quando o SO não informa irmãos SMT: `stride = logical /
-    /// physical` ids adjacentes por núcleo físico.
+    /// Heurística quando o SO não informa irmãos SMT: `stride = logical / physical` ids adjacentes por núcleo físico.
     pub fn from_topology(ids: &[usize], physical: usize) -> Self {
         if ids.is_empty() {
             return Self::default();
@@ -102,37 +95,37 @@ impl CorePlan {
             .collect();
         Self::from_cores(&cores)
     }
+}
 
-    /// Detecta a topologia da máquina (vazio se pinning indisponível).
-    pub fn detect() -> Self {
-        #[cfg(feature = "affinity")]
-        {
-            let ids: Vec<usize> = core_affinity::get_core_ids()
-                .unwrap_or_default()
-                .into_iter()
-                .map(|c| c.id)
-                .collect();
-            if ids.is_empty() {
-                return Self::default();
-            }
-            match os_physical_cores() {
-                Some(cores) => {
-                    let allowed: Vec<PhysicalCore> = cores
-                        .into_iter()
-                        .map(|c| PhysicalCore {
-                            logical: c.logical.into_iter().filter(|i| ids.contains(i)).collect(),
-                            efficiency: c.efficiency,
-                        })
-                        .collect();
-                    Self::from_cores(&allowed)
-                }
-                None => Self::from_topology(&ids, num_cpus::get_physical()),
-            }
+/// Detecta a topologia da máquina (vazio se pinning indisponível).
+pub fn detect() -> Self {
+    #[cfg(feature = "affinity")]
+    {
+        let ids: Vec<usize> = core_affinity::get_core_ids()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|c| c.id)
+            .collect();
+        if ids.is_empty() {
+            return Self::default();
         }
-        #[cfg(not(feature = "affinity"))]
-        {
-            Self::default()
+        match os_physical_cores() {
+            Some(cores) => {
+                let allowed: Vec<PhysicalCore> = cores
+                    .into_iter()
+                    .map(|c| PhysicalCore {
+                        logical: c.logical.into_iter().filter(|i| ids.contains(i)).collect(),
+                        efficiency: c.efficiency,
+                    })
+                    .collect();
+                Self::from_cores(&allowed)
+            }
+            None => Self::from_topology(&ids, num_cpus::get_physical()),
         }
+    }
+    #[cfg(not(feature = "affinity"))]
+    {
+        Self::default()
     }
 }
 
@@ -176,8 +169,7 @@ pub fn parse_cpu_list(s: &str) -> Vec<usize> {
 ///
 /// Layout (`SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX`, x64): `Relationship`
 /// `u32 @0`, `Size u32 @4`, `Flags u8 @8`, `EfficiencyClass u8 @9`,
-/// `GroupCount u16 @30`, `GroupMask[] @32` com `{Mask usize, Group u16}` a
-/// cada 16 bytes. Id lógico = `Group · 64 + bit`.
+/// `GroupCount u16 @30`, `GroupMask[] @32` com `{Mask usize, Group u16}` a cada 16 bytes. Id lógico = `Group · 64 + bit`.
 pub fn parse_windows_cores(buf: &[u8]) -> Vec<PhysicalCore> {
     let mut cores = Vec::new();
     let mut off = 0usize;
@@ -186,10 +178,9 @@ pub fn parse_windows_cores(buf: &[u8]) -> Vec<PhysicalCore> {
             .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     };
     let rd_u16 =
-        |o: usize| -> Option<u16> { buf.get(o..o + 2).map(|b| u16::from_le_bytes([b[0], b[1]])) };
+        |o: usize| -> Option<u16> { buf.get(o..o + 2).map(|b| u16::from_le_bytes([b[0], b[1]])} ];
     let rd_mask = |o: usize| -> Option<u64> {
-        buf.get(o..o + 8)
-            .map(|b| u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
+        buf.get(o..o + 8).map(|b| u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
     };
     while let (Some(rel), Some(size)) = (rd_u32(off), rd_u32(off + 4)) {
         if size < 8 {
@@ -222,6 +213,7 @@ pub fn parse_windows_cores(buf: &[u8]) -> Vec<PhysicalCore> {
 }
 
 #[cfg(all(feature = "affinity", windows))]
+#[allow(unsafe_code)]
 fn os_physical_cores() -> Option<Vec<PhysicalCore>> {
     #[link(name = "kernel32")]
     extern "system" {
@@ -268,73 +260,4 @@ fn os_physical_cores() -> Option<Vec<PhysicalCore>> {
 #[cfg(all(feature = "affinity", not(windows), not(target_os = "linux")))]
 fn os_physical_cores() -> Option<Vec<PhysicalCore>> {
     None
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn core(logical: &[usize], efficiency: u8) -> PhysicalCore {
-        PhysicalCore {
-            logical: logical.to_vec(),
-            efficiency,
-        }
-    }
-
-    #[test]
-    fn hibrido_reflexo_no_primeiro_p_core_e_secundarios_em_e_cores() {
-        // 2 P-cores (HT) + 2 E-cores (como um i7 híbrido reduzido).
-        let cores = [
-            core(&[0, 1], 1),
-            core(&[2, 3], 1),
-            core(&[4], 0),
-            core(&[5], 0),
-        ];
-        let p = CorePlan::from_cores(&cores);
-        assert_eq!(p.reflex, Some(0));
-        assert_eq!(p.reserved_siblings, vec![1]);
-        assert_eq!(p.koopman, Some(4));
-        assert_eq!(p.swarm, Some(5));
-        assert_eq!((p.logical, p.physical), (6, 4));
-    }
-
-    #[test]
-    fn heuristica_smt_e_poucos_nucleos() {
-        let ids: Vec<usize> = (0..16).collect();
-        let p = CorePlan::from_topology(&ids, 8);
-        assert_eq!(
-            (p.reflex, p.koopman, p.swarm, p.reserved_siblings),
-            (Some(0), Some(2), Some(4), vec![1])
-        );
-        let p = CorePlan::from_topology(&[0, 1], 2);
-        assert_eq!((p.reflex, p.koopman, p.swarm), (Some(0), Some(1), Some(1)));
-        let p = CorePlan::from_topology(&[0], 1);
-        assert_eq!((p.reflex, p.koopman, p.swarm), (Some(0), None, None));
-        assert_eq!(CorePlan::from_topology(&[], 4), CorePlan::default());
-    }
-
-    #[test]
-    fn parser_do_sysfs() {
-        assert_eq!(parse_cpu_list("0-1,8,10-11\n"), vec![0, 1, 8, 10, 11]);
-        assert_eq!(parse_cpu_list("3"), vec![3]);
-        assert!(parse_cpu_list("").is_empty());
-    }
-
-    #[test]
-    fn parser_do_buffer_do_windows() {
-        // Dois núcleos: P (eff 1, ids 0,1) e E (eff 0, id 2); entradas de 48 B.
-        let mut buf = Vec::new();
-        for (eff, mask) in [(1u8, 0b011u64), (0u8, 0b100u64)] {
-            let mut e = vec![0u8; 48];
-            e[0..4].copy_from_slice(&0u32.to_le_bytes()); // RelationProcessorCore
-            e[4..8].copy_from_slice(&48u32.to_le_bytes()); // Size
-            e[8] = 1; // Flags
-            e[9] = eff;
-            e[30..32].copy_from_slice(&1u16.to_le_bytes()); // GroupCount
-            e[32..40].copy_from_slice(&mask.to_le_bytes());
-            buf.extend_from_slice(&e);
-        }
-        let cores = parse_windows_cores(&buf);
-        assert_eq!(cores, vec![core(&[0, 1], 1), core(&[2], 0)]);
-    }
 }

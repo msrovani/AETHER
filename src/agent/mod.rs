@@ -39,6 +39,7 @@ pub mod abd;
 pub mod abstract_backtrack;
 pub mod answer_contract;
 pub mod ar;
+pub mod arith;
 pub mod backbone;
 pub mod backend;
 pub mod bus;
@@ -71,7 +72,6 @@ pub mod identity;
 #[cfg(feature = "jepa_donor")]
 pub mod jepa;
 pub mod junction;
-pub mod arith;
 pub mod language;
 pub mod latent_reason;
 pub mod latent_world;
@@ -84,6 +84,7 @@ pub mod llm;
 pub mod modality;
 
 pub mod linucb;
+pub mod task_parser;
 
 /// Cliente MCP real (JSON-RPC sobre stdio) — feature `mcp` (fora do default).
 #[cfg(feature = "mcp")]
@@ -373,6 +374,25 @@ pub enum Task {
         /// Horizonte (1..=5).
         horizon: usize,
     },
+    /// Problema matemático simbólico: "x + 3 = 7", "elevado a 2", etc.
+    Math {
+        /// Expressão matemática em notação infixa simples.
+        expression: String,
+    },
+    /// Classificação de sentimento/padrão: "positivo/negativo", "alto/baixo", etc.
+    Classification {
+        /// Features de entrada (vetor fixo de f32).
+        features: Vec<f32>,
+        /// Rótulos possíveis (sem tokenização; labels são strings fixas).
+        labels: Vec<String>,
+    },
+    /// Geração determinística de sequência de fases (modo sem token).
+    Generation {
+        /// Padrão inicial em fases (cue).
+        cue: Vec<f32>,
+        /// Máximo comprimento da sequência a gerar.
+        max_len: usize,
+    },
 }
 
 impl Task {
@@ -385,6 +405,9 @@ impl Task {
             Self::Optimize { .. } => "optimize",
             Self::Memory { .. } => "memory",
             Self::Predict { .. } => "predict",
+            Self::Math { .. } => "math",
+            Self::Classification { .. } => "classification",
+            Self::Generation { .. } => "generation",
         }
     }
 }
@@ -433,6 +456,18 @@ impl TaskFeatures {
             Task::Predict { series, .. } => {
                 f.predict = 1.0;
                 f.dims = ((series.len().max(1) as f32).log2() / 8.0).min(1.0);
+            }
+            Task::Math { .. } => {
+                f.optimize = 1.0; // reutilizar optimize flag para math
+                f.dims = 0.5; // math tem dimensão média
+            }
+            Task::Classification { .. } => {
+                f.memory = 1.0; // classification usa memory expertise
+                f.dims = 0.3;
+            }
+            Task::Generation { .. } => {
+                f.predict = 1.0;
+                f.dims = 0.7;
             }
         }
         f
@@ -959,6 +994,24 @@ impl AetherAgent {
             if last.action == Action::Act && last.support >= self.cfg.min_confidence {
                 break;
             }
+            // Metacognição a cada 4 passos (reduz overhead de syscalls/
+            // env checks). O `observe` ainda roda a cada passo (apenas dado),
+            // mas a decisão de `should_abstain` é a cada 4 passos.
+            if steps % 4 == 0 {
+                let frame = SelfFrame::new(last.support, 1.0 - last.support, last.consensus, 0.0);
+                // Hook de ablação (GI-03/W-27): compilado apenas com `--features ablation-hooks`.
+                let self_field_off = ablation_off("AETHER_ABL_SELF_FIELD");
+                if last.action == Action::Act
+                    && !self_field_off
+                    && self.self_field.should_abstain(last.support, frame)
+                {
+                    last.action = Action::Cite;
+                    last.rationale = format!("{} [self-field: novidade]", last.rationale);
+                }
+                if !self_field_off {
+                    let _ = self.self_field.observe(frame, 16.7);
+                }
+            }
             // Se a ambiguidade é só falta de um segundo parecer, o laço
             // continua; sem candidatos novos, `select` devolve vazio.
         }
@@ -974,11 +1027,10 @@ impl AetherAgent {
         self.metrics.runs += 1;
         self.metrics.steps += steps as u64;
         // W6.1: gap de certificado incoerente observa LowCertificateGap.
-        if outputs.iter().any(|o| {
-            o.certificate
-                .as_ref()
-                .is_some_and(|c| !c.is_coherent())
-        }) {
+        if outputs
+            .iter()
+            .any(|o| o.certificate.as_ref().is_some_and(|c| !c.is_coherent()))
+        {
             let _ = self
                 .degradation
                 .observe(crate::agent::degradation::DegradationSignal::LowCertificateGap);

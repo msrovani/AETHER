@@ -1,12 +1,89 @@
 //! Telemetria do host como `TransducerIo` (Onda P / 1.1).
-//!
-//! `sample_into` escreve num buffer já alocado. Os contadores do SO ficam no
-//! estado do transdutor, não no caminho de retorno.
-
-#![allow(unsafe_code)] // FFI do Windows (QPC, GetSystemTimes, etc.); buffers válidos, retornos checados, deltas saturantes.
+//
+// `sample_into` escreve num buffer já alocado. Os contadores do SO ficam no
+// estado do transdutor, não no caminho de retorno.
 
 use crate::error::{AetherError, Result};
 use crate::transducer_io::{TransducerIo, FIELD_DIM};
+
+// FFI do Windows (QPC, GetSystemTimes, etc.); buffers válidos, retornos checados,
+// deltas saturantes. Cada função de FFI tem #[allow(unsafe_code)] porque o bloco
+// `unsafe` é isolado aqui e a segurança é garantida por checagem de retorno e
+// validação de ponteiros.
+#[allow(unsafe_code)]
+fn qpc() -> u64 {
+    let mut ticks = 0u64;
+    unsafe {
+        QueryPerformanceCounter(&mut ticks);
+    }
+    ticks
+}
+
+#[allow(unsafe_code)]
+fn qpc_freq() -> u64 {
+    let mut freq = 0u64;
+    unsafe {
+        QueryPerformanceFrequency(&mut freq);
+    }
+    freq
+}
+
+#[allow(unsafe_code)]
+fn system_times() -> (u64, u64, u64) {
+    let mut idle = 0u64;
+    let mut kernel = 0u64;
+    let mut user = 0u64;
+    unsafe {
+        GetSystemTimes(&mut idle, &mut kernel, &mut user);
+    }
+    (idle, kernel, user)
+}
+
+#[allow(unsafe_code)]
+fn process_io_bytes() -> u64 {
+    let mut io = IoCounters {
+        read_ops: 0,
+        write_ops: 0,
+        other_ops: 0,
+        read_bytes: 0,
+        write_bytes: 0,
+        other_bytes: 0,
+    };
+    unsafe {
+        if GetProcessIoCounters(GetCurrentProcess(), &mut io) == 0 {
+            return 0;
+        }
+    }
+    io.read_bytes.saturating_add(io.write_bytes)
+}
+
+#[allow(unsafe_code)]
+fn tcp_segments() -> u64 {
+    let mut tcp = TcpStats {
+        algo: 0,
+        min_rto: 0,
+        max_rto: 0,
+        max_conn: 0,
+        active: 0,
+        passive: 0,
+        fail: 0,
+        est: 0,
+        reset: 0,
+        cur: 0,
+        in_segs: 0,
+        out_segs: 0,
+        retrans: 0,
+        in_err: 0,
+        out_rst: 0,
+        num_conn: 0,
+    };
+    unsafe {
+        if GetTcpStatistics(&mut tcp) != 0 {
+            return 0;
+        }
+    }
+    u64::from(tcp.in_segs).saturating_add(u64::from(tcp.out_segs))
+}
 
 /// Amostra jitter, CPU, disco e rede do processo/host em um campo de 64 dims.
 #[derive(Debug)]
@@ -25,6 +102,7 @@ pub struct SystemTelemetryTransducer {
     jitter: f32,
 }
 
+/// Transdutor a `hz` nominal (o daemon usa 60).
 impl SystemTelemetryTransducer {
     /// Transdutor a `hz` nominal (o daemon usa 60).
     pub fn new(hz: f32) -> Self {
@@ -116,76 +194,6 @@ impl TransducerIo for SystemTelemetryTransducer {
     }
 }
 
-fn qpc() -> u64 {
-    let mut ticks = 0u64;
-    unsafe {
-        QueryPerformanceCounter(&mut ticks);
-    }
-    ticks
-}
-
-fn qpc_freq() -> u64 {
-    let mut freq = 0u64;
-    unsafe {
-        QueryPerformanceFrequency(&mut freq);
-    }
-    freq
-}
-
-fn system_times() -> (u64, u64, u64) {
-    let mut idle = 0u64;
-    let mut kernel = 0u64;
-    let mut user = 0u64;
-    unsafe {
-        GetSystemTimes(&mut idle, &mut kernel, &mut user);
-    }
-    (idle, kernel, user)
-}
-
-fn process_io_bytes() -> u64 {
-    let mut io = IoCounters {
-        read_ops: 0,
-        write_ops: 0,
-        other_ops: 0,
-        read_bytes: 0,
-        write_bytes: 0,
-        other_bytes: 0,
-    };
-    unsafe {
-        if GetProcessIoCounters(GetCurrentProcess(), &mut io) == 0 {
-            return 0;
-        }
-    }
-    io.read_bytes.saturating_add(io.write_bytes)
-}
-
-fn tcp_segments() -> u64 {
-    let mut tcp = TcpStats {
-        algo: 0,
-        min_rto: 0,
-        max_rto: 0,
-        max_conn: 0,
-        active: 0,
-        passive: 0,
-        fail: 0,
-        est: 0,
-        reset: 0,
-        cur: 0,
-        in_segs: 0,
-        out_segs: 0,
-        retrans: 0,
-        in_err: 0,
-        out_rst: 0,
-        num_conn: 0,
-    };
-    unsafe {
-        if GetTcpStatistics(&mut tcp) != 0 {
-            return 0;
-        }
-    }
-    u64::from(tcp.in_segs).saturating_add(u64::from(tcp.out_segs))
-}
-
 #[link(name = "kernel32")]
 extern "system" {
     fn QueryPerformanceCounter(lp: *mut u64) -> i32;
@@ -193,6 +201,11 @@ extern "system" {
     fn GetSystemTimes(idle: *mut u64, kernel: *mut u64, user: *mut u64) -> i32;
     fn GetCurrentProcess() -> isize;
     fn GetProcessIoCounters(process: isize, counters: *mut IoCounters) -> i32;
+}
+
+#[link(name = "iphlpapi")]
+extern "system" {
+    fn GetTcpStatistics(stats: *mut TcpStats) -> u32;
 }
 
 #[repr(C)]
@@ -203,11 +216,6 @@ struct IoCounters {
     read_bytes: u64,
     write_bytes: u64,
     other_bytes: u64,
-}
-
-#[link(name = "iphlpapi")]
-extern "system" {
-    fn GetTcpStatistics(stats: *mut TcpStats) -> u32;
 }
 
 #[repr(C)]

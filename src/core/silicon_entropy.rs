@@ -1,33 +1,32 @@
 //! Banho térmico de silício — entropia por *jitter* do contador de ciclos.
-//!
-//! Extrai bits do ruído temporal real da máquina (jitter de `RDTSC` causado
-//! por cache, predição de desvio, DVFS, SMT e interrupções), branqueia com
-//! **Murmur3 `fmix64`** + **SplitMix64** e entrega:
-//!
-//! * `u64` / `f32 ∈ (0,1]` uniformes ([`SiliconEntropy::next_u64`],
-//!   [`SiliconEntropy::next_f32_open`]);
-//! * gaussianas `N(0,1)` por **Box-Muller** rápido (ângulo por LUT BAM,
-//!   [`SiliconEntropy::next_gaussian`], [`SiliconEntropy::fill_gaussian`]);
-//! * passos de **Langevin** (Euler–Maruyama) sem alocação
-//!   ([`LangevinBath`]).
-//!
-//! ## Garantias e limites (leia antes de usar)
-//!
-//! * **Sem estado global**: cada [`SiliconEntropy`] é dono do seu estado;
-//!   nenhuma `static`, nenhum `Mutex`, nenhum atômico compartilhado. Uma
-//!   instância por thread ⇒ *lock-free* por construção.
-//! * **Zero alocação** em todos os métodos de geração.
-//! * `x86_64`: `_rdtsc()`. Outras arquiteturas (e `aarch64`/`wasm`): *fallback*
-//!   por [`std::time::Instant`] (resolução de ns).
-//! * O jitter de baixa ordem do TSC é uma fonte **fraca e não certificada**:
-//!   o branqueamento remove viés, mas **não** cria entropia que a fonte não
-//!   tenha. Serve para ruído térmico de simulação (Langevin, exploração),
-//!   **não** para criptografia.
-//! * [`SiliconEntropy::from_seed`] desliga a leitura do TSC: determinístico e
-//!   reprodutível (testes/CI).
-
-#![allow(unsafe_code)] // única unsafe: `_rdtsc` em `read_cycle_counter`.
-
+//
+// Extrai bits do ruído temporal real da máquina (jitter de `RDTSC` causado
+// por cache, predição de desvio, DVFS, SMT e interrupções), branqueia com
+// **Murmur3 `fmix64`** + **SplitMix64** e entrega:
+//
+// * `u64` / `f32 ∈ (0,1]` uniformes ([`SiliconEntropy::next_u64`],
+//   [`SiliconEntropy::next_f32_open`]);
+// * gaussianas `N(0,1)` por **Box-Muller** rápido (ângulo por LUT BAM,
+//   [`SiliconEntropy::next_gaussian`], [`SiliconEntropy::fill_gaussian`]);
+// * passos de **Langevin** (Euler–Maruyama) sem alocação
+//   ([`LangevinBath`]).
+//
+// ## Garantias e limites (leia antes de usar)
+//
+// * **Sem estado global**: cada [`SiliconEntropy`] é dono do seu estado; nenhuma
+//   `static`, nenhum `Mutex`, nenhum atômico compartilhado. Uma instância por
+//   thread ⇒ *lock-free* por construção.
+// * **Zero alocação** em todos os métodos de geração.
+// * `x86_64`: `_rdtsc()`. Outras arquiteturas (e `aarch64`/`wasm`): *fallback*
+//   por [`std::time::Instant`] (resolução de ns).
+// * O jitter de baixa ordem do TSC é uma fonte **fraca e não certificada**: o
+//   branqueamento remove viés, mas **não** cria entropia que a fonte não tenha.
+//   Serve para ruído térmico de simulação (Langevin, exploração), **não** para
+//   criptografia.
+// * [`SiliconEntropy::from_seed`] desliga a leitura do TSC: determinístico e
+//   reprodutível (testes/CI).
+//
+#[allow(unsafe_code)]
 use std::time::Instant;
 
 use crate::core::bam_phase::{BamLut, BamPhase};
@@ -59,13 +58,13 @@ pub fn splitmix64(state: &mut u64) -> u64 {
 }
 
 /// Lê o contador de ciclos (`RDTSC` em x86_64; `Instant` nos demais).
+#[allow(unsafe_code)]
 #[inline(always)]
 pub fn read_cycle_counter(epoch: &Instant) -> u64 {
     #[cfg(target_arch = "x86_64")]
     {
         let _ = epoch;
         // Em toolchains novos `_rdtsc` é segura; em antigos exige `unsafe`.
-        #[allow(unused_unsafe)]
         unsafe {
             std::arch::x86_64::_rdtsc()
         }
@@ -246,9 +245,9 @@ impl Default for SiliconEntropy {
     }
 }
 
-/// Banho de Langevin sobre-amortecido: `dx = f(x)·dt + √(2·T·dt)·ξ`.
-///
-/// Euler–Maruyama; `ξ ~ N(0,1)` do [`SiliconEntropy`] do próprio banho.
+//! Banho de Langevin sobre-amortecido: `dx = f(x)·dt + √(2·T·dt)·ξ`.
+//
+// Euler–Maruyama; `ξ ~ N(0,1)` do [`SiliconEntropy`] do próprio banho.
 #[derive(Debug)]
 pub struct LangevinBath {
     entropy: SiliconEntropy,
@@ -268,10 +267,7 @@ impl LangevinBath {
         } else {
             0.0
         };
-        Self {
-            entropy,
-            temperature,
-        }
+        Self { entropy, temperature }
     }
 
     /// Temperatura atual.

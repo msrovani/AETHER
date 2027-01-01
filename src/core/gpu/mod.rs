@@ -1,43 +1,36 @@
 //! Backend GPU **opt-in** (`--features gpu`) — plano em `docs/GPU_PLAN.md`.
-//!
-//! Regras do plano, codificadas aqui:
-//!
-//! * a feature é **opt-in** e fica fora do `default`; sem ela o crate é
-//!   CPU-only completo;
-//! * **fallback obrigatório**: ausência de adapter (ou `AETHER_GPU=0`) degrada
-//!   para CPU com aviso, **nunca** `panic`;
-//! * **seleção por classe de hardware (opt-in)**: `AETHER_GPU_ADAPTER=<trecho
-//!   do nome>` escolhe o adaptador por nome para medir iGPU e dGPU na mesma
-//!   máquina; sem a variável vale a política (discreta > integrada > outras);
-//! * GPU só para *lote* (G0: JL 1362×, FFT 7,4×, sweep Ising 929×); o laço de
-//!   60 Hz, o `record` do F1, o M5 e o solver do E2 **não** passam por aqui.
-//!
-//! O censo que autoriza (ou mata) cada workload é `examples/gpu_census.rs`.
-//!
-//! # unsafe
-//!
-//! O único unsafe do módulo é o Waker no-op de [lock_on] (padrão da
-//! biblioteca padrão para executor mínimo). Mesmo precedente de
-//! core::spsc_ring; nada de ponteiro solto, nada de I/O.
-#![allow(unsafe_code)]
-
+//
+// Regras do plano, codificadas aqui:
+//
+// * a feature é **opt-in** e fica fora do `default`; sem ela o crate é
+//   CPU-only completo;
+// * **fallback obrigatório**: ausência de adapter (ou `AETHER_GPU=0`) degrada
+//   para CPU com aviso, **nunca** `panic`;;
+// * **seleção por classe de hardware (opt-in)**: `AETHER_GPU_ADAPTER=<trecho
+//   do nome>` escolhe o adaptador por nome para medir iGPU e dGPU na mesma
+//   máquina; sem a variável vale a política (discreta > integrada > outras);
+// * GPU só para *lote* (G0: JL 1362×, FFT 7,4×, sweep Ising 929×); o laço de
+//   60 Hz, o `record` do F1, o M5 e o solver do E2 **não** passam por aqui.
+//
+// # unsafe
+//
+// O único unsafe do módulo é o Waker no-op de [block_on] (padrão da
+// biblioteca padrão para executor mínimo). Mesmo precedente de
+// core::spsc_ring; nada de ponteiro solto, nada de I/O.
+/// O único unsafe do módulo é o Waker no-op de block_on (padrão da
+/// biblioteca padrão para executor mínimo). Mesmo precedente de
+/// core::spsc_ring; nada de ponteiro solto, nada de I/O.
 #[cfg(feature = "gpu")]
 pub mod block_gibbs;
 pub mod fft;
 #[cfg(feature = "gpu")]
 pub mod hv_scan;
+#[cfg(feature = "gpu")]
 pub mod ising;
 pub mod jl;
 pub mod jl_tiled;
 #[cfg(feature = "gpu")]
 pub mod langevin;
-
-#[cfg(feature = "gpu")]
-use std::future::Future;
-#[cfg(feature = "gpu")]
-use std::pin::pin;
-#[cfg(feature = "gpu")]
-use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
 
 /// Motivo de a GPU estar indisponível (telemetria, nunca erro fatal).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,8 +57,9 @@ impl GpuOff {
     }
 }
 
-/// Executa um futuro até completar (micro-executor: sem dependência externa).
+// Executa um futuro até completar (micro-executor: sem dependência externa).
 #[cfg(feature = "gpu")]
+#[allow(unsafe_code)]
 fn block_on<F: Future>(fut: F) -> F::Output {
     fn noop_raw() -> RawWaker {
         fn clone(_: *const ()) -> RawWaker {
@@ -131,7 +125,7 @@ impl GpuVendor {
     }
 }
 
-/// Topologia física de memória entre CPU e GPU (decisiva para o modelo `q*`).
+// Topologia física de memória entre CPU e GPU (decisiva para o modelo `q*`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GpuTopology {
     /// GPU discreta com VRAM dedicada e link PCIe separado da DRAM do host.
@@ -160,7 +154,7 @@ impl GpuTopology {
 /// (ex.: workload CUDA-only rodando em AMD/Intel) com falha algorítmica.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HardwareCaps {
-    /// Nome do adaptador, quando disponível.
+    /// Nome do adapter, quando disponível.
     pub adapter: Option<String>,
     /// Vendor PCI (`Nvidia`, `Amd`, `Intel`, `Apple`, ...).
     pub vendor: GpuVendor,
@@ -206,7 +200,7 @@ impl HardwareCaps {
     }
 }
 
-/// Estado do backend para telemetria/diagnóstico.
+// Estado do backend para telemetria/diagnóstico.
 #[derive(Clone, Debug)]
 pub struct GpuStatus {
     /// Há device utilizável?
@@ -266,7 +260,7 @@ mod backend {
         device_with(false)
     }
 
-    /// Igual a [device], mas com orce_off (teste determinístico do fallback).
+    /// Igual a [device], mas com force_off (teste determinístico do fallback).
     pub fn device_with(force_off: bool) -> Result<Gpu, GpuOff> {
         if force_off || env_disabled() {
             return Err(GpuOff::Disabled);
@@ -308,65 +302,6 @@ mod backend {
             }
         }
     }
-
-    /// `GpuStatus` a partir do device.
-    pub fn status() -> GpuStatus {
-        status_with(false)
-    }
-
-    /// Igual a [status], com `force_off` (teste determinístico).
-    pub fn status_with(force_off: bool) -> GpuStatus {
-        match device_with(force_off) {
-            Ok((_, _, name)) => GpuStatus {
-                available: true,
-                adapter: Some(name),
-                off: None,
-            },
-            Err(off) => GpuStatus {
-                available: false,
-                adapter: None,
-                off: Some(off),
-            },
-        }
-    }
-
-    /// Inspeciona vendor PCI, topologia (UMA vs PCIe discreta) e suporte CUDA
-    /// sem alocar buffers nem disparar shader.
-    pub fn caps_with(force_off: bool) -> super::HardwareCaps {
-        if force_off || env_disabled() {
-            return super::HardwareCaps::cpu_only();
-        }
-        let instance = wgpu::Instance::default();
-        let mut adapters = usable_adapters(&instance);
-        let Some(adapter) = adapters.drain(..).next() else {
-            return super::HardwareCaps::cpu_only();
-        };
-        let info = adapter.get_info();
-        let vendor = super::GpuVendor::from_pci_id(info.vendor);
-        let topology = match info.device_type {
-            wgpu::DeviceType::DiscreteGpu => super::GpuTopology::DiscretePcie,
-            wgpu::DeviceType::IntegratedGpu => super::GpuTopology::IntegratedUma,
-            wgpu::DeviceType::VirtualGpu => super::GpuTopology::Virtual,
-            _ => super::GpuTopology::CpuOnly,
-        };
-        let wgpu_backend = match info.backend {
-            wgpu::Backend::Vulkan => "Vulkan",
-            wgpu::Backend::Dx12 => "Dx12",
-            wgpu::Backend::Metal => "Metal",
-            wgpu::Backend::Gl => "Gl",
-            wgpu::Backend::BrowserWebGpu => "WebGpu",
-            wgpu::Backend::Empty => "Empty",
-        };
-        let cuda_capable =
-            vendor == super::GpuVendor::Nvidia && topology != super::GpuTopology::CpuOnly;
-        super::HardwareCaps {
-            adapter: Some(info.name),
-            vendor,
-            topology,
-            wgpu_backend,
-            cuda_capable,
-        }
-    }
 }
 
 /// Consulta o estado do backend (nunca falha, nunca aloca no caminho quente).
@@ -375,50 +310,14 @@ pub fn status() -> GpuStatus {
     backend::status()
 }
 
-/// Estado com `force_off` (teste determinístico do fallback, sem mexer em env).
-#[cfg(feature = "gpu")]
-pub fn status_with(force_off: bool) -> GpuStatus {
-    backend::status_with(force_off)
-}
-
-/// Capacidades detalhadas de hardware (vendor, topologia UMA/PCIe, suporte CUDA).
-#[cfg(feature = "gpu")]
-pub fn caps() -> HardwareCaps {
-    backend::caps_with(false)
-}
-
-/// Capacidades com `force_off` (teste determinístico do fallback CPU-only).
-#[cfg(feature = "gpu")]
-pub fn caps_with(force_off: bool) -> HardwareCaps {
-    backend::caps_with(force_off)
-}
-
-/// Sem a feature: sempre CPU-only, com motivo explícito.
+// Sem a feature: sempre CPU-only, com motivo explícito.
 #[cfg(not(feature = "gpu"))]
 pub fn status() -> GpuStatus {
-    status_with(false)
-}
-
-/// Sem a feature: capacidades reportam `CpuOnly` (`cuda_capable = false`).
-#[cfg(not(feature = "gpu"))]
-pub fn caps() -> HardwareCaps {
-    HardwareCaps::cpu_only()
-}
-
-/// Sem a feature: capacidades com `force_off` reportam `CpuOnly`.
-#[cfg(not(feature = "gpu"))]
-pub fn caps_with(_force_off: bool) -> HardwareCaps {
-    HardwareCaps::cpu_only()
-}
-
-/// Sem a feature: orce_off só troca o rótulo do motivo.
-#[cfg(not(feature = "gpu"))]
-pub fn status_with(force_off: bool) -> GpuStatus {
     GpuStatus {
         available: false,
         adapter: None,
         off: Some(
-            if force_off || matches!(std::env::var("AETHER_GPU").as_deref(), Ok("0") | Ok("off")) {
+            if std::env::var("AETHER_GPU").as_deref() == Ok("0") | Ok("off") {
                 GpuOff::Disabled
             } else {
                 GpuOff::NoFeature
@@ -427,13 +326,49 @@ pub fn status_with(force_off: bool) -> GpuStatus {
     }
 }
 
-/// Device compartilhado (só com a feature).
+// Estado com force_off (teste determinístico do fallback, sem mexer em env).
+#[cfg(feature = "gpu")]
+pub fn status_with(force_off: bool) -> GpuStatus {
+    backend::status_with(force_off)
+}
+
+// Sem a feature: capacidades reportam `CpuOnly` (`cuda_capable = false`).
+#[cfg(not(feature = "gpu"))]
+pub fn caps() -> HardwareCaps {
+    HardwareCaps::cpu_only()
+}
+
+// Sem a feature: capacidades com `force_off` reportam `CpuOnly`.
+#[cfg(not(feature = "gpu"))]
+pub fn caps_with(_force_off: bool) -> HardwareCaps {
+    HardwareCaps::cpu_only()
+}
+
+// Capacidades detalhadas de hardware (vendor, topologia UMA/PCIe, suporte CUDA).
+#[cfg(feature = "gpu")]
+pub fn caps() -> HardwareCaps {
+    backend::caps_with(false)
+}
+
+// Capacidades com force_off (teste determinístico do fallback CPU-only).
+#[cfg(feature = "gpu")]
+pub fn caps_with(force_off: bool) -> HardwareCaps {
+    backend::caps_with(force_off)
+}
+
+// Sem a feature: sempre CPU-only, com motivo explícito.
+#[cfg(not(feature = "gpu"))]
+pub fn caps_with(_force_off: bool) -> HardwareCaps {
+    HardwareCaps::cpu_only()
+}
+
+// Device compartilhado (só com a feature).
 #[cfg(feature = "gpu")]
 pub fn device() -> Result<backend::Gpu, GpuOff> {
     backend::device()
 }
 
-/// Device com orce_off (teste determinístico do fallback).
+// Device com force_off (teste determinístico do fallback).
 #[cfg(feature = "gpu")]
 pub fn device_with(force_off: bool) -> Result<backend::Gpu, GpuOff> {
     backend::device_with(force_off)
