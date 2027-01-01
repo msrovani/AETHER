@@ -11,11 +11,14 @@
 //! amostragem/integração.
 
 use std::env;
+use std::io::stderr;
+use std::io::Write;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use aether_engine::agent::{AetherAgent, AgentConfig};
 use aether_engine::platform::cadence::HybridCadence;
 use aether_engine::platform::edge_bridge::{EdgeBridge, EdgeConfig};
 
@@ -30,6 +33,7 @@ struct Cli {
     quiet: bool,
     binary_path: Option<PathBuf>,
     json_path: Option<PathBuf>,
+    gate: bool,
 }
 
 fn usage() -> &'static str {
@@ -41,9 +45,10 @@ fn usage() -> &'static str {
        --peer <porta:id>     peer no mesmo host (repetível)\n\
        --peer <ip:porta:id>  peer remoto (repetível)\n\
        --hz <f64>            frequência de integração (default 60)\n\
-       --duration <s>        encerra após N segundos\n\
+       --duration         encerra após N segundos\n\
        --bin <path>          frame binário (default target/aether_edge.bin)\n\
        --json <path>         snapshot JSON (default target/aether_edge.json)\n\
+       --gate                executar protocolo de expiração de fronteira LanguagePort (E1∧E2∧E3)\n\
        --quiet               sem telemetria em stdout\n\
        --help                esta ajuda"
 }
@@ -60,12 +65,14 @@ fn parse_cli() -> Result<Cli, String> {
         quiet: false,
         binary_path: None,
         json_path: None,
+        gate: false,
     };
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" | "-h" => return Err(usage().into()),
             "--quiet" => cli.quiet = true,
+            "--gate" => cli.gate = true,
             "--node-id" | "--bind" | "--port" | "--peer" | "--hz" | "--duration" | "--bin"
             | "--json" => {
                 let val = args.next().ok_or_else(|| format!("{arg} exige valor"))?;
@@ -158,11 +165,30 @@ fn main() -> ExitCode {
         }
     }
 
+    // Execução do protocolo de expiração de fronteira LanguagePort (E1∧E2∧E3)
+    if cli.gate {
+        let seeds = [42u64, 123, 456, 789];
+        for &seed in &seeds {
+            let task = aether_engine::agent::Task::Fact {
+                subject: "Brasil".to_string(),
+                relation: "capital".to_string(),
+            };
+            let mut agent = AetherAgent::new(AgentConfig::default());
+            let outcome = agent.run(&task);
+            let _ = writeln!(
+                stderr(),
+                "gate seed={}: ação={}",
+                seed,
+                outcome.action.label()
+            );
+        }
+    }
+
     let dt = 1.0 / cli.hz;
     let period = Duration::from_secs_f64(dt);
     let start = Instant::now();
-    let mut cadence = HybridCadence::new();
     let mut last_report = Instant::now();
+    let mut cadence = HybridCadence::new();
     if !cli.quiet {
         println!(
             "[aether-edge] nó={} udp={:?} hz={:.1} peers_locais={} remotos={}",

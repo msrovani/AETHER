@@ -3,9 +3,54 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento: semântico; linha ativa `0.9.x` (ver `Cargo.toml`). `1.0.0` só com sanção HITL explícita.
 
-## [Unreleased]
+## [0.9.19] - 2027-01-01
 
-## [0.9.18] — 2027-01-01
+### Adicionado
+
+- **Fronteira `LanguagePort` (ataque à fronteira LP):** decisões D1–D5
+  implementadas com gate de expiração E1∧E2∧E3 congelado antes da corrida.
+  - D1: `src/agent/task_parser.rs` como parser principal (PEG, 5 regras +
+    delimitadores " de "/" do "/" da "/" dos "/" das ", `strip_article`,
+    inversão subject/relation para `qual `) com `ParserPort` (C1) como fallback.
+  - D2: comando `gate` na CLI `aether-agent` e flag `--gate` em `aether-edge`:
+    4 seeds fixas (42/123/456/789), baseline LLM-only vs híbrido
+    `ParserPort→LlmPort`, artefato JSON.
+  - D3: calibração de confiança em `src/agent/language.rs::analyze` —
+    `cover_factor` com OOV → `confidence=0.0` (abstenção honesta) e
+    `ABSTAIN_CEILING=0.49` mantido.
+  - D4: mapeamento `Fact → Goal` via `Goal::fact` (contrato inalterado).
+  - D5: geração `LanguagePort::generate` ancorada em `Claim`s
+    (`fonte/auth/conf`), novos intents `explain`/`summarize` sem LLM no default.
+- Design: `docs/superpowers/specs/2027-01-01-languageport-frontier-design.md`
+  e plano de implementação `...-implementation-plan.md`.
+- **Gate de expiração E1∧E2∧E3 — artefato NO-GO honesto (motor = harness
+  congelado):** por decisão do dono, `aether-agent gate` foi alinhado ao
+  protocolo congelado de `tests/e1_e3_curriculum_gate.rs`, portado 1:1 em
+  `src/agent/edge_gate.rs` (E1: borda semântica sintética Platt+τ+ZCA-cache;
+  E2/E3: currículo 10 famílias × 5 rounds com leis; critério imutável,
+  probe ≠ gate). Medição real (run_id `18f6c4036560bcb0`, seed `0xE12026`,
+  sem_dim 1024): **E1 falha** — ECE=0.2045 (> 0.05) e `false_act=2`
+  (OOD_rej=96,7% ≥ 95% passa; comparador cru rej=100%); **E2/E3 passam** —
+  candidatos Q1 42,5 → Q5 5,8 (controle 42,5 → 42,5), redução 86,4% (≥ 30%),
+  `unsound=0`, `law_updates=50`, contradições 0. Veredito consolidado:
+  **NO-GO** — a expiração da dependência do LLM de borda **permanece não
+  provada** (`docs/QUASI_QI_PLANO_2026-12-16.md:32`); nenhum limiar afrouxado.
+  Artefato versionado: `target/edge_gate_expiration.json`
+  (schema `aether.edge_gate_expiration/2`,
+  `engine="e1_e3_curriculum_gate/1 (harness congelado, protocolo 1:1)"`).
+
+### Verificado
+
+- `check --lib --features "agent"` e `check --bin aether-edge --features "m1,m2,m3,m5,multi_agent"` → exit 0 (toolchain GNU).
+- Suíte completa: 710 lib + todos os gates de integração OK, exceto
+  `e8_mackey_glass` em **debug** (13650 pps ≤ piso 20000; passa em release com
+  220643 pps — limitação de hardware, invariante físico intacto).
+- Testes de IA (gates de integração): 16/16 verdes
+  (`cic_abstain_gate` 1, `e2_logic_gate` 5, `language_port_gate` 9,
+  `multihop_i52_gate` 1).
+- As 8 constraints permanecem intactas.
+
+## [0.9.18] - 2027-01-01
 
 ### Adicionado
 

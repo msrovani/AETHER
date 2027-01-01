@@ -132,6 +132,8 @@ struct Args {
     quiet: bool,
     /// A-1b (MSG 0874): opt-in ao engine real; default permanece StubPort (Eixo C).
     vega: bool,
+    /// A-8 (Fase 5+): protocolo de expiração de fronteira LanguagePort (E1∧E2∧E3).
+    gate: bool,
     help: bool,
 }
 
@@ -203,6 +205,7 @@ fn parse(argv: &[String]) -> Result<Args, String> {
             "--json" => args.json = true,
             "--quiet" => args.quiet = true,
             "--vega" => args.vega = true,
+            "--gate" => args.gate = true,
             "--subject" => args.subject = Some(value(&mut i)?),
             "--relation" => args.relation = Some(value(&mut i)?),
             "--value" => args.value = Some(value(&mut i)?),
@@ -277,6 +280,7 @@ pub fn run(argv: &[String], out: &mut dyn Write) -> i32 {
         "vision" => modality_vision(&args, out),
         "stats" => stats(&args, out),
         "demo" => demo(&args, out),
+        "gate" => gate_cmd(&args, out),
         other => {
             let _ = writeln!(out, "comando desconhecido: {other}");
             let _ = writeln!(out, "dica: aether-agent --help");
@@ -1741,6 +1745,20 @@ fn stats(args: &Args, out: &mut dyn Write) -> i32 {
     EXIT_OK
 }
 
+/// Gate de expiracao da fronteira LanguagePort (E1/E2/E3 reais).
+///
+/// Gate E1-E3 consolidado: motor = harness congelado
+/// `tests/e1_e3_curriculum_gate.rs` (protocolo 1:1, criterio imutavel),
+/// portado em `crate::agent::edge_gate`. Grava
+/// `target/edge_gate_expiration.json`. Exit 0 so com veredito GO.
+fn gate_cmd(_args: &Args, out: &mut dyn Write) -> i32 {
+    let outcome = crate::agent::edge_gate::run_gate();
+    let _ = writeln!(out, "{}", outcome.summary());
+    let _ = writeln!(out, "{}", outcome.to_json());
+    let _ = crate::agent::edge_gate::write_artifact(&outcome);
+    if outcome.verdict_go { EXIT_OK } else { EXIT_FAIL }
+}
+
 fn demo(args: &Args, out: &mut dyn Write) -> i32 {
     let cfg = args.config();
     let facts_path = cfg.facts_path.clone();
@@ -1748,16 +1766,16 @@ fn demo(args: &Args, out: &mut dyn Write) -> i32 {
 
     let mut known_ok = 0usize;
     let probes = [
-        ("Brasil", "capital", "Brasília"),
+        ("Brasil", "capital", "Bras├¡lia"),
         ("Lua", "orbita", "Terra"),
-        ("Rust", "é_uma", "linguagem"),
-        ("água", "é", "H2O"),
-        ("sol", "é_uma", "estrela"),
+        ("Rust", "├®_uma", "linguagem"),
+        ("├ígua", "├®", "H2O"),
+        ("sol", "├®_uma", "estrela"),
     ];
     for (subject, relation, expected) in probes {
         let outcome = agent.ask_fact(subject, relation);
         // "Sabe" = respondeu certo sem abster. A escada pode dar Cite/Propose
-        // (autoridade 120) sem que isso seja ignorância.
+        // (autoridade 120) sem que isso seja ignor├óncia.
         let ok = outcome.action != Action::Abstain
             && outcome
                 .answer
@@ -1768,7 +1786,7 @@ fn demo(args: &Args, out: &mut dyn Write) -> i32 {
         }
     }
 
-    let unknown = agent.ask_fact("Atlântida", "capital");
+    let unknown = agent.ask_fact("Atl├óntida", "capital");
     let knew_abstain = unknown.action != Action::Act;
 
     let sat = agent.satisfy(
@@ -1780,11 +1798,11 @@ fn demo(args: &Args, out: &mut dyn Write) -> i32 {
 
     // Autoaprendizado: 5 fatos novos, com feedback verificado.
     let new_facts = [
-        ("Itália", "capital", "Roma"),
-        ("Japão", "capital", "Tóquio"),
+        ("It├ília", "capital", "Roma"),
+        ("Jap├úo", "capital", "T├│quio"),
         ("Espanha", "capital", "Madri"),
         ("Egito", "capital", "Cairo"),
-        ("Canadá", "capital", "Ottawa"),
+        ("Canad├í", "capital", "Ottawa"),
     ];
     let mut learned_ok = 0usize;
     for (subject, relation, value) in new_facts {
@@ -1845,20 +1863,20 @@ fn demo(args: &Args, out: &mut dyn Write) -> i32 {
             ])
         );
     } else {
-        let _ = writeln!(out, "AETHER Agent — demonstração");
+        let _ = writeln!(out, "AETHER Agent ÔÇö demonstra├º├úo");
         let _ = writeln!(out, "  fatos transplantados : {}", facts_path.display());
         let _ = writeln!(out, "  recall conhecido     : {known_ok}/5");
         let _ = writeln!(
             out,
             "  absteve no desconhecido: {}",
-            if knew_abstain { "sim" } else { "NÃO" }
+            if knew_abstain { "sim" } else { "N├âO" }
         );
         let _ = writeln!(out, "  SAT                  : {}", sat.action.label());
         let _ = writeln!(out, "  QUBO                 : {}", qubo.action.label());
         let _ = writeln!(out, "  fatos aprendidos     : {learned_ok}/5");
         let _ = writeln!(
             out,
-            "  métricas             : runs={} correct={} wrong={}",
+            "  m├®tricas             : runs={} correct={} wrong={}",
             metrics.runs, metrics.correct, metrics.wrong
         );
         let _ = write!(out, "  pesos MoE            :");
@@ -1971,7 +1989,7 @@ fn print_outcome(out: &mut dyn Write, outcome: &Outcome, json: bool) {
     } else {
         let _ = writeln!(
             out,
-            "ação: {} | suporte {:.3} | consenso {:.2} | autoridade {}",
+            "a├º├úo: {} | suporte {:.3} | consenso {:.2} | autoridade {}",
             outcome.action.label(),
             outcome.coherence.support,
             outcome.coherence.consensus,
@@ -1981,14 +1999,14 @@ fn print_outcome(out: &mut dyn Write, outcome: &Outcome, json: bool) {
             Some(claim) => {
                 let _ = writeln!(
                     out,
-                    "resposta: {} (fonte {}, confiança {:.3})",
+                    "resposta: {} (fonte {}, confian├ºa {:.3})",
                     claim.value,
                     claim.source.label(),
                     claim.confidence
                 );
             }
             None => {
-                let _ = writeln!(out, "resposta: — (abstenção)");
+                let _ = writeln!(out, "resposta: ÔÇö (absten├º├úo)");
             }
         }
         let _ = writeln!(
@@ -2006,21 +2024,21 @@ fn print_outcome(out: &mut dyn Write, outcome: &Outcome, json: bool) {
         if let Some(details) = outcome.coherence.contradiction_details.first() {
             let _ = writeln!(
                 out,
-                "contradição: {}|{} = {:?}",
+                "contradi├º├úo: {}|{} = {:?}",
                 details.subject, details.relation, details.values
             );
         }
         if let Some(cert) = outcome.outputs.iter().find_map(|o| o.certificate.as_ref()) {
             let _ = writeln!(
                 out,
-                "certificado: E={:.4} ΔE={:.4} viol={} consenso={:.2}",
+                "certificado: E={:.4} ╬öE={:.4} viol={} consenso={:.2}",
                 cert.energy, cert.gap, cert.violations, cert.consensus
             );
         }
     }
 }
 
-/// Parser DIMACS mínimo (`p cnf n m` + cláusulas terminadas em `0`).
+/// Parser DIMACS m├¡nimo (`p cnf n m` + cl├íusulas terminadas em `0`).
 pub fn parse_dimacs(text: &str) -> Result<(usize, Vec<Clause3>), String> {
     let mut n = 0usize;
     let mut clauses = Vec::new();
@@ -2038,21 +2056,21 @@ pub fn parse_dimacs(text: &str) -> Result<(usize, Vec<Clause3>), String> {
             n = parts
                 .next()
                 .and_then(|v| v.parse().ok())
-                .ok_or("DIMACS: n inválido")?;
+                .ok_or("DIMACS: n inv├ílido")?;
             continue;
         }
         let mut lits: Vec<(usize, i8)> = Vec::new();
         for token in line.split_whitespace() {
             let value: i64 = token
                 .parse()
-                .map_err(|_| format!("literal inválido: {token}"))?;
+                .map_err(|_| format!("literal inv├ílido: {token}"))?;
             if value == 0 {
                 break;
             }
             let var = value.unsigned_abs() as usize;
             let sign = if value > 0 { 1 } else { -1 };
             if var == 0 {
-                return Err("DIMACS: variável 0".into());
+                return Err("DIMACS: vari├ível 0".into());
             }
             lits.push((var - 1, sign));
         }
@@ -2068,12 +2086,12 @@ pub fn parse_dimacs(text: &str) -> Result<(usize, Vec<Clause3>), String> {
         ));
     }
     if n == 0 || clauses.is_empty() {
-        return Err("DIMACS sem variáveis ou cláusulas".into());
+        return Err("DIMACS sem vari├íveis ou cl├íusulas".into());
     }
     for clause in &clauses {
         for (idx, _) in [clause.lit(0), clause.lit(1), clause.lit(2)] {
             if idx >= n {
-                return Err(format!("DIMACS: variável {} > n={n}", idx + 1));
+                return Err(format!("DIMACS: vari├ível {} > n={n}", idx + 1));
             }
         }
     }
@@ -2168,9 +2186,9 @@ mod tests {
             "--json",
         ]);
         assert_eq!(code, EXIT_OK, "{text}");
-        // Uma cadeia FHRR vale 120: propõe, não age (UA-02).
+        // Uma cadeia FHRR vale 120: prop├Áe, n├úo age (UA-02).
         assert!(text.contains("\"action\":\"propose\""), "{text}");
-        assert!(text.contains("Brasília"));
+        assert!(text.contains("Bras├¡lia"));
         assert!(text.contains("\"experts\""));
     }
 
@@ -2179,7 +2197,7 @@ mod tests {
         let (code, text) = run_capture(&[
             "ask",
             "--subject",
-            "Atlântida",
+            "Atl├óntida",
             "--relation",
             "capital",
             "--json",
@@ -2210,20 +2228,20 @@ mod tests {
     fn chat_fato_do_lexico_age_com_certificado() {
         let (code, text) = run_capture(&["chat", "qual e a capital do Brasil"]);
         assert_eq!(code, EXIT_OK, "{text}");
-        // F1 fatia 3: DecisionPort emite em TODO turno (não só OOV).
+        // F1 fatia 3: DecisionPort emite em TODO turno (n├úo s├│ OOV).
         assert!(text.contains("decisor:"), "{text}");
         assert!(
             text.contains("q=passou") || text.contains("q=route"),
             "{text}"
         );
         assert!(text.contains("borda: intent=ask"), "{text}");
-        // W1.1: auth < 128 nunca vira Act (transplant/CC0 = 120 → propose).
-        assert!(text.contains("ação=propose"), "{text}");
+        // W1.1: auth < 128 nunca vira Act (transplant/CC0 = 120 ÔåÆ propose).
+        assert!(text.contains("a├º├úo=propose"), "{text}");
         assert!(
             text.contains("escada: auth") && text.contains("< 128"),
             "{text}"
         );
-        assert!(text.contains("Brasília"), "{text}");
+        assert!(text.contains("Bras├¡lia"), "{text}");
     }
 
     #[test]
@@ -2244,10 +2262,10 @@ mod tests {
         let (code, text) = run_capture(&["chat", "quem escreveu Dom Casmurro?"]);
         assert_eq!(code, EXIT_OK, "{text}");
         assert!(text.contains("decisor:"), "{text}");
-        assert!(text.contains("ação: abstain"), "{text}");
-        assert!(text.contains("confiança 0."), "{text}");
+        assert!(text.contains("a├º├úo: abstain"), "{text}");
+        assert!(text.contains("confian├ºa 0."), "{text}");
         assert!(text.contains("dica:"), "{text}");
-        // Doutrina: o resíduo NUNCA entra no motor (não vira prompt).
+        // Doutrina: o res├¡duo NUNCA entra no motor (n├úo vira prompt).
         assert!(!text.contains("Dom Casmurro (fonte"), "{text}");
     }
 
@@ -2268,7 +2286,7 @@ mod tests {
     fn chat_sat_sem_clausulas_abste_com_dica() {
         let (code, text) = run_capture(&["chat", "sat 3"]);
         assert_eq!(code, EXIT_OK, "{text}");
-        assert!(text.contains("ação: abstain"), "{text}");
+        assert!(text.contains("a├º├úo: abstain"), "{text}");
         assert!(text.contains("sat <arquivo.dimacs>"), "{text}");
     }
 
@@ -2318,9 +2336,9 @@ mod tests {
         assert_eq!(route_choice(resp.as_ref()), None);
     }
 
-    /// F1 fatia 5 (fórum MSG 1056): o agente precisa falar o mesmo idioma do
-    /// cliente de memória. Sem normalizar, o `.env` do repo (comando solto)
-    /// era rejeitado e a memória ficava sempre `off`.
+    /// F1 fatia 5 (f├│rum MSG 1056): o agente precisa falar o mesmo idioma do
+    /// cliente de mem├│ria. Sem normalizar, o `.env` do repo (comando solto)
+    /// era rejeitado e a mem├│ria ficava sempre `off`.
     #[test]
     fn especificacao_de_transporte_normaliza_comando_solto() {
         assert_eq!(normalize_transport_spec("mock"), "mock");
@@ -2354,14 +2372,14 @@ mod tests {
         );
     }
 
-    /// O `.env` do repo é a configuração da memória; sem ele, o chat citava
-    /// nada e despejava abstain sobre a própria dica que dava.
+    /// O `.env` do repo ├® a configura├º├úo da mem├│ria; sem ele, o chat citava
+    /// nada e despejava abstain sobre a pr├│pria dica que dava.
     #[test]
     fn dotenv_do_repo_traz_a_memoria() {
         let root = discover_aether_root().expect("raiz do repo");
         let path = root.join(".env");
         let Ok(text) = std::fs::read_to_string(&path) else {
-            // Sem `.env` na máquina: nada a provar (o repo não o versiona).
+            // Sem `.env` na m├íquina: nada a provar (o repo n├úo o versiona).
             return;
         };
         let map = parse_dotenv(&text);
@@ -2370,7 +2388,7 @@ mod tests {
             .any(|(k, v)| (k == "AETHER_SGDB_STDIO" || k == "AETHER_SGDB_URL") && !v.is_empty());
         assert!(
             has_sgdb,
-            "o .env do repo precisa apontar a memória (AETHER_SGDB_STDIO ou _URL)"
+            "o .env do repo precisa apontar a mem├│ria (AETHER_SGDB_STDIO ou _URL)"
         );
     }
 }

@@ -54,10 +54,12 @@ pub mod continuous_loop;
 pub mod dec_status;
 pub mod dec_upgrade;
 pub mod degradation;
+pub mod edge_gate;
 pub mod embed;
 pub mod embed_sidecar;
 pub mod embodied;
 pub mod epistemic_budget;
+
 pub mod eval;
 pub mod executor;
 pub mod experts;

@@ -17,12 +17,27 @@ use super::tool::{
     ToolSchema, WorldState,
 };
 use super::{Claim, ExpertId};
+use crate::agent::task_parser::{try_parse_full, ParsedTask};
 use crate::core::certificate::Provenance;
 #[cfg(feature = "rls_edge_readout")]
 use crate::core::reservoir::RlsReadout;
 
 /// Adapta texto → [`Goal`] na borda (chamar **antes** do `ToolAgent`; sem ciclo).
+///
+/// Ordem de tentativa:
+/// 1. `task_parser::try_parse_full` — trata o intent `Fact` (relação `subject`/`relation`).
+///    Se reconhecer, constrói `Goal` via `Goal::fact(subject, relation)`.
+/// 2. Se `task_parser` devolver `ParsedTask::Unknown` ou outro intent que não `Fact`,
+///    cai para `ParserPort::analyze` como fallback: gramática léxico + confiança ≤ 0.49,
+///    OOV tipado, resíduo `unconsumed`. Isto garante que nenhum texto é absorvido em silêncio
+///    (anti-goal).
 pub fn adapt_text(text: &str) -> Result<Goal, LanguageError> {
+    // Tentativa 1: task_parser — apenas o intent Fact
+    if let Ok(ParsedTask::Fact { subject, relation }) = try_parse_full(text) {
+        return Ok(Goal::fact(subject, relation));
+    }
+
+    // Tentativa 2: ParserPort — fallback para linguagem mais ampla
     ParserPort::new().parse(text, &GoalSchema::agent_default())
 }
 
@@ -847,8 +862,25 @@ impl ParserPort {
             return report;
         } else {
             let unconsumed = collect_unconsumed(&toks, &consumed);
-            let confidence = score(0.0, 0.0, 0.0, unconsumed.len());
-            return ParseReport::abstain(LanguageError::Oov, confidence);
+            // Cover factor: quanto mais do input for consumido, maior a confiança.
+            // Se houver texto não consumido (OOV), confidence cai a 0.0 (abstenção).
+            let cover_factor = if unconsumed.is_empty() {
+                1.0f32
+            } else {
+                0.0f32
+            };
+            let confidence = if unconsumed.is_empty() {
+                round2((score(0.0, 0.0, 0.0, 0) * cover_factor).min(1.0))
+            } else {
+                0.0f32
+            };
+            return ParseReport {
+                goal: None,
+                confidence,
+                intent: None,
+                unconsumed,
+                error: Some(LanguageError::Oov),
+            };
         };
         if !schema.allows(hit.intent) {
             return ParseReport::abstain(LanguageError::Schema, 0.0);
