@@ -157,4 +157,7 @@ pub mod phase_language;
 /// Identidade canônica (sha256 incremental, campos ordenados) das crenças.
 pub mod canonical;
 
+// Arena inerte/std-puro compilada sempre; a integração ao organismo é cfg(feature = "arena").
+pub mod arena;
+
 pub use crate::error::{AetherError, Result};

@@ -5,15 +5,6 @@ Versionamento: semântico; linha ativa `0.9.x` (ver `Cargo.toml`). `1.0.0` só c
 
 ## [Unreleased]
 
-### Adicionado
-
-- **Gate de capacidades `caps` (lições do marrow, sem migração):**
-  `data/caps_manifest.json` + `tools/caps_gate.py` (`docs/CAPS.md`): scanner
-  de tokens por módulo com partição por prefixo mais longo, strip de
-  comentários, exceções justificadas por módulo e allowlist de DLLs (PE);
-  selftest 7/7, modo `enforce` limpo (0 violações) e já ligado no CI
-  (`caps-gate` no Linux + check PE em `aether-organism.exe` no Windows).
-
 ## [0.9.20] - 2027-01-02
 
 ### Adicionado
@@ -44,6 +35,22 @@ Versionamento: semântico; linha ativa `0.9.x` (ver `Cargo.toml`). `1.0.0` só c
   quando falta `AETHER_*_CMD`, caminhos off-honestos 3/3. Encanamento T11
   (`ModalConfig`: env+feature, binário concreto sem shell, timeout, stdout
   limitado) validado ponta a ponta.
+- **Gate de capacidades `caps` (lições do marrow, sem migração):**
+  `data/caps_manifest.json` + `tools/caps_gate.py` (`docs/CAPS.md`): scanner
+  de tokens por módulo com partição por prefixo mais longo, strip de
+  comentários (ciente de char literals e raw strings), cobertura fail-closed
+  de todo `.rs` sob `src/` (arquivo sem dono = erro), exceções justificadas
+  por módulo e allowlist de DLLs (PE); selftest 9/9, modo `enforce` limpo
+  (0 violações) e já ligado no CI
+  (`caps-gate` no Linux + check PE em `aether-organism.exe` no Windows).
+- **Planner de arena por liveness (`core::arena`, feature `arena` off por
+  default):** scratches `u`/`raw`/`h` do `ClosedLoopOrganism` em slabs
+  planejadas por interval coloring (gate congelado em
+  `docs/ARENA_PLANNER_GATE.md`: PASS nos critérios 1–4, 5º por ruling
+  pré-existente). T0 sob arena: 227.460 B, 0 alocações no caminho quente;
+  golden bit-idêntico ao caminho owned. Economia de aliasing zero nesta
+  configuração (esperado) e bench +2,9% medido — valor v1 é o mecanismo
+  provado (10 unitários + propriedade 200 decls), não ganho imediato.
 
 ### Alterado
 

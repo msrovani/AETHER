@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "mode": "enforce",
+  "caps": {
+    "fs":      { "tokens": ["std::fs", "OpenOptions", "std::fs::File"] },
+    "net":     { "tokens": ["std::net", "TcpStream", "TcpListener", "UdpSocket", "ToSocketAddrs"] },
+    "process": { "tokens": ["std::process", "Command::new"] },
+    "ffi":     { "tokens": ["extern \"C\"", "extern \"system\"", "#[no_mangle]", "dlopen", "LoadLibrary"] },
+    "unsafe":  { "tokens": ["unsafe fn", "unsafe impl", "unsafe {"] },
+    "gpu":     { "tokens": ["wgpu"] },
+    "jit":     { "tokens": ["cranelift"] }
+  },
+  "modules": [
+    { "path": "src/simulation", "caps": ["net"] },
+    { "path": "src/core", "caps": [],
+      "except": { "src/core/sindy_jit.rs": ["ffi", "jit", "unsafe"],
+                  "src/core/spsc_ring.rs": ["unsafe"],
+                  "src/core/core_topology.rs": ["ffi", "unsafe", "fs"],
+                  "src/core/silicon_entropy.rs": ["unsafe"],
+                  "src/core/kuramoto_field.rs": ["net"],
+                  "src/core/multi_agent.rs": ["net"],
+                  "src/core/s0_body.rs": ["fs", "net", "process"],
+                  "src/core/supervision.rs": ["fs"],
+                  "src/core/hv.rs": ["fs"],
+                  "src/core/fhrr_bam.rs": ["gpu"],
+                  "src/core/gpu_gate.rs": ["gpu"] } },
+    { "path": "src/core/gpu", "caps": ["gpu"],
+      "except": { "src/core/gpu/mod.rs": ["unsafe"] } },
+    { "path": "src/platform", "caps": ["fs", "ffi", "unsafe", "net", "process"] },
+    { "path": "src/api", "caps": ["net", "fs", "process", "ffi", "unsafe"] },
+    { "path": "src/dashboard", "caps": ["fs", "process", "net"] },
+    { "path": "src/knowledge", "caps": ["fs", "net", "process"] },
+    { "path": "src/agent", "caps": ["net", "fs", "process"] },
+    { "path": "src/quasi_qi", "caps": ["fs"] },
+    { "path": "src/lib.rs", "caps": [] },
+    { "path": "src/bin", "caps": ["fs", "net", "process"] },
+    { "path": "src/error.rs", "caps": [] },
+    { "path": "src/json.rs", "caps": [] },
+    { "path": "src/log.rs", "caps": ["fs"] },
+    { "path": "src/morphogenesis.rs", "caps": [] },
+    { "path": "src/phase_memory.rs", "caps": [] },
+    { "path": "src/thermodynamic_dreamer.rs", "caps": [] },
+    { "path": "src/transducer_host.rs", "caps": ["ffi", "unsafe"] },
+    { "path": "src/transducer_io.rs", "caps": ["fs"] },
+    { "path": "src/test_env.rs", "caps": ["fs", "process"] }
+  ],
+  "pe": {
+    "binary": "aether-organism",
+    "allow_dlls": ["kernel32.dll", "ntdll.dll", "ucrtbase.dll", "ws2_32.dll", "bcryptprimitives.dll"],
+    "allow_prefixes": ["api-ms-win-crt-", "api-ms-win-core-", "ext-ms-"]
+  }
+}

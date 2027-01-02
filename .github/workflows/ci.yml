@@ -76,6 +76,14 @@ jobs:
       - name: test (release, default, workspace)
         run: cargo test --workspace --locked --release
 
+      # Segunda camada do caps-gate: imports da tabela PE do binário T0
+      # (só faz sentido no Windows). Em modo report não falha o job.
+      - name: caps gate PE (imports do aether-organism)
+        if: runner.os == 'Windows'
+        run: |
+          cargo build --locked --release --bin aether-organism
+          python tools/caps_gate.py --manifest data/caps_manifest.json --json --pe target/release/aether-organism.exe
+
   # Matriz 2 — todos os opt-in ligados. Impede que `jit` e `affinity`
   # regridam silenciosamente para os fallbacks (os testes com
   # `#[cfg(feature = "jit")] assert!(...)` só valem aqui).
@@ -163,6 +171,19 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - name: python deps gate
         run: python3 tools/deps_gate.py
+
+  # Gate de capacidades por módulo (inspirado no `caps: []` do marrow):
+  # prova por varredura de tokens que módulos declarados puros não tocam
+  # fs/net/process/FFI/unsafe. Modo report até a triagem; enforce depois
+  # de sanção HITL (docs/CAPS.md).
+  caps-gate:
+    name: caps-gate (capacidades por módulo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: python caps gate
+        run: python3 tools/caps_gate.py --manifest data/caps_manifest.json --json
 
   # Adequação Symthaea: Evidence Table (soft) + T0 sem SGDB/rede + lab F1/F2 stubs.
   # Não exige artefato Onda 0 (`-RequireArtifact`); não promove gates.

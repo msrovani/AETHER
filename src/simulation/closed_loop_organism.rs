@@ -17,11 +17,15 @@
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::{Duration, Instant};
 
-use ndarray::{Array1, Array2, Array3};
+#[cfg(not(feature = "arena"))]
+use ndarray::Array1;
+use ndarray::{Array2, Array3};
 use num_complex::Complex32;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
+#[cfg(feature = "arena")]
+use crate::core::arena::{plan_arena, ArenaPlan, ArenaSlab, BufferDecl, DType};
 use crate::core::kuramoto_field::{KuramotoConfig, KuramotoPhaseNode, NodeHandle};
 use crate::core::thermodynamic_solver::{
     coupling_scale, IsingLandscape, RelaxOutcome, ThermodynamicIsingSolver,
@@ -189,18 +193,30 @@ pub struct ClosedLoopOrganism {
     wave: WaveInterferenceBlock,
     solver: ThermodynamicIsingSolver,
     j: Array2<f64>,
+    /// Scratch `f64` do campo `h(t)`; com `arena`, vive na slab planejada.
+    #[cfg(not(feature = "arena"))]
     h: Array1<f64>,
     readout: Array3<Complex32>,
     ring: Array2<f32>,
     ring_pos: usize,
     ring_filled: usize,
+    /// Scratch `f32` do campo sensorial; com `arena`, vive na slab planejada.
+    #[cfg(not(feature = "arena"))]
     u: Array2<f32>,
     v: Array2<f32>,
     out: RelaxOutcome,
     /// `c0 = 0.5/(sqrt(N)·std(J))` de J fixo (UC-04), calculado uma vez.
     c0: f64,
-    /// Scratch da leitura espectral (`h(t)` antes da normalização).
+    /// Scratch da leitura espectral (`h(t)` antes da normalização);
+    /// com `arena`, vive na slab planejada.
+    #[cfg(not(feature = "arena"))]
     raw: Array1<f64>,
+    /// Plano de arena dos scratches `u`/`raw`/`h` (feature `arena`).
+    #[cfg(feature = "arena")]
+    arena_plan: ArenaPlan,
+    /// Slabs dos scratches `u`/`raw`/`h` (feature `arena`).
+    #[cfg(feature = "arena")]
+    arena_slab: ArenaSlab,
     started: Instant,
     perturbed: bool,
     dropped_frames: u32,
@@ -303,6 +319,36 @@ impl ClosedLoopOrganism {
         let c0 = coupling_scale(j.as_slice().expect("j C-contíguo"), n);
         let window = cfg.window;
 
+        // Feature `arena`: plano dos scratches por quadro (vidas em
+        // `docs/ARENA_PLANNER_GATE.md`): `u` [2,4] `f32`; `raw`/`h` [5,8] `f64`.
+        #[cfg(feature = "arena")]
+        let arena_plan = plan_arena(&[
+            BufferDecl {
+                id: "u",
+                elems: c_in * window,
+                dtype: DType::F32,
+                birth: 2,
+                death: 4,
+            },
+            BufferDecl {
+                id: "raw",
+                elems: n,
+                dtype: DType::F64,
+                birth: 5,
+                death: 8,
+            },
+            BufferDecl {
+                id: "h",
+                elems: n,
+                dtype: DType::F64,
+                birth: 5,
+                death: 8,
+            },
+        ])
+        .map_err(|e| AetherError::Config(format!("plano de arena: {e:?}")))?;
+        #[cfg(feature = "arena")]
+        let arena_slab = ArenaSlab::new(&arena_plan);
+
         Ok(Self {
             action_ema: vec![0.0; cfg.decision_dim],
             cfg,
@@ -310,15 +356,22 @@ impl ClosedLoopOrganism {
             wave,
             solver,
             j,
+            #[cfg(not(feature = "arena"))]
             h: Array1::<f64>::zeros(n),
+            #[cfg(feature = "arena")]
+            arena_plan,
+            #[cfg(feature = "arena")]
+            arena_slab,
             readout,
             ring: Array2::<f32>::zeros((c_in, window)),
             ring_pos: 0,
             ring_filled: 0,
+            #[cfg(not(feature = "arena"))]
             u: Array2::<f32>::zeros((c_in, window)),
             v: Array2::<f32>::zeros((c_out, window)),
             out,
             c0,
+            #[cfg(not(feature = "arena"))]
             raw: Array1::<f64>::zeros(n),
             started: Instant::now(),
             perturbed: false,
@@ -419,6 +472,20 @@ impl ClosedLoopOrganism {
         let channels = self.cfg.sensor_channels;
         let window = self.cfg.window;
 
+        // --- scratches do quadro: owned (default) ou slabs da arena ---
+        // Views obtidas DEPOIS da validação de formas: o caminho de erro
+        // retorna limpo, sem zerar nem tocar nos buffers.
+        #[cfg(feature = "arena")]
+        let (u_buf, raw_buf, h_buf): (&mut [f32], &mut [f64], &mut [f64]) = self
+            .arena_slab
+            .views_f32_e_par_f64_mut(&self.arena_plan, "u", "raw", "h");
+        #[cfg(not(feature = "arena"))]
+        let (u_buf, raw_buf, h_buf): (&mut [f32], &mut [f64], &mut [f64]) = (
+            self.u.as_slice_mut().expect("u C-contíguo"),
+            self.raw.as_slice_mut().expect("raw C-contíguo"),
+            self.h.as_slice_mut().expect("h C-contíguo"),
+        );
+
         // --- amostragem dos nós ---
         let mut r_per_node = [0.0f64; 3];
         let mut r_sum = 0.0f64;
@@ -469,21 +536,23 @@ impl ClosedLoopOrganism {
         let start = (self.ring_pos + window - self.ring_filled) % window;
         for c in 0..self.ring.nrows() {
             for k in 0..self.ring_filled {
-                self.u[[c, k]] = self.ring[[c, (start + k) % window]];
+                u_buf[c * window + k] = self.ring[[c, (start + k) % window]];
             }
             for k in self.ring_filled..window {
-                self.u[[c, k]] = 0.0;
+                u_buf[c * window + k] = 0.0;
             }
         }
         lap!(stage::RING_COPY);
 
         // --- interferência espectral ---
-        self.wave.forward_into(self.u.view(), &mut self.v)?;
+        let u_view = ndarray::ArrayView2::from_shape((self.ring.nrows(), window), &*u_buf)
+            .map_err(|e| AetherError::Config(format!("view u (scratch): {e}")))?;
+        self.wave.forward_into(u_view, &mut self.v)?;
         lap!(stage::WAVE);
         // F2 (Sprint C): `forward_into` gravou o espectro — entropia reusa.
         let entropy_raw = {
             let w = &mut self.wave;
-            w.compute_spectral_entropy(self.u.view())?
+            w.compute_spectral_entropy(u_view)?
         };
         let entropy_wave = self.wave.compute_wave_entropy();
         lap!(stage::ENTROPY);
@@ -525,7 +594,7 @@ impl ClosedLoopOrganism {
                     }
                 }
                 for (t, a) in acc.iter().enumerate() {
-                    self.raw[i + t] = *a;
+                    raw_buf[i + t] = *a;
                 }
                 i += UNROLL;
             }
@@ -541,28 +610,23 @@ impl ClosedLoopOrganism {
                         acc += (w.re * y.re - w.im * y.im) as f64;
                     }
                 }
-                self.raw[i] = acc;
+                raw_buf[i] = acc;
                 i += 1;
             }
             // normaliza (média zero, desvio unitário) e aplica o ganho
-            let mean = self.raw.iter().sum::<f64>() / n as f64;
-            let var = self
-                .raw
-                .iter()
-                .map(|x| (x - mean) * (x - mean))
-                .sum::<f64>()
-                / n as f64;
+            let mean = raw_buf.iter().sum::<f64>() / n as f64;
+            let var = raw_buf.iter().map(|x| (x - mean) * (x - mean)).sum::<f64>() / n as f64;
             let sd = var.sqrt().max(1e-12);
             for i in 0..n {
-                self.h[i] = (self.raw[i] - mean) / sd * self.cfg.field_gain;
+                h_buf[i] = (raw_buf[i] - mean) / sd * self.cfg.field_gain;
             }
         }
         lap!(stage::READOUT);
 
         // --- colapso termodinâmico ---
-        let h2 = self
-            .h
-            .view()
+        let h_view = ndarray::ArrayView1::from_shape(n, &*h_buf)
+            .map_err(|e| AetherError::Config(format!("view h (scratch): {e}")))?;
+        let h2 = h_view
             .into_shape_with_order((1, n))
             .map_err(|e| AetherError::Config(format!("reshape h (1,n): {e}")))?;
         let j3 = self
@@ -609,17 +673,17 @@ impl ClosedLoopOrganism {
         // Zero alocação: reutiliza `raw` (já consumido neste quadro).
         let mut f2 = 0.0f64;
         for i in 0..n {
-            let mut f = self.h[i];
+            let mut f = h_buf[i];
             for j in 0..n {
                 f += self.j[[i, j]] * out.states[j] as f64;
             }
-            self.raw[i] = f;
+            raw_buf[i] = f;
             f2 += f * f;
         }
         let inv_rms = 1.0 / (f2 / n as f64).sqrt().max(1e-12);
         let mut delta2 = 0.0f32;
         for i in 0..n {
-            let target = (self.raw[i] * inv_rms).tanh() as f32;
+            let target = (raw_buf[i] * inv_rms).tanh() as f32;
             let prev = self.action_ema[i];
             let next = prev + alpha * (target - prev);
             self.action_ema[i] = next;
@@ -737,4 +801,94 @@ pub fn format_frame(f: &OrganismFrame) -> String {
         f.frame_cost_us,
         f.dropped_frames
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Organismo deterministico: handles drenados (`shutdown`), perturbacao
+    /// distante e `ring` semeado (o caminho sensorial roda sem os nos UDP).
+    fn organismo_deterministico() -> ClosedLoopOrganism {
+        let cfg = OrganismConfig {
+            decision_dim: 16,
+            steps: 40,
+            perturb_after: Duration::from_secs(3600),
+            ..Default::default()
+        };
+        let mut org = ClosedLoopOrganism::new(cfg).unwrap();
+        org.shutdown();
+        let mut pat = ChaCha8Rng::seed_from_u64(0xA7E5_0001);
+        for c in 0..org.ring.nrows() {
+            for k in 0..org.ring.ncols() {
+                org.ring[[c, k]] = pat.gen::<f32>() * 2.0 - 1.0;
+            }
+        }
+        org.ring_pos = 0;
+        org.ring_filled = org.ring.ncols();
+        org
+    }
+
+    fn mistura_frame(hash: &mut u64, frame: &OrganismFrame) {
+        let mix = |t: u64, hash: &mut u64| {
+            *hash ^= t;
+            *hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        };
+        for v in &frame.energy_trace {
+            mix(v.to_bits(), hash);
+        }
+        for v in &frame.states {
+            mix(*v as i64 as u64, hash);
+        }
+        for v in &frame.continuous_action {
+            mix(v.to_bits() as u64, hash);
+        }
+    }
+
+    /// FNV-1a sobre `energy_trace`/`states`/`continuous_action` de 10 quadros.
+    fn hash_quadros(org: &mut ClosedLoopOrganism) -> u64 {
+        let mut frame = OrganismFrame::with_capacity(org.cfg.steps, org.cfg.decision_dim);
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for _ in 0..10 {
+            org.step_into(&mut frame).unwrap();
+            mistura_frame(&mut hash, &frame);
+        }
+        hash
+    }
+
+    #[test]
+    fn golden_quadros_deterministico() {
+        // Hash capturado no caminho owned (default) ANTES da integracao arena;
+        // com a feature `arena` o mesmo hash prova o caminho bit-a-bit
+        // identico (gate em docs/ARENA_PLANNER_GATE.md).
+        let mut org = organismo_deterministico();
+        assert_eq!(hash_quadros(&mut org), 0x6385_8947_03ce_0f36);
+    }
+
+    #[test]
+    fn forma_errada_retorna_erro_limpo() {
+        let mut org = organismo_deterministico();
+        let mut frame = OrganismFrame::with_capacity(org.cfg.steps + 1, org.cfg.decision_dim);
+        assert!(org.step_into(&mut frame).is_err());
+    }
+
+    #[test]
+    fn erro_limpo_nao_perturba_sequencia() {
+        // Criterio 4 do gate: shape invalido entre quadros nao pode tocar
+        // os scratches — a sequencia de 10 quadros continua bit-identica.
+        let mut org = organismo_deterministico();
+        let mut frame = OrganismFrame::with_capacity(org.cfg.steps, org.cfg.decision_dim);
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for _ in 0..5 {
+            org.step_into(&mut frame).unwrap();
+            mistura_frame(&mut hash, &frame);
+        }
+        let mut bad = OrganismFrame::with_capacity(org.cfg.steps + 1, org.cfg.decision_dim);
+        assert!(org.step_into(&mut bad).is_err());
+        for _ in 0..5 {
+            org.step_into(&mut frame).unwrap();
+            mistura_frame(&mut hash, &frame);
+        }
+        assert_eq!(hash, 0x6385_8947_03ce_0f36);
+    }
 }

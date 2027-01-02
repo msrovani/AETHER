@@ -403,4 +403,16 @@ Gate cosine ≥0,99 **PASS**; gate taxa ≥torch **FAIL** → `promote_onnx=fals
 
 **n=128** (`onnx_backend_probe.json`, MSG 0675): torch **1,57** txt/s · ONNX **0,01** txt/s (ratio **0,003**) — ABSTAIN promove; CUDA R4 19,33 segue preferido.
 
+---
+
+### Nota (2027-01-02) — compilação de kernel em runtime: WGSL já cobre o caso NVRTC
+
+O framework marrow (análise de 2027-01-02) compila PTX em runtime via NVRTC,
+sem exigir o CUDA Toolkit instalado. É o equivalente direto do que o AETHER
+já faz: o `wgpu` compila WGSL em runtime (kernels `*.wgsl` embarcados; custo
+medido de 250–550 ms na 1ª chamada da G3), sem SDK de GPU na máquina de build.
+Conclusão registrada: **nenhuma mudança de admissão** — o critério segue sendo
+o deste plano (≥2× medido, fallback CPU, fora do laço de 60 Hz); a rota
+"compila em runtime, sem toolchain de GPU" já é a rota do projeto.
+
 
