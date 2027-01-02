@@ -65,7 +65,7 @@ COMANDOS
   ocr <doc.id>            T-OCR (AETHER_OCR=1 + feature ocr; senão off honesto)
   stt <audio_ref>         T-STT (AETHER_STT=1 + feature speech)
   tts                     T-TTS: só fala CertifiedUtterance do chat (sem forjar)
-  vision <image_ref>      T-VIS (AETHER_VISION=1 + feature vision)
+  vision <image_ref>      T-VIS (AETHER_VIS=1 + feature vision)
   demo                    roda o conjunto de demonstração/gates
   stats                   mostra pesos do MoE e métricas
   help                    esta ajuda
@@ -1453,7 +1453,7 @@ fn modality_vision(args: &Args, out: &mut dyn Write) -> i32 {
     };
     let port = crate::agent::VisionPort::from_env();
     if !port.enabled {
-        let _ = writeln!(out, "vision: off (AETHER_VISION=1 + feature vision)");
+        let _ = writeln!(out, "vision: off (AETHER_VIS=1 + feature vision)");
         return EXIT_OK;
     }
     match port.observe(r, None) {
@@ -1756,7 +1756,11 @@ fn gate_cmd(_args: &Args, out: &mut dyn Write) -> i32 {
     let _ = writeln!(out, "{}", outcome.summary());
     let _ = writeln!(out, "{}", outcome.to_json());
     let _ = crate::agent::edge_gate::write_artifact(&outcome);
-    if outcome.verdict_go { EXIT_OK } else { EXIT_FAIL }
+    if outcome.verdict_go {
+        EXIT_OK
+    } else {
+        EXIT_FAIL
+    }
 }
 
 fn demo(args: &Args, out: &mut dyn Write) -> i32 {

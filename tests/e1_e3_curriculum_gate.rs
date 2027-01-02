@@ -221,6 +221,8 @@ struct E1Result {
     raw_ece: f64,
     raw_reject: f64,
     support_rate: f64,
+    /// Temperatura ajustada na calibração (pré-registro 2027-01-01).
+    temperature: f64,
     allocs: usize,
     latency_p50_ns: u128,
     latency_p99_ns: u128,
@@ -273,6 +275,81 @@ fn evaluate_scores(
     (cal.ece(), cal.brier(), reject, false_act, support_rate)
 }
 
+/// Variante promovida ao gate (pré-registro `docs/PREREG_E1_PROMOCAO_2027-01-01.md`,
+/// sonda pré-registrada `md/L3/mcp/1797695789888046` com GO: ece_test_T=0.0491):
+/// Platt 2-feature (score + margin) + temperature scaling na calibração;
+/// tau = maior p_T de OOD na calibração + 1e-6 (sem piso 0.5, variante `t
+/// reaplicado` da sonda). Limiares do gate inalterados; população inalterada.
+#[allow(clippy::too_many_arguments)]
+fn evaluate_scores_2feat(
+    scores_cal: &[f64],
+    margins_cal: &[f64],
+    labels_cal: &[bool],
+    scores_test: &[f64],
+    margins_test: &[f64],
+    labels_test: &[bool],
+) -> (f64, f64, f64, usize, f64, f64) {
+    let platt = Platt2::fit(scores_cal, margins_cal, labels_cal);
+    let logits_cal: Vec<f64> = scores_cal
+        .iter()
+        .zip(margins_cal)
+        .map(|(s, m)| platt.logit(*s, *m))
+        .collect();
+    let (temp, _) = fit_temperature(&logits_cal, labels_cal);
+    let p_cal: Vec<f64> = logits_cal
+        .iter()
+        .map(|z| Platt2::sigmoid(z / temp))
+        .collect();
+    let p_test: Vec<f64> = scores_test
+        .iter()
+        .zip(margins_test)
+        .map(|(s, m)| Platt2::sigmoid(platt.logit(*s, *m) / temp))
+        .collect();
+    // tau: 0 falso-ato na calibração temperada, sem piso (pré-registro).
+    let tau = p_cal
+        .iter()
+        .zip(labels_cal)
+        .filter(|(_, y)| !**y)
+        .map(|(p, _)| *p)
+        .fold(f64::NEG_INFINITY, f64::max)
+        + 1e-6;
+    let mut cal = Calibration::new();
+    for (p, y) in p_test.iter().zip(labels_test) {
+        cal.observe(*p, *y);
+    }
+    let ood: Vec<f64> = p_test
+        .iter()
+        .zip(labels_test)
+        .filter(|(_, y)| !**y)
+        .map(|(p, _)| *p)
+        .collect();
+    let support: Vec<f64> = p_test
+        .iter()
+        .zip(labels_test)
+        .filter(|(_, y)| **y)
+        .map(|(p, _)| *p)
+        .collect();
+    let reject = if ood.is_empty() {
+        1.0
+    } else {
+        ood.iter().filter(|p| **p < tau).count() as f64 / ood.len() as f64
+    };
+    let false_act = ood.iter().filter(|p| **p >= tau).count();
+    let support_rate = if support.is_empty() {
+        0.0
+    } else {
+        support.iter().filter(|p| **p >= tau).count() as f64 / support.len() as f64
+    };
+    (
+        cal.ece(),
+        cal.brier(),
+        reject,
+        false_act,
+        support_rate,
+        temp,
+    )
+}
+
 /// Ajusta o mundo sintético e a borda semântica com o corpus canônico.
 ///
 /// Devolve o `rng` no estado em que o E1 original o deixava, para que a
@@ -306,6 +383,7 @@ fn run_e1() -> E1Result {
     }
 
     let mut z_scores = Vec::new();
+    let mut z_margins = Vec::new();
     let mut raw_scores = Vec::new();
     let mut labels = Vec::new();
     for (i, sample) in in_samples.iter().chain(ood_samples.iter()).enumerate() {
@@ -313,6 +391,7 @@ fn run_e1() -> E1Result {
         // ZCA + projeção + S-Hop: alinhamento do suporte vencedor.
         let r = edge.recall(sample).expect("recall");
         z_scores.push(f64::from(r.score));
+        z_margins.push(f64::from(r.margin));
         // Comparador cru: máximo cosseno contra os suportes originais.
         let raw = supports_raw
             .iter()
@@ -339,10 +418,12 @@ fn run_e1() -> E1Result {
     let take = |v: &[f64], idx: &[usize]| -> Vec<f64> { idx.iter().map(|i| v[*i]).collect() };
     let take_l = |idx: &[usize]| -> Vec<bool> { idx.iter().map(|i| labels[*i]).collect() };
 
-    let (ece, brier, ood_reject, false_act, support_rate) = evaluate_scores(
+    let (ece, brier, ood_reject, false_act, support_rate, temperature) = evaluate_scores_2feat(
         &take(&z_scores, &cal_idx),
+        &take(&z_margins, &cal_idx),
         &take_l(&cal_idx),
         &take(&z_scores, &test_idx),
+        &take(&z_margins, &test_idx),
         &take_l(&test_idx),
     );
     let (raw_ece, _, raw_reject, _, _) = evaluate_scores(
@@ -378,6 +459,7 @@ fn run_e1() -> E1Result {
         raw_ece,
         raw_reject,
         support_rate,
+        temperature,
         allocs,
         latency_p50_ns,
         latency_p99_ns,
@@ -610,12 +692,13 @@ fn gate_e1_e3_curriculo() {
             .unwrap_or(0)
     );
     let artifact = format!(
-        "{{\n  \"run_id\":\"{run_id}\",\n  \"seed\":\"0xE12026\",\n  \"sem_dim\":{SEM_DIM},\n  \"ece\":{:.6},\n  \"brier\":{:.6},\n  \"ood_reject_rate\":{:.6},\n  \"false_act\":{},\n  \"support_rate\":{:.6},\n  \"raw_ece\":{:.6},\n  \"raw_reject_rate\":{:.6},\n  \"candidates_q1\":{t1:.3},\n  \"candidates_q5\":{t5:.3},\n  \"control_q1\":{q1:.3},\n  \"control_q5\":{q5:.3},\n  \"reduction_pct\":{reduction:.3},\n  \"tasks_solved\":{},\n  \"unsound\":{},\n  \"law_updates\":{},\n  \"law_contradictions\":{},\n  \"latency_us\":{{\"p50\":{:.3},\"p99\":{:.3}}},\n  \"verdict\":\"{verdict}\"\n}}\n",
+        "{{\n  \"run_id\":\"{run_id}\",\n  \"seed\":\"0xE12026\",\n  \"sem_dim\":{SEM_DIM},\n  \"ece\":{:.6},\n  \"brier\":{:.6},\n  \"ood_reject_rate\":{:.6},\n  \"false_act\":{},\n  \"support_rate\":{:.6},\n  \"temperature\":{:.4},\n  \"raw_ece\":{:.6},\n  \"raw_reject_rate\":{:.6},\n  \"candidates_q1\":{t1:.3},\n  \"candidates_q5\":{t5:.3},\n  \"control_q1\":{q1:.3},\n  \"control_q5\":{q5:.3},\n  \"reduction_pct\":{reduction:.3},\n  \"tasks_solved\":{},\n  \"unsound\":{},\n  \"law_updates\":{},\n  \"law_contradictions\":{},\n  \"latency_us\":{{\"p50\":{:.3},\"p99\":{:.3}}},\n  \"verdict\":\"{verdict}\"\n}}\n",
         e1.ece,
         e1.brier,
         e1.ood_reject,
         e1.false_act,
         e1.support_rate,
+        e1.temperature,
         e1.raw_ece,
         e1.raw_reject,
         cur.successes,

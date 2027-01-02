@@ -148,6 +148,30 @@ Todas as linhas expiram no dado disponível; o veredito global continua
 **NÃO EXPIRA** porque o escopo é proxy. É a leitura honesta: o instrumento está
 montado e o que falta é a tarefa real.
 
+**2027-01-01 — scorecard v2 (`aether.expiry_scorecard/2`)**: visibilidade
+aditiva, nenhum limiar alterado. `E1_external` (SATLIB uf20-91,
+`data/aether_e1_external.json`, custo 22,80→11,12 nós, 100/100 resolvidas,
+0 answer flips) entrou na linha externa. Nova seção `real`: `E1_real` medido
+em tarefa L2 Wikidata com gerador Qwen 2.5 1.5B (`data/real/aether_e1_abd.json`,
+protocolo congelado `tools/expiry_e1_real.py`, n=200, k=10): candidatos −3,2%
+(gain 0,032 < 0,30) com acerto 0,200→0,020 → **NAO EXPIRA**; `E2_real` e
+`E3_real` PENDENTES (instrumento de tarefa real ainda não existe). `expired`
+agora exige `core_ok ∧ ext_ok ∧ real_ok ∧ --real-tasks` — a linha real é
+visível na mesa (buraco de disciplina da v1, que declararia expiração só com
+proxies, fechado). Veredito permanece **NÃO EXPIRA**, agora também pela linha
+real medida, não só pelo escopo proxy.
+
+**2027-01-02 — re-corrida E1 real no head `2eabf38` (v0.9.19)**: a primeira
+corrida citada acima rodou num head anterior; re-executada com o artefato
+Qwen íntegro (`qwen2.5-1.5b-hf`, 10/10 arquivos; o cache antigo tinha
+`model.safetensors` incompleto) sobre `2eabf38`. Resultado (n=200, k=10,
+meta sha256 `3c2e5c87…`, authority 120): candidatos −3,2% (gain 0,032),
+acerto 0,21→0,02, 9/200 resolvidas, 5 falso-act, precisão resolvida 0,444 —
+**e1_go=false**, consistente com a corrida anterior. A leitura §5 da ablação
+se confirma: o núcleo cobre ~3% das cadeias held-out; compra segurança
+(abstenção honesta), não inteligência de resposta. E1 real permanece
+**NAO EXPIRA**; `E2_real`/`E3_real` seguem PENDENTES.
+
 ---
 
 ## 5. N1 · Piso de suporte do E2

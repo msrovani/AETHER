@@ -6,6 +6,12 @@
   },
   "expired": false,
   "external": {
+    "E1_external": {
+      "detail": "custo -51% (22.80->11.12 nós), resolvidas 100/100, flips 0",
+      "sha256": "926d92e84b9f9a01746ecfce8b2c57ab396d24e5ae29a80bfc7a5dd7af6d3c18",
+      "source": "data\\aether_e1_external.json",
+      "state": "EXPIRA"
+    },
     "E2_external": {
       "detail": "suporte 0.5: -51.2%, falso-act 0",
       "lines": [
@@ -28,7 +34,7 @@
           "support": 0.0
         }
       ],
-      "sha256": "96da22173015299374462ee827cdd6c53ce60fcd30ed6b64bcaa00756b0cbf9f",
+      "sha256": "6da33c57a4280d167f59b277a40f2d047f105e07ee7e0c6d9212f48fd592a441",
       "source": "data\\aether_e2_external.json",
       "state": "EXPIRA"
     },
@@ -39,28 +45,45 @@
       "state": "EXPIRA"
     }
   },
+  "real": {
+    "E1_real": {
+      "detail": "candidatos -3%, acerto 0.210->0.020",
+      "sha256": "3c2e5c872f368b0993709f48a4444317d726ee4fc53f670b77e522c42e7bd583",
+      "source": "data\\real\\aether_e1_abd.json",
+      "state": "NAO EXPIRA"
+    },
+    "E2_real": {
+      "detail": "instrumento ausente (sem medidor de tarefa real)",
+      "state": "PENDENTE"
+    },
+    "E3_real": {
+      "detail": "instrumento ausente (sem medidor de tarefa real)",
+      "state": "PENDENTE"
+    }
+  },
   "reasons": [
+    "real: a linha de tarefa real (E1/E2/E3) nao expira ou esta pendente (exigencia do criterio)",
     "escopo proxy: o criterio exige tarefas reais (use --real-tasks depois que o host declarar)"
   ],
   "rows": {
     "E1_abd": {
       "detail": "candidatos -48%, acerto 1.000->1.000",
-      "sha256": "426f5c38eeb330f5d96c8c3b485f285e1bcb11584bbfd7354f1cd5a9ad03a97b",
+      "sha256": "f72acc6ccb53a6d3f452e825e6a6f743576b9aae905ada6032cf1ab245e5710f",
       "source": "data\\aether_e1_abd.json",
       "state": "EXPIRA"
     },
     "E2_binding": {
       "detail": "candidatos -49%, falso-act 0",
-      "sha256": "34d3d664e7914a95218982cc53e07de4c74dbe04247553290c08ea855744b1a8",
+      "sha256": "c1045b27c7d075145a99830b153d767628d5686393e1b786a4e3f2faec199cc8",
       "source": "data\\aether_e2_binding.json",
       "state": "EXPIRA"
     },
     "E3_selfmodel": {
       "detail": "ECE 0.049, arrependimento 8.40 < 240.00?",
-      "sha256": "f7fae5034d9b684c6603c4aefe8e8194ca8aeb70e776165af588544ba0a98b45",
+      "sha256": "f74652eb3581c4530a5cb90bb94ab8dbf420895c65c8cd800dd59aca9281bc2c",
       "source": "data\\aether_e3_selfmodel.json",
       "state": "EXPIRA"
     }
   },
-  "schema": "aether.expiry_scorecard/1"
+  "schema": "aether.expiry_scorecard/2"
 }

@@ -171,6 +171,29 @@ Sem `HELP_ACK` em ~10–15 min (não 6 min amarrados ao timer 3 min): a solicita
 
 **Gate M2:** **BLOQUEADO** até W-13/W-14/W-15/W-30. W-31 não abrir agora.
 
+> **NOTA DE ESTADO (2027-01-01, crate 0.9.19)** — três linhas acima estão stale:
+>
+> 1. **Held-out: ALINHADO (W-13 fechado).** A emenda `2026_12_19` registrada no
+>    próprio prereg (`data/aether_n6_ood_prereg.json`, authority 120) removeu
+>    `RotateThenGravity` do held-out (composição de 2 primitivas N5 —
+>    "profundidade falsa"), canonizou `CopyObjectToMarker` (o código nunca
+>    inverteu a semântica; só o nome histórico divergia) e adicionou
+>    `SubgraphRecolorByPerimeter`. O `heldout_vocab()` atual
+>    (`src/quasi_qi/n6_ood.rs:90-97`) = exatamente as 4 ops emendadas.
+>    Prereg emendado == código.
+> 2. **Probe OOF 5 seeds: EXISTE e rodou 4×** (`data/n6_oof_probe_2026-12-19_subq.json`
+>    + `_r2` + `_r3` + `_r4`, 25/12/2026; gerador `examples/n6_oof_probe.rs`,
+>    W-31j nunca sobrescrever). **r4 (train 8/val 3) é a melhor corrida**:
+>    a1_solved 48-50/50 em todas as seeds, false_act=0 em 25/25, macros 2-7 —
+>    mas `e1_verdict=NoGo` em 5/5: a1_compression −1,77/−0,57/+0,42/−0,92/−2,84
+>    contra piso prereg E1_compressao=0.50. Macros resolvem; não comprimem a
+>    busca. leak=False em todas.
+> 3. **E1 OOF: NO-GO honesto acumulado** (4 corridas, piso congelado intacto).
+>    E2/E3 do prereg N6 permanecem UNKNOWN no slice (não medidos ≠ GO).
+>
+> Gate M2 segue **BLOQUEADO**: W-13 fechado, W-31 executado com NO-GO; W-14,
+> W-15 e W-30 continuam abertos. Nenhum limiar afrouxado.
+
 ### M3 — Profundidade / silício
 
 G6 latência **já** ≤ 50 ms (385 µs) e mesmo assim **NO-GO** por `depth_gain=false`. O briefing que pedia só “G6 ≤ 50 ms” está incompleto: o gate exige ganho de profundidade. Spikes 01–04: specs escritas, **zero corrida**. D256 13:57 p50 8.700 µs. T0 permanece N=64. wgpu/mitose = spec, não T0.

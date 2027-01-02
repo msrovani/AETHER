@@ -3,6 +3,69 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento: semântico; linha ativa `0.9.x` (ver `Cargo.toml`). `1.0.0` só com sanção HITL explícita.
 
+## [Unreleased]
+
+### Adicionado
+
+- **Gate de capacidades `caps` (lições do marrow, sem migração):**
+  `data/caps_manifest.json` + `tools/caps_gate.py` (`docs/CAPS.md`): scanner
+  de tokens por módulo com partição por prefixo mais longo, strip de
+  comentários, exceções justificadas por módulo e allowlist de DLLs (PE);
+  selftest 7/7, modo `enforce` limpo (0 violações) e já ligado no CI
+  (`caps-gate` no Linux + check PE em `aether-organism.exe` no Windows).
+
+## [0.9.20] - 2027-01-02
+
+### Adicionado
+
+- **Pré-registro e promoção do estimador E1 (Platt2 + temperature scaling):**
+  `docs/PREREG_E1_PROMOCAO_2027-01-01.md` (congelado antes da corrida;
+  SGDB `md/L3/mcp/1798843814110000`). Sonda `sonda_e1_ood_2feat_ece_cal`
+  executada com **GO** (ece_test_T=0.0491 ≤ 0.05, manifesto OOD; artefato
+  `target/e1_ood_2feat_ece_probe.json`). Alternativa conformal rejeitada pelos
+  dados (false_act=56/60 em `e1_threshold_probe.json`).
+- **Scorecard de expiração v2 (`aether.expiry_scorecard/2`):** visibilidade
+  aditiva, nenhum limiar alterado. `E1_external` (SATLIB uf20-91, custo
+  22,80→11,12 nós, 100/100, 0 flips) entra na linha externa; nova seção
+  `real` mede `E1_real` em tarefa L2 Wikidata + gerador Qwen 2.5 1.5B
+  (protocolo congelado `tools/expiry_e1_real.py`) e marca `E2_real`/`E3_real`
+  PENDENTES (instrumento ausente); `expired` agora exige `real_ok` além de
+  core/externas e da flag `--real-tasks` — a linha real fica visível na mesa
+  (buraco de disciplina da v1 fechado). Nota datada em
+  `docs/QUASI_QI_EXECUCAO_2026-12-16.md` §4. Re-corrida E1 real no head
+  `2eabf38` (2027-01-02, meta sha256 `3c2e5c87…`, authority 120): gain 0,032,
+  acerto 0,21→0,02, 9/200 resolvidas, 5 falso-act, precisão resolvida 0,444 →
+  `e1_go=false` (NO-GO decisivo, consistente com a corrida anterior).
+- **Verificação E2E das modalidades T-OCR/T-STT/T-VIS (Pedra 5):** check e
+  build com `--features "agent ocr speech vision"` OK; smoke real com sidecars
+  Python mock (texto via stdout, conf honesta — 0.0 sem `AETHER_*_CONF`,
+  valor declarado respeitado), PII deny no texto extraído, `sanitize_ref`
+  bloqueia metacaractere em ref (W1), erro honesto "enabled sem backend"
+  quando falta `AETHER_*_CMD`, caminhos off-honestos 3/3. Encanamento T11
+  (`ModalConfig`: env+feature, binário concreto sem shell, timeout, stdout
+  limitado) validado ponta a ponta.
+
+### Alterado
+
+- **Gate E1 (`tests/e1_e3_curriculum_gate.rs` + `src/agent/edge_gate.rs`,
+  port 1:1):** estimador Platt 1-feature → Platt2 2-feature (score+margin) +
+  temperature scaling (grade T∈[0.05;5.00] passo 0.01, NLL só na calibração);
+  tau = max p_T OOD cal + 1e-6 **sem piso 0.5** (variante pré-registrada).
+  Limiares inalterados. Artefato `aether.edge_gate_expiration/3` com campo
+  `temperature`. **Resultado consolidado (NO-GO honesto, corrida única):**
+  ECE 0.2045 → **0.0247** (≤0.05 ✓), OOD_rej 0.983 (≥0.95 ✓), support 0.983 ✓,
+  **false_act 2 → 1 (≠0 ✗)** e `ood_reject ≥ raw_reject−ε` falha (0.983 < 1.000);
+  E2/E3 intactos (50/50, unsound=0, redução 86.4%). Expiração LLM segue não
+  provada; pendência false_act exige novo pré-registro (nenhum limiar afrouxado).
+- **Estado Onda 0 / N6 atualizado (documentação):** `docs/EVIDENCE_TABLE.md`
+  (Q3 destravado: redução 0,75 ≥ 0,50; corrida G1-G7 2027-01-01T23:35Z com
+  21/21 checks, floors 18/19, único FAIL honesto `t2_multihop_p50_ms`
+  78,57/84,04 > 50 ms — latência debug ruidosa, ambas as corridas registradas)
+  e nota de estado 2027-01-01 na ESTRADA M2
+  (`docs/ESTRADA_MESTRE_AGI_2026-12-19.md`): W-13 alinhado pela emenda do
+  prereg; probe OOF NO-GO acumulado (r4: a1_solved 48-50/50, compressão abaixo
+  do piso 0,50).
+
 ## [0.9.19] - 2027-01-01
 
 ### Adicionado

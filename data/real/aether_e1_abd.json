@@ -1,7 +1,7 @@
 {
   "candidates_before": 10.0,
   "candidates_after": 9.68,
-  "accuracy_before": 0.2,
+  "accuracy_before": 0.21,
   "accuracy_after": 0.02,
   "generator": "qwen",
   "k": 10,

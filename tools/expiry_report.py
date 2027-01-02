@@ -16,6 +16,7 @@ Uso:
   python tools/expiry_report.py --out data/aether_expiry_scorecard.json
   python tools/expiry_report.py --dir target        # exploratório
 """
+
 from __future__ import annotations
 
 import argparse
@@ -35,7 +36,7 @@ except (AttributeError, OSError):
 
 MIN_GAIN = 0.30  # queda mínima de candidatos
 MAX_ECE = 0.10
-SCHEMA = "aether.expiry_scorecard/1"
+SCHEMA = "aether.expiry_scorecard/2"
 
 
 def load(path: Path) -> tuple[dict | None, str | None]:
@@ -89,6 +90,28 @@ def e3(d: dict | None, sha: str | None) -> dict:
         detail = f"ECE {d['ece']:.3f}, arrependimento {d['regret']:.2f} < {d['regret_fixed']:.2f}?"
     except (KeyError, TypeError):
         return {"state": "PENDENTE", "detail": "artefato sem campos"}
+    return {"state": "EXPIRA" if ok else "NAO EXPIRA", "detail": detail}
+
+
+def e1_external(d: dict | None, sha: str | None) -> dict:
+    """E1 externo (SATLIB): queda de custo (nós por instância resolvida)
+    >= 30% com acerto igual (instâncias resolvidas) e 0 flips de resposta."""
+    if not d:
+        return {"state": "PENDENTE", "detail": detail_missing(sha)}
+    try:
+        tail_with = float(d["tail_means"]["with"])
+        tail_without = float(d["tail_means"]["without"])
+        solved_with = int(d["solved"]["with"])
+        solved_without = int(d["solved"]["without"])
+        flips = int(d.get("answer_flips", 0))
+    except (KeyError, TypeError):
+        return {"state": "PENDENTE", "detail": "artefato sem campos"}
+    gain = 1.0 - tail_with / max(tail_without, 1e-12)
+    ok = gain >= MIN_GAIN and solved_with >= solved_without and flips == 0
+    detail = (
+        f"custo -{gain:.0%} ({tail_without:.2f}->{tail_with:.2f} nós), "
+        f"resolvidas {solved_with}/{solved_without}, flips {flips}"
+    )
     return {"state": "EXPIRA" if ok else "NAO EXPIRA", "detail": detail}
 
 
@@ -169,6 +192,7 @@ def build(base: Path, real_tasks: bool) -> dict:
         rows[name] = verdict
 
     ext_specs = {
+        "E1_external": ("aether_e1_external.json", e1_external),
         "E2_external": ("aether_e2_external.json", e2_external),
         "E3_external": ("aether_e3_external_v2.json", e3_external),
     }
@@ -179,13 +203,40 @@ def build(base: Path, real_tasks: bool) -> dict:
         verdict.update({"source": str(base / file), "sha256": sha})
         external[name] = verdict
 
+    # Linha de tarefa REAL (medida, não proxy). E1 real existe
+    # (tools/expiry_e1_real.py, protocolo congelado 2026-12-21); E2/E3 reais
+    # ainda não têm instrumento — PENDENTE explícito, nunca "expirou".
+    real_specs = {
+        "E1_real": ("real/aether_e1_abd.json", e1),
+        "E2_real": (None, None),
+        "E3_real": (None, None),
+    }
+    real: dict[str, dict] = {}
+    for name, (file, judge) in real_specs.items():
+        if file is None:
+            real[name] = {
+                "state": "PENDENTE",
+                "detail": "instrumento ausente (sem medidor de tarefa real)",
+            }
+            continue
+        data, sha = load(base / file)
+        verdict = judge(data, sha)
+        verdict.update({"source": str(base / file), "sha256": sha})
+        real[name] = verdict
+
     core_ok = all(v["state"] == "EXPIRA" for v in rows.values())
     ext_ok = all(v["state"] == "EXPIRA" for v in external.values())
+    real_ok = all(v["state"] == "EXPIRA" for v in real.values())
     reasons = []
     if not core_ok:
         reasons.append("nucleo: nem todas as linhas E1/E2/E3 expiram")
     if not ext_ok:
-        reasons.append("externo: E2/E3 ainda nao expiram no dado externo")
+        reasons.append("externo: nem todas as linhas externas expiram")
+    if not real_ok:
+        reasons.append(
+            "real: a linha de tarefa real (E1/E2/E3) nao expira ou esta "
+            "pendente (exigencia do criterio)"
+        )
     if not real_tasks:
         reasons.append(
             "escopo proxy: o criterio exige tarefas reais (use --real-tasks "
@@ -200,7 +251,8 @@ def build(base: Path, real_tasks: bool) -> dict:
         },
         "rows": rows,
         "external": external,
-        "expired": core_ok and ext_ok and real_tasks,
+        "real": real,
+        "expired": core_ok and ext_ok and real_ok and real_tasks,
         "reasons": reasons,
     }
 
@@ -226,6 +278,8 @@ def main() -> int:
             print(f"  {name:<14} {row['state']:<10} {row['detail']}")
         for name, row in card["external"].items():
             print(f"  {name:<14} {row['state']:<10} {row['detail']}")
+        for name, row in card["real"].items():
+            print(f"  {name:<14} {row['state']:<10} {row['detail']}")
         print(
             "  dependencia do gerador: "
             + ("EXPIRA" if card["expired"] else "NAO EXPIRA (ainda)")
@@ -245,7 +299,11 @@ def main() -> int:
             "host": platform.node() or "unknown",
             "head": head(),
             "authority": 120,
-            "note": "scorecard de expiracao; proxy ate --real-tasks",
+            "note": (
+                "scorecard de expiracao; linha real medida quando os "
+                "instrumentos de tarefa real existirem (E1 real: "
+                "tools/expiry_e1_real.py)"
+            ),
         }
         meta_path = args.out.with_suffix(".meta.json")
         meta_path.write_text(

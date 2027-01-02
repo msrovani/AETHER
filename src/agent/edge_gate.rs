@@ -157,6 +157,8 @@ pub struct E1Result {
     raw_ece: f64,
     raw_reject: f64,
     support_rate: f64,
+    /// Temperatura ajustada na calibração (pré-registro 2027-01-01).
+    temperature: f64,
     latency_p50_ns: u128,
     latency_p99_ns: u128,
 }
@@ -206,6 +208,148 @@ fn evaluate_scores(
         support.iter().filter(|p| **p >= tau).count() as f64 / support.len() as f64
     };
     (cal.ece(), cal.brier(), reject, false_act, support_rate)
+}
+
+/// Platt logístico com duas features (port 1:1 da sonda/harness).
+struct Platt2 {
+    a: f64,
+    c: f64,
+    b: f64,
+}
+
+impl Platt2 {
+    fn sigmoid(x: f64) -> f64 {
+        if x >= 0.0 {
+            1.0 / (1.0 + (-x).exp())
+        } else {
+            let e = x.exp();
+            e / (1.0 + e)
+        }
+    }
+
+    fn fit(scores: &[f64], margins: &[f64], labels: &[bool]) -> Self {
+        let (mut a, mut c, mut b) = (1.0f64, 1.0f64, 0.0f64);
+        let lr = 0.5f64;
+        let n = scores.len().max(1) as f64;
+        for _ in 0..500 {
+            let (mut ga, mut gc, mut gb) = (0.0, 0.0, 0.0);
+            for ((s, m), y) in scores.iter().zip(margins).zip(labels) {
+                let p = Self::sigmoid(a * *s + c * *m + b);
+                let e = p - if *y { 1.0 } else { 0.0 };
+                ga += e * *s;
+                gc += e * *m;
+                gb += e;
+            }
+            a -= lr * ga / n;
+            c -= lr * gc / n;
+            b -= lr * gb / n;
+        }
+        Self { a, c, b }
+    }
+
+    fn logit(&self, score: f64, margin: f64) -> f64 {
+        self.a * score + self.c * margin + self.b
+    }
+}
+
+fn nll_temp(logits: &[f64], labels: &[bool], t: f64) -> f64 {
+    let n = logits.len().max(1) as f64;
+    let mut s = 0.0;
+    for (z, y) in logits.iter().zip(labels) {
+        let p = Platt2::sigmoid(*z / t).clamp(1e-12, 1.0 - 1e-12);
+        s += if *y { -p.ln() } else { -(1.0 - p).ln() };
+    }
+    s / n
+}
+
+/// Grade pré-registrada: T em [0,05; 5,00] passo 0,01, NLL só na calibração.
+fn fit_temperature(logits: &[f64], labels: &[bool]) -> (f64, f64) {
+    let mut best_t = 1.0;
+    let mut best_nll = nll_temp(logits, labels, 1.0);
+    let mut k = 5;
+    while k <= 500 {
+        let t = k as f64 / 100.0;
+        let nll = nll_temp(logits, labels, t);
+        if nll < best_nll {
+            best_nll = nll;
+            best_t = t;
+        }
+        k += 1;
+    }
+    (best_t, best_nll)
+}
+
+/// Variante promovida ao gate (pré-registro `docs/PREREG_E1_PROMOCAO_2027-01-01.md`,
+/// sonda pré-registrada `md/L3/mcp/1797695789888046` com GO: ece_test_T=0.0491):
+/// Platt 2-feature (score + margin) + temperature scaling na calibração;
+/// tau = maior p_T de OOD na calibração + 1e-6 (sem piso 0.5). Limiares inalterados.
+fn evaluate_scores_2feat(
+    scores_cal: &[f64],
+    margins_cal: &[f64],
+    labels_cal: &[bool],
+    scores_test: &[f64],
+    margins_test: &[f64],
+    labels_test: &[bool],
+) -> (f64, f64, f64, usize, f64, f64) {
+    let platt = Platt2::fit(scores_cal, margins_cal, labels_cal);
+    let logits_cal: Vec<f64> = scores_cal
+        .iter()
+        .zip(margins_cal)
+        .map(|(s, m)| platt.logit(*s, *m))
+        .collect();
+    let (temp, _) = fit_temperature(&logits_cal, labels_cal);
+    let p_cal: Vec<f64> = logits_cal
+        .iter()
+        .map(|z| Platt2::sigmoid(z / temp))
+        .collect();
+    let p_test: Vec<f64> = scores_test
+        .iter()
+        .zip(margins_test)
+        .map(|(s, m)| Platt2::sigmoid(platt.logit(*s, *m) / temp))
+        .collect();
+    // tau: 0 falso-ato na calibração temperada, sem piso (pré-registro).
+    let tau = p_cal
+        .iter()
+        .zip(labels_cal)
+        .filter(|(_, y)| !**y)
+        .map(|(p, _)| *p)
+        .fold(f64::NEG_INFINITY, f64::max)
+        + 1e-6;
+    let mut cal = Calibration::new();
+    for (p, y) in p_test.iter().zip(labels_test) {
+        cal.observe(*p, *y);
+    }
+    let ood: Vec<f64> = p_test
+        .iter()
+        .zip(labels_test)
+        .filter(|(_, y)| !**y)
+        .map(|(p, _)| *p)
+        .collect();
+    let support: Vec<f64> = p_test
+        .iter()
+        .zip(labels_test)
+        .filter(|(_, y)| **y)
+        .map(|(p, _)| *p)
+        .collect();
+    let reject = if ood.is_empty() {
+        1.0
+    } else {
+        ood.iter().filter(|p| **p < tau).count() as f64 / ood.len() as f64
+    };
+    let false_act = ood.iter().filter(|p| **p >= tau).count();
+    let support_rate = if support.is_empty() {
+        0.0
+    } else {
+        support.iter().filter(|p| **p >= tau).count() as f64 / support.len() as f64
+    };
+    (
+        cal.ece(),
+        cal.brier(),
+        reject,
+        false_act,
+        support_rate,
+        temp,
+    )
 }
 
 /// ZCA do corpus com cache em `target/` (mesma chave do harness: o cache
@@ -268,6 +412,7 @@ fn run_e1() -> E1Result {
     }
 
     let mut z_scores = Vec::new();
+    let mut z_margins = Vec::new();
     let mut raw_scores = Vec::new();
     let mut labels = Vec::new();
     for (i, sample) in in_samples.iter().chain(ood_samples.iter()).enumerate() {
@@ -275,6 +420,7 @@ fn run_e1() -> E1Result {
         // ZCA + projeção + S-Hop: alinhamento do suporte vencedor.
         let r = edge.recall(sample).expect("recall");
         z_scores.push(f64::from(r.score));
+        z_margins.push(f64::from(r.margin));
         // Comparador cru: máximo cosseno contra os suportes originais.
         let raw = supports_raw
             .iter()
@@ -301,10 +447,12 @@ fn run_e1() -> E1Result {
     let take = |v: &[f64], idx: &[usize]| -> Vec<f64> { idx.iter().map(|i| v[*i]).collect() };
     let take_l = |idx: &[usize]| -> Vec<bool> { idx.iter().map(|i| labels[*i]).collect() };
 
-    let (ece, brier, ood_reject, false_act, support_rate) = evaluate_scores(
+    let (ece, brier, ood_reject, false_act, support_rate, temperature) = evaluate_scores_2feat(
         &take(&z_scores, &cal_idx),
+        &take(&z_margins, &cal_idx),
         &take_l(&cal_idx),
         &take(&z_scores, &test_idx),
+        &take(&z_margins, &test_idx),
         &take_l(&test_idx),
     );
     let (raw_ece, _, raw_reject, _, _) = evaluate_scores(
@@ -335,6 +483,7 @@ fn run_e1() -> E1Result {
         raw_ece,
         raw_reject,
         support_rate,
+        temperature,
         latency_p50_ns,
         latency_p99_ns,
     }
@@ -553,10 +702,11 @@ impl GateOutcome {
     /// Resumo humano em uma linha por gate.
     pub fn summary(&self) -> String {
         format!(
-            "E1 ECE={:.4} OOD_rej={:.3} false_act={} (cru rej={:.3}) | E2 unsound={} | E3 Q1={:.2}->Q5={:.2} reducao={:.1}% | lat p50={} ns p99={} ns",
+            "E1 ECE={:.4} OOD_rej={:.3} false_act={} T={:.2} (cru rej={:.3}) | E2 unsound={} | E3 Q1={:.2}->Q5={:.2} reducao={:.1}% | lat p50={} ns p99={} ns",
             self.e1.ece,
             self.e1.ood_reject,
             self.e1.false_act,
+            self.e1.temperature,
             self.e1.raw_reject,
             self.cur.unsound,
             self.t1,
@@ -578,13 +728,14 @@ impl GateOutcome {
                 .unwrap_or(0)
         );
         format!(
-            "{{\n  \"kind\":\"edge_gate_expiration\",\n  \"schema\":\"aether.edge_gate_expiration/2\",\n  \"engine\":\"e1_e3_curriculum_gate/1 (harness congelado, protocolo 1:1)\",\n  \"crate_version\":\"{}\",\n  \"run_id\":\"{run_id}\",\n  \"seed\":\"0xE12026\",\n  \"sem_dim\":{SEM_DIM},\n  \"ece\":{:.6},\n  \"brier\":{:.6},\n  \"ood_reject_rate\":{:.6},\n  \"false_act\":{},\n  \"support_rate\":{:.6},\n  \"raw_ece\":{:.6},\n  \"raw_reject_rate\":{:.6},\n  \"candidates_q1\":{:.3},\n  \"candidates_q5\":{:.3},\n  \"control_q1\":{:.3},\n  \"control_q5\":{:.3},\n  \"reduction_pct\":{:.3},\n  \"tasks_solved\":{},\n  \"unsound\":{},\n  \"law_updates\":{},\n  \"law_contradictions\":{},\n  \"latency_us\":{{\"p50\":{:.3},\"p99\":{:.3}}},\n  \"allocs_note\":\"coberto pelo gate de integracao (allocator Counting); binario CLI nao troca global allocator\",\n  \"latency_note\":\"ADR-011: p50 so ranqueia em release\",\n  \"baseline_note\":\"protocolo do harness nao usa LLM; abelacao Qwen e sonda separada (QUASI_QI_EXECUCAO_2026-12-16.md)\",\n  \"verdict\":\"{verdict}\"\n}}\n",
+            "{{\n  \"kind\":\"edge_gate_expiration\",\n  \"schema\":\"aether.edge_gate_expiration/3\",\n  \"engine\":\"e1_e3_curriculum_gate/2 (harness, protocolo 1:1; estimador Platt2+temperatura promovido por pre-registro docs/PREREG_E1_PROMOCAO_2027-01-01.md, sonda md/L3/mcp/1797695789888046)\",\n  \"crate_version\":\"{}\",\n  \"run_id\":\"{run_id}\",\n  \"seed\":\"0xE12026\",\n  \"sem_dim\":{SEM_DIM},\n  \"ece\":{:.6},\n  \"brier\":{:.6},\n  \"ood_reject_rate\":{:.6},\n  \"false_act\":{},\n  \"support_rate\":{:.6},\n  \"temperature\":{:.4},\n  \"raw_ece\":{:.6},\n  \"raw_reject_rate\":{:.6},\n  \"candidates_q1\":{:.3},\n  \"candidates_q5\":{:.3},\n  \"control_q1\":{:.3},\n  \"control_q5\":{:.3},\n  \"reduction_pct\":{:.3},\n  \"tasks_solved\":{},\n  \"unsound\":{},\n  \"law_updates\":{},\n  \"law_contradictions\":{},\n  \"latency_us\":{{\"p50\":{:.3},\"p99\":{:.3}}},\n  \"allocs_note\":\"coberto pelo gate de integracao (allocator Counting); binario CLI nao troca global allocator\",\n  \"latency_note\":\"ADR-011: p50 so ranqueia em release\",\n  \"baseline_note\":\"protocolo do harness nao usa LLM; abelacao Qwen e sonda separada (QUASI_QI_EXECUCAO_2026-12-16.md)\",\n  \"verdict\":\"{verdict}\"\n}}\n",
             env!("CARGO_PKG_VERSION"),
             self.e1.ece,
             self.e1.brier,
             self.e1.ood_reject,
             self.e1.false_act,
             self.e1.support_rate,
+            self.e1.temperature,
             self.e1.raw_ece,
             self.e1.raw_reject,
             self.t1,

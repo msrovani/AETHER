@@ -26,13 +26,16 @@
 Fonte de fechamento: [`ONDA0_FECHAMENTO_2026-12-18.md`](ONDA0_FECHAMENTO_2026-12-18.md),
 [`ESTRELA_NORTE_NOTOKEN.md`](ESTRELA_NORTE_NOTOKEN.md).  
 Bateria: `scripts/onda0_g1_g7.ps1 -StrictFloors` → `target/onda0/onda0_g1_g7_latest.json`.
-Estado do artefato mais recente (crate `0.9.16`, corrida 2026-12-31):
-`onda0_ready = false`, `checks_pass = 19/20`, `floors_pass = 18/19`
-(`q3_candidate_reduction_g4 = 0.3333 < 0.50`, `G4 FAIL`, `G5 FAIL` por check q3 —
-regressão pré-existente do roteiro Q3, não introduzida por Fase 5+; ver linha `PARTIAL`
-em Spikes/sondas e `scripts/evidence_table_check.ps1`). As linhas G1–G7 abaixo registram
-os critérios congelados e as provas unitárias/integration dos gates; o artefato agregado
-não está `ready` nesta revisão.
+Estado do artefato mais recente (crate `0.9.19`, corrida 2027-01-01T23:35Z):
+`onda0_ready = false`, `checks_pass = 21/21`, `floors_pass = 18/19`
+(`q3_candidate_reduction_g4 = 0.75 ≥ 0.50` — G4/G5 **destravados**; o valor stale
+`0.3333` era artefato consolidado gerado 38 min antes do relatório Q3 corregido).
+Único piso FAIL: `t2_multihop_p50_ms` (proxy T2, debug): 78.57 ms (23:20Z) e 84.04 ms
+(re-corrida ociosa 23:35Z) > 50 ms — variação 4.6× vs corrida de 2026-12-31 (16.94 ms,
+PASS) sem mudança de código no caminho medido; **fica FAIL** nas duas corridas
+registradas (disciplina: re-corrida única, ambos artefatos stamped mantidos).
+As linhas G1–G7 abaixo registram os critérios congelados e as provas
+unitárias/integration dos gates; o artefato agregado não está `ready` nesta revisão.
 
 | Claim | Status | Evidence | Limitations | Gate? |
 |---|---|---|---|---|
@@ -55,7 +58,7 @@ não está `ready` nesta revisão.
 | Claim | Status | Evidence | Limitations | Gate? |
 |---|---|---|---|---|
 | Interop HDC↔FHRR (pesquisa) | `PROBE` | [`spikes/SPIKE_05_hdc_fhrr_interop_note.md`](spikes/SPIKE_05_hdc_fhrr_interop_note.md); harness [`lab/sim/hdc_fhrr_interop.py`](../lab/sim/hdc_fhrr_interop.py); Symthaea [#14669](https://github.com/Luminous-Dynamics/symthaea/issues/14669) | Toy dims; sem AGPL; **não** promove gate | `no` |
-| Evidence Table cruzada com Onda 0 JSON | `PARTIAL` | [`scripts/evidence_table_check.ps1`](../scripts/evidence_table_check.ps1) `-RequireArtifact` | Corrida 2026-12-31: artefato gerado mas `onda0_ready=false` (G4 piso `candidate_reduction=0.3333<0.50` via `onda0_q3_roteiro_gate`; G5 FAIL por check q3) — **regressão pré-existente do roteiro Q3, não introduzida por F0–F2** | `no` |
+| Evidence Table cruzada com Onda 0 JSON | `PARTIAL` | [`scripts/evidence_table_check.ps1`](../scripts/evidence_table_check.ps1) `-RequireArtifact` | Corrida 2027-01-01: 21/21 checks, G4/G5 destravados (`q3=0.75≥0.50`); `onda0_ready=false` resta pelo piso G6 `t2_multihop_p50_ms` (proxy T2 debug): 78.57/84.04 ms > 50 em duas corridas registradas (16.94 ms em 2026-12-31; variação de carga do host, sem mudança de código) | `no` |
 | T0 hot path sem SGDB/rede | `DONE` | `cargo test --features m4 --test t0_no_sgdb_io_gate` | Varredura estática do módulo organismo; prova dinâmica de alloc continua em `t0_envelope_gate` | `yes` |
 | F2 commitment de transição (lab) | `PROBE` | [`lab/sim/zkp_transition_attest.py`](../lab/sim/zkp_transition_attest.py); [`F2_ZKP_LAB_STUB_2026-12-30.md`](F2_ZKP_LAB_STUB_2026-12-30.md) | **Não** é ZK; `zk_proof=null`; F2b bloqueado sem allowlist | `no` |
 
